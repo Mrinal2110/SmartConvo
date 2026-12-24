@@ -113,7 +113,8 @@ import kotlinx.coroutines.delay
  * New post (round 2, 23 Dec): files, a description, one button that uploads them, then the hashtags found in them and the
  * same button posts. It goes on the person's own page; no community is needed. [arg] is a community's id to post there
  * instead, optionally followed by "|doc=<id>" or "|space=<id>" for a My Space file, "|tag=<hashtag>", or "|draft=<id>" to
- * finish an upload that stopped. "|here" is the Community tab: it starts with one of their communities. Notices, text updates and My Space files whose original isn't kept still use the older
+ * finish an upload that stopped. "|you" is the + beside the name on You: Files, Article and
+ * Code pin stand on top there, as that + has no menu. Notices, text updates and My Space files whose original isn't kept still use the older
  * [PublishPage]. The post itself is kept in [NewPost], so leaving this page loses nothing.
  */
 @Composable
@@ -129,6 +130,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
     val focus = LocalFocusManager.current
     val still = LocalReduceMotion.current
     var reading by remember { mutableStateOf(false) }
+    var pinning by remember { mutableStateOf(false) }
     var explained by rememberSaveable { mutableStateOf(false) }
     var taken by rememberSaveable { mutableStateOf(false) } // what [arg] brought is in; coming back doesn't add it again
     var mine by remember { mutableStateOf<List<Community>>(emptyList()) } // the ones they post for
@@ -147,12 +149,15 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
     }
     if (!app.smartconvo.ui.PlanGate.communityLocked) LaunchedEffect(Unit) {
         mine = try { Api.following().second } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
-        if ("here" in parts && post.community == null && post.items.isEmpty()) mine.firstOrNull()?.let { post.into(it.id) }
     }
     LaunchedEffect(post.step) {
         // The hashtags come in under the description: bring them into view.
         if (post.step == PostStep.READY) { delay(60); if (still) scroll.scrollTo(scroll.maxValue) else scroll.animateScrollTo(scroll.maxValue) }
     }
+    if (pinning) CodeSheet(onClose = { pinning = false }, title = "New code pin", onKeep = null, onPost = { m ->
+        pinning = false
+        scope.work({}, { UndoNote.show(it) }) { post.add(looked("${m.name}.${m.ending}", mimeOf("x.${m.ending}"), m.bytes)) }
+    })
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         val room = Api.MAX_FILES - post.items.size
@@ -167,9 +172,10 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
     Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding().imePadding().padding(horizontal = 18.dp)) {
         KitTop("New post", { host.back() }, subtitle = post.community?.takeIf { mine.isEmpty() }?.let { Seen.communities[it]?.name }, edge = 18.dp)
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
+            if ("you" in parts) Kinds(busy, onArticle = { host.open("article", post.community.orEmpty()) }) { pinning = true }
             ConfirmEmailBanner()
             if (fromDraft != null && post.items.isEmpty()) Text("Choose the files again to finish this post.", fontSize = 14.ds, color = Muted, modifier = Modifier.padding(top = 8.dp))
-            if (mine.isNotEmpty()) PostAs(mine, post.community) { if (!busy) post.into(it) }
+            if (mine.isNotEmpty()) PostAs(host, mine, post.community) { if (!busy) post.into(it) }
             Row(Modifier.padding(top = 10.dp, bottom = 6.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                 Label("Files")
                 Box(Modifier.semantics { stateDescription = if (explained) "Open" else "Closed" }) { KitIconButton(R.drawable.nk_info, "Which files can I add?", tint = if (explained) TextHi else Muted, size = 18) { explained = !explained } }
@@ -197,6 +203,19 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
                 Modifier.height(52.dp).clip(RoundedCornerShape(16.dp)).background(Card2).pressable(label = "Cancel") { post.reset() }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center,
             ) { Text("Cancel", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi) }
         }
+    }
+}
+
+/** What to post: files stay here, an article has its own page, and a code pin opens the code box. */
+@Composable
+private fun Kinds(busy: Boolean, onArticle: () -> Unit, onPin: () -> Unit) = Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    listOf("Files" to {}, "Article" to onArticle, "Code pin" to onPin).forEachIndexed { i, (name, go) ->
+        val on = i == 0
+        Box(
+            Modifier.height(44.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Pill else Card2).then(if (on || busy) Modifier else Modifier.pressable(label = name, onClick = go))
+                .semantics(mergeDescendants = true) { role = Role.Tab; selected = on }.padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(name, fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = if (on) OnPill else TextHi, maxLines = 1) }
     }
 }
 

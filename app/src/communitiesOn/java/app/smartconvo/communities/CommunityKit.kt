@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.sp
 import app.smartconvo.R
 import app.smartconvo.ui.BookSerif
 import app.smartconvo.ui.Card
-import app.smartconvo.ui.Card2
 import app.smartconvo.ui.GoldText
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.Pill
@@ -222,7 +221,7 @@ internal fun CommunityRow(c: Community, note: String? = null, onClick: () -> Uni
                 Text(c.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.ds, lineHeight = 18.ds, modifier = Modifier.weight(1f, fill = false))
                 Verified(c.verified)
             }
-            Text(note ?: count(c.followers, "follower"), fontSize = 12.ds, color = Muted, maxLines = 1)
+            Text(note ?: count(c.followers, "subscriber"), fontSize = 12.ds, color = Muted, maxLines = 1)
         }
     }
 }
@@ -265,6 +264,9 @@ internal fun ago(iso: String?): String {
     val t = iso?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() } ?: return shortDate(iso)
     return app.smartconvo.ui.sayWhen(t.toEpochMilli())
 }
+
+/** The same inside a sentence: "yesterday", but "Monday". */
+internal fun agoIn(iso: String?): String = ago(iso).let { if (it.startsWith("Yesterday") || it.startsWith("Last week") || it.startsWith("Just now") || it.startsWith("Today")) it.replaceFirstChar(Char::lowercase) else it }
 
 internal fun count(n: Int, word: String) = "$n $word" + if (n == 1) "" else "s"
 

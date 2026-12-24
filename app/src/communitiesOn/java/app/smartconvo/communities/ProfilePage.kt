@@ -1,206 +1,35 @@
 package app.smartconvo.communities
 
 import app.smartconvo.ui.ds
-import kotlinx.coroutines.async
-import kotlinx.coroutines.launch
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import app.smartconvo.R
-import app.smartconvo.ui.Card
 import app.smartconvo.ui.CommunitiesHost
-import app.smartconvo.ui.GoldText
-import app.smartconvo.ui.Hairline
 import app.smartconvo.ui.KitField
 import app.smartconvo.ui.KitTop
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.Overline
 import app.smartconvo.ui.PillButton
-import app.smartconvo.ui.PlanGate
-import app.smartconvo.ui.SHEET_SHAPE
 import app.smartconvo.ui.Serif
 import app.smartconvo.ui.TextHi
-import app.smartconvo.ui.pressable
-
-/**
- * Your profile (Bru, 22 Dec): one page, no tabs. The photo or a plain block, who you are, people, your posts, your
- * communities and this week. Posting is the + on Home and Community, and the counts of your files are in Settings (Mrinal, 23 Dec).
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun ProfilePage(host: CommunitiesHost) {
-    val scope = rememberCoroutineScope()
-    var profile by remember { mutableStateOf<Profile?>(null) }
-    var draftList by remember { mutableStateOf<List<Publication>>(emptyList()) }
-    val drafts = draftList.size
-    var error by remember { mutableStateOf<String?>(null) }
-    var editing by remember { mutableStateOf(false) }
-    var refresh by remember { mutableIntStateOf(0) }
-    var week by remember { mutableStateOf<MyWeek?>(null) }
-    var posts by remember { mutableStateOf<List<Publication>>(emptyList()) }
-    var unread by remember { mutableIntStateOf(0) }
-    var allPosts by remember { mutableStateOf(false) }
-    var hasActivity by remember { mutableStateOf(HomeCache.hasActivity) }
-    var photo by remember { mutableStateOf<Photo?>(null) }
-    var photoBusy by remember { mutableStateOf(false) }
-    var placing by remember { mutableStateOf<android.graphics.Bitmap?>(null) } // chosen, being placed in its frame
-    var photoError by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(refresh) { photo = Api.photo(null) }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val pickPhoto = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.work({ photoBusy = it }, { error = it }) {
-            error = null; photoError = null
-            placing = uprightPicture(context, uri) ?: throw ApiError(0, "That picture couldn't be used.")
-        }
-    }
-    placing?.let { chosen ->
-        app.smartconvo.ui.Cover {
-            PhotoFrame(chosen, photoBusy, photoError, onSave = { cut ->
-                scope.work({ photoBusy = it }, { photoError = it }) {
-                    photoError = null
-                    Api.putPhoto(jpegOf(cut) ?: throw ApiError(0, "That picture couldn't be used."))
-                    placing = null
-                    photo = Api.photo(null)
-                }
-            }) { placing = null }
-        }
-    }
-    LaunchedEffect(refresh) { runCatching { Api.inbox() }.onSuccess { unread = it.unread; hasActivity = it.show; HomeCache.hasActivity = it.show } }
-    LaunchedEffect(refresh) {
-        scope.work({}, { error = it }) {
-            kotlinx.coroutines.coroutineScope {
-                val me = Api.myProfile(); profile = me
-                launch { runCatching { Api.myPosts() }.onSuccess { l -> posts = Seen.keepAll(l) } }
-                if (me.communities.isNotEmpty()) {
-                    launch { runCatching { Api.myWeek() }.onSuccess { week = it } }
-                }
-                val d = me.communities.take(3).map { c -> async { runCatching { Seen.keepAll(Api.publications(c.id).second) }.getOrDefault(emptyList()) } }
-                draftList = d.flatMap { it.await() }
-            }
-        }
-    }
-    val me = profile
-    val name = me?.name ?: host.vm.displayName.ifEmpty { Dore.displayName.orEmpty() }
-    val list = androidx.compose.foundation.lazy.rememberLazyListState()
-    val portrait = rememberPortrait(photo)
-    var photoMenu by remember { mutableStateOf(false) }
-    fun choosePhoto() = pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
-    val open = !PlanGate.communityLocked // Community is not mentioned to someone who can't open it
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            ProfileBar(name.ifEmpty { "You" }, list, photo != null, host.back) {
-                app.smartconvo.ui.CircleButton(R.drawable.nk_gear, "Settings") { host.openSettings() }
-            }
-            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 40.dp + app.smartconvo.ui.LocalDockSpace.current)) {
-                item(key = "top") {
-                    Column {
-                        ProfileTop(name.ifEmpty { "You" }, me?.username, portrait, photo != null, list, pencil = {
-                            // No photo until the person adds one; it is up to them (Bru, 22 Dec). With one: choose another, or take it away.
-                            Box(
-                                Modifier.size(app.smartconvo.ui.BAR_BUTTON).clip(androidx.compose.foundation.shape.CircleShape).background(if (photo == null) app.smartconvo.ui.Pill else ON_PICTURE)
-                                    .pressable(label = if (photo == null) "Add photo" else "Change photo", enabled = me != null && !photoBusy) { if (photo == null) choosePhoto() else photoMenu = true },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (photoBusy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = app.smartconvo.ui.OnPill, strokeWidth = 2.dp)
-                                else Icon(painterResource(R.drawable.nk_rename), null, Modifier.size(20.dp), tint = if (photo == null) app.smartconvo.ui.OnPill else androidx.compose.ui.graphics.Color.White)
-                                androidx.compose.material3.DropdownMenu(photoMenu, { photoMenu = false }, containerColor = Card, shape = RoundedCornerShape(18.dp)) {
-                                    androidx.compose.material3.DropdownMenuItem({ Text("Choose photo") }, { photoMenu = false; choosePhoto() })
-                                    androidx.compose.material3.DropdownMenuItem({ Text("Remove photo") }, { photoMenu = false; scope.work({ photoBusy = it }, { error = it }) { Api.dropPhoto(); photo = Api.photo(null) } })
-                                }
-                            }
-                        })
-                        ProfileLines(me?.bio.orEmpty(), me?.place.orEmpty(), me?.since)
-                        if (me != null) Text("Edit profile", fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(top = 2.dp).pressable(label = "Edit profile") { editing = true }.padding(vertical = 14.dp))
-                        ConfirmEmailBanner()
-                        if (me == null && error == null) Spinner()
-                        Status(error, true)
-                        if (me != null) ThreeNumbers(listOf(
-                            Triple(number(me.peopleFollowers.toLong()), if (me.peopleFollowers == 1) "follower" else "followers") { host.open("people", "1") },
-                            Triple(number(me.peopleFollowing.toLong()), "people\nyou follow") { host.open("people", "2") },
-                            Triple(number(me.following.toLong()), "communities\nyou follow", null),
-                        ), Modifier.padding(top = 8.dp))
-                    }
-                }
-                if (me != null) {
-                    item(key = "posts") {
-                        Column {
-                            Head("Your posts")
-                            if (posts.none { it.status != "draft" && it.id !in PostActs.deleted }) Text("Nothing posted yet.", fontSize = 12.ds, color = Muted)
-                        }
-                    }
-                    items(posts.filter { it.status != "draft" && it.id !in PostActs.deleted }.take(if (allPosts) 30 else 5), key = { "o" + it.id }) { p ->
-                        PublicationRow(p, note = when (p.status) { "waiting" -> "We look at this before it goes up"; "private" -> "Only you see this"; "hidden", "removed" -> "Taken down"; else -> null }) { host.open("publication", p.id) }
-                    }
-                    if (!allPosts && posts.size > 5) item(key = "moreposts") {
-                        Text("Show more", fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.pressable(label = "Show more of your posts") { allPosts = true }.padding(vertical = 13.dp))
-                    }
-                }
-                if (me != null && open) {
-                    item(key = "com") { Head("Communities") }
-                    if (me.communities.isEmpty()) item(key = "nocom") { Text("You don't run any communities yet.", fontSize = 12.ds, color = Muted) }
-                    items(me.communities, key = { "c" + it.id }) { c -> CommunityRow(c) { host.open("community", c.id) } }
-                }
-                if (drafts > 0) item(key = "drafts") {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 20.dp).clip(RoundedCornerShape(18.dp)).background(Card)
-                            // One unfinished upload: finish it straight away. Several: their community lists them, tap one.
-                            .pressable(label = "Finish the upload") {
-                                val one = draftList.singleOrNull()
-                                if (one != null) host.open("publish", "${one.communityId}|draft=${one.id}")
-                                else draftList.firstOrNull()?.let { host.open("community", it.communityId) }
-                            }.padding(horizontal = 16.dp, vertical = 15.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(if (drafts == 1) "1 unfinished upload" else "$drafts unfinished uploads", fontWeight = FontWeight.SemiBold, fontSize = 14.ds, color = TextHi, modifier = Modifier.weight(1f))
-                        Text("Finish", fontWeight = FontWeight.Bold, fontSize = 14.ds, color = TextHi)
-                    }
-                }
-                week?.let { w -> item(key = "week") { ThisWeek(w) { host.open("publication", it) } } }
-                if (me != null) item(key = "more") {
-                    Column(Modifier.padding(top = 22.dp)) {
-                        if (hasActivity) MenuRow(R.drawable.nk_bell, "Activity", if (unread > 0) "$unread new" else null) { host.open("activity", "") }
-                        MenuRow(R.drawable.nk_save, "Saved") { host.open("saved", "") }
-                    }
-                }
-            }
-        }
-    }
-    if (editing) app.smartconvo.ui.Panel({ editing = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
-        EditProfile(host, me) { editing = false; refresh++ }
-    }
-}
 
 /** A heading on a profile: the same space above each one. */
 @Composable
@@ -237,7 +66,12 @@ internal fun TotalsSoFar(t: MyTotals) {
 
 private fun readingTime(minutes: Long): String = if (minutes < 90) "$minutes min" else "${number((minutes + 30) / 60)} hours"
 
-internal fun number(n: Long): String = java.text.NumberFormat.getIntegerInstance(java.util.Locale("en", "IN")).format(n)
+/** The Indian way on every phone: 84, 1,325, 1,24,424. */
+internal fun number(n: Long): String {
+    val s = kotlin.math.abs(n).toString()
+    if (s.length <= 3) return n.toString()
+    return (if (n < 0) "-" else "") + s.dropLast(3).reversed().chunked(2).joinToString(",").reversed() + "," + s.takeLast(3)
+}
 
 /** Numbers three to a row, each over its label. */
 @Composable
@@ -256,38 +90,9 @@ private fun Grid(rows: List<Pair<String, String>>) {
     }
 }
 
-/** Your own numbers this week, and the files people found most useful. Only the owner of the profile sees it. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun ThisWeek(w: MyWeek, open: (String) -> Unit) {
-    Column {
-        Head("This week")
-        Text("Only you can see this.", fontSize = 12.ds, color = Muted)
-        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), maxItemsInEachRow = 2, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            listOf("new followers" to w.followers, "joined your communities" to w.joined, "found useful" to w.useful, "saved" to w.saves, "doubts" to w.doubts).forEach { (label, n) ->
-                Column(Modifier.weight(1f)) {
-                    Text("${n.first}", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds, color = TextHi)
-                    Text(label, fontSize = 13.ds, color = TextHi)
-                    Text("${n.second} last week", fontSize = 12.ds, color = Muted)
-                }
-            }
-            Spacer(Modifier.weight(1f)) // five numbers: the last one keeps its half
-        }
-        if (w.top.isNotEmpty()) {
-            Head("Most useful")
-            w.top.forEach { (id, title, n) ->
-                Row(Modifier.fillMaxWidth().pressable { open(id) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, fontSize = 14.ds, color = TextHi, modifier = Modifier.weight(1f))
-                    Text("$n", fontSize = 14.ds, fontWeight = FontWeight.Bold, color = TextHi, modifier = Modifier.padding(start = 12.dp))
-                }
-            }
-        }
-    }
-}
-
 /** Name, @username (checked as you type) and bio. */
 @Composable
-private fun EditProfile(host: CommunitiesHost, me: Profile?, done: () -> Unit) {
+internal fun EditProfile(host: CommunitiesHost, me: Profile?, done: () -> Unit) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(me?.name ?: host.vm.displayName) }
     var username by remember { mutableStateOf(me?.username.orEmpty()) }
@@ -324,21 +129,6 @@ private fun EditProfile(host: CommunitiesHost, me: Profile?, done: () -> Unit) {
                 done()
             }
         }
-    }
-}
-
-/** One line of the profile's list: icon, label, and a note or count on the right. */
-@Composable
-private fun MenuRow(icon: Int, label: String, note: String? = null, strong: Boolean = true, onClick: () -> Unit) {
-    Column {
-        Row(Modifier.fillMaxWidth().pressable(label = label, onClick = onClick).padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = TextHi)
-            Spacer(Modifier.width(14.dp))
-            Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, color = TextHi, modifier = Modifier.weight(1f))
-            if (note != null) Text(note, fontSize = 12.ds, fontWeight = if (strong) FontWeight.Bold else FontWeight.Normal, color = if (strong) GoldText else Muted)
-            Icon(painterResource(R.drawable.nk_next), null, Modifier.padding(start = 6.dp).size(16.dp), tint = Muted)
-        }
-        Hairline()
     }
 }
 

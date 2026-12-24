@@ -1,6 +1,5 @@
 package app.smartconvo.communities
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -392,12 +391,12 @@ private fun Maker(p: Publication, f: PostFile, modifier: Modifier, onComments: (
                         Text(p.byline, fontSize = 13.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         Verified(p.verified)
                     }
-                    Text(maker.about.ifBlank { "Follow for new files." }, fontSize = 13.ds, lineHeight = 18.ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(maker.about.ifBlank { "Subscribe for new files." }, fontSize = 13.ds, lineHeight = 18.ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 maker.following?.let { on ->
                     Box(Modifier.padding(start = 10.dp).height(44.dp).widthIn(min = 76.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Card2 else Pill)
-                        .pressable(label = if (on) "Stop following ${p.byline}" else "Follow ${p.byline}") { scope.launch { maker.toggle() } }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                        Text(if (on) "Following" else "Follow", fontSize = 13.ds, fontWeight = FontWeight.Bold, color = if (on) TextHi else OnPill)
+                        .pressable(label = if (on) "Unsubscribe from ${p.byline}" else "Subscribe to ${p.byline}") { scope.launch { maker.toggle() } }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                        Text(if (on) "Subscribed" else "Subscribe", fontSize = 13.ds, fontWeight = FontWeight.Bold, color = if (on) TextHi else OnPill)
                     }
                 }
             }
@@ -406,28 +405,34 @@ private fun Maker(p: Publication, f: PostFile, modifier: Modifier, onComments: (
     }
 }
 
-/** The person or the community behind a post: their own line, and whether I follow them (null: not known yet). */
+/** The person or the community behind a post: their own line, and whether I am subscribed to them (null: not known yet). */
 internal class MakerOf(val p: Publication) {
+    private val key = if (p.personal) p.communityHandle else p.communityId
     var about by mutableStateOf(Seen.communities[p.communityId]?.description.orEmpty())
-    var following by mutableStateOf(Seen.communities[p.communityId]?.following)
+    private var was by mutableStateOf(Seen.communities[p.communityId]?.following)
+    val following get() = subscribed[key] ?: was
     var mine by mutableStateOf(Seen.communities[p.communityId]?.isAdmin == true)
     var problem by mutableStateOf<String?>(null)
+    var busy by mutableStateOf(false)
 
     suspend fun load() {
         try {
-            if (p.personal) { if (p.communityHandle.isNotBlank()) Api.personPage(p.communityHandle).person.let { about = it.bio; following = it.youFollow; mine = it.me } }
-            else Seen.keep(Api.community(p.communityId)).let { about = it.description; following = it.following; mine = it.isAdmin }
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { } // the file still opens; Follow just isn't offered
+            if (p.personal) { if (p.communityHandle.isNotBlank()) Api.personPage(p.communityHandle).person.let { about = it.bio; was = it.youFollow; mine = it.me } }
+            else Seen.keep(Api.community(p.communityId)).let { about = it.description; was = it.following; mine = it.isAdmin }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { } // the file still opens; Subscribe just isn't offered
     }
 
+    /** Subscribes, or stops. This post is what brought the subscriber. */
     suspend fun toggle() {
-        val was = following ?: return
-        following = !was
-        problem = null
+        val on = !(following ?: return)
+        if (busy) return
+        busy = true; problem = null
+        Came.from(p)
         try {
-            if (p.personal) following = (if (was) Api.unfollowPerson(p.communityHandle) else Api.followPerson(p.communityHandle)).youFollow
-            else { val topic = if (was) Api.unfollow(p.communityId) else Api.follow(p.communityId); PushTokens.subscribe(topic, !was); Seen.communities[p.communityId]?.let { Seen.keep(it.copy(following = !was)) } }
+            if (p.personal) subscribePerson(p.communityHandle, p.byline, on)
+            else subscribeCommunity(Seen.communities[p.communityId] ?: Seen.keep(Api.community(p.communityId)), on)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
-        } catch (e: Exception) { following = was; problem = (e as? ApiError)?.message ?: "Can't reach dore right now. Try again." }
+        } catch (e: Exception) { problem = (e as? ApiError)?.message ?: "Can't reach dore right now. Try again."
+        } finally { busy = false }
     }
 }

@@ -41,6 +41,7 @@ object CommunitiesEntry {
     val canPost: Boolean get() = false
     fun sourceOf(docId: String): String? = null
     fun opensHere(route: String, arg: String): Boolean = false
+    fun showYou() {}
     @Composable fun OpenedHere(host: CommunitiesHost) {}
     @Composable fun Screen(host: CommunitiesHost) {}
     /** No Home deck without Community: the offline build has My Space alone. */

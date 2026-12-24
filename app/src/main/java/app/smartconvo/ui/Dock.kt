@@ -102,14 +102,14 @@ private const val STRETCH_MS = 360
 private val SLOT = 44.dp
 private val SLOT_GAP = 6.dp
 /** The bar: a circle of the same size as the + with 4 dp around it. */
-private val DOCK_HIGH = 52.dp
+internal val DOCK_HIGH = 52.dp
 
 /**
  * How far the bar and the + stay from the bottom of the screen: as near as they can (Mrinal, 23 Dec). Just over the
  * gesture line, or just over Android's three buttons where a phone has them, so neither is tapped by mistake.
  */
 @Composable
-private fun dockFoot(): androidx.compose.ui.unit.Dp {
+internal fun dockFoot(): androidx.compose.ui.unit.Dp {
     val bars = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val buttons = WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding() > 0.dp // 0 with the gesture line
     return if (buttons) bars + 4.dp else (bars - 8.dp).coerceAtLeast(if (bars > 0.dp) 14.dp else 8.dp)
@@ -268,13 +268,13 @@ internal fun LaunchHold(modifier: Modifier = Modifier) {
 internal class AddAction(val icon: Int, val label: String, val run: () -> Unit)
 
 /**
- * The round + at the bottom right, beside the dock (Bru, 19 Dec), on My Space and Community. Tap it and its
+ * The round + at the bottom right, beside the dock (Bru, 19 Dec), on My Space and Home; it shrinks away in Community ([shown]). Tap it and its
  * choices open above it in one card (My Space: add a file, code, link a folder; Home and Community: a new post, article
  * or code pin); tap anywhere else, the ✕ or Back to close. Draw it last in a
  * full-screen Box so a tap anywhere closes it.
  */
 @Composable
-internal fun AddButton(open: Boolean, onOpen: (Boolean) -> Unit, actions: List<AddAction>) {
+internal fun AddButton(open: Boolean, onOpen: (Boolean) -> Unit, actions: List<AddAction>, shown: Boolean = true) {
     val reduce = LocalReduceMotion.current
     val only = actions.singleOrNull() // one thing to add: the + does it at once
     androidx.activity.compose.BackHandler(open) { onOpen(false) }
@@ -318,11 +318,12 @@ internal fun AddButton(open: Boolean, onOpen: (Boolean) -> Unit, actions: List<A
                 }
             }
             val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 45f else 0f, tween(if (reduce) 0 else 220, easing = Motion.Ui), label = "plus")
-            Box(
-                Modifier.size(44.dp).graphicsLayer { rotationZ = turn }
+            val here by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f, tween(if (reduce) 0 else 280, easing = Motion.Ui), label = "here")
+            if (here > 0f) Box(
+                Modifier.size(44.dp).graphicsLayer { rotationZ = turn; alpha = here; scaleX = 0.4f + 0.6f * here; scaleY = scaleX }
                     .soft(CircleShape, high = true)
                     .clip(CircleShape).background(Pill)
-                    .pressable(label = only?.label ?: if (open) "Close" else "Add") { if (only != null) only.run() else onOpen(!open) }
+                    .pressable(enabled = shown, label = only?.label ?: if (open) "Close" else "Add") { if (only != null) only.run() else onOpen(!open) }
                     .semantics { role = Role.Button },
                 contentAlignment = Alignment.Center,
             ) {

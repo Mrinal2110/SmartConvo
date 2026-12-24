@@ -84,7 +84,11 @@ internal object You {
     var unread by mutableStateOf(0)
     var photo by mutableStateOf<Photo?>(null)
     var page by mutableStateOf<PersonView?>(null) // my own page as others see it
+    /** Every post of mine, also the ones being checked or taken down. */
+    var mine by mutableStateOf<List<Publication>>(emptyList())
     var subs by mutableStateOf<Subs?>(null)
+    /** I subscribed or left somewhere since Subs was read. */
+    var subsStale by mutableStateOf(false)
     /** My posts under a hashtag, asked for when it is picked. */
     val under = mutableStateMapOf<String, PostNumbersPage>()
     /** The hashtag in the middle. */
@@ -96,7 +100,8 @@ internal object You {
         private set
 
     fun clear() {
-        profile = null; numbers = null; posts = null; drafts = emptyList(); usefulThisWeek = null; unread = 0; photo = null; page = null; subs = null
+        profile = null; numbers = null; posts = null; drafts = emptyList(); usefulThisWeek = null; unread = 0; photo = null; page = null; subs = null; mine = emptyList(); subsStale = false
+        subscribed.clear(); Came.clear()
         under.clear(); tag = null; place = 0; public = false; loadedAt = 0L
     }
 
@@ -114,7 +119,7 @@ internal object You {
         launch {
             // Uploads that stopped, on their own page and in the communities they run.
             val open = mutableListOf<Publication>()
-            quiet { open += Api.myPosts().filter { it.status == "draft" } }
+            quiet { mine = Seen.keepAll(Api.myPosts()); open += mine.filter { it.status == "draft" } }
             me.communities.take(3).forEach { c -> quiet { open += Api.publications(c.id).second } }
             drafts = Seen.keepAll(open.distinctBy { it.id })
         }
@@ -130,3 +135,9 @@ internal object You {
     fun subsSeen(context: Context): Long = prefs(context).getLong("subs ${Dore.uid}", 0L)
     fun sawSubs(context: Context) = prefs(context).edit().putLong("subs ${Dore.uid}", System.currentTimeMillis()).apply()
 }
+
+/** What can be shown now: Seen only once views are counted for this person. */
+internal fun counted(n: MyNumbers): List<Count> = if (n.updatedAt == null) Count.entries - Count.SEEN else Count.entries
+
+/** This week and the week before for one number of a hashtag. */
+internal fun HashtagScore.week(c: Count): Pair<Int, Int?> = weeks[c.key] ?: (if (c == Count.SUBSCRIBED) week else 0) to null

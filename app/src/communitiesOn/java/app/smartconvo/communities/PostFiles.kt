@@ -33,7 +33,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.smartconvo.engine.DocumentRevision
 import app.smartconvo.ui.AppViewModel
 import app.smartconvo.ui.Card2
@@ -248,5 +247,6 @@ internal fun ReadPage(host: CommunitiesHost, arg: String) {
     val p = o.post
     val doc = o.doc
     if (p != null && isCodePin(p)) { androidx.compose.runtime.LaunchedEffect(p.id) { host.back(); CommunitiesEntry.opensHere("read", arg) }; return }
-    if (p == null || doc == null) Opening(o, host.back) else Reader(p, o.file, doc, 0, host.back, o.passage)
+    if (p?.kind == "text") { ArticleView(p, open = host.open, onClose = host.back, passage = o.passage); return }
+    if (p == null || doc == null) Opening(o, host.back) else Reader(p, o.file, doc, 0, host.back, o.passage) { host.open("person", it) }
 }

@@ -185,12 +185,9 @@ class CommunityShotTest {
         rule.onRoot().captureRoboImage("build/screens/$name.png")
     }
 
-    @Test fun community() = shot("09-community", dark = true) { CommunityHome(host) }
-    @Test fun communityLight() = shot("09-community-light", dark = false) { CommunityHome(host) }
     @Test fun publication() = shot("11-publication") { PublicationPage(host, "p1") }
     @Test fun publish() = shot("10-publish") { PublishPage(host, "c1") }
     @Test fun notice() = shot("16-notice") { PublishPage(host, "c1|notice") }
-    @Test fun profile() = shot("07-profile") { ProfilePage(host) }
     @Test fun activity() = shot("14-activity") { ActivityPage(host) }
     @Test fun reader() {
         shot("13-reader") { ReadPage(host, "p1|0") }
@@ -212,7 +209,6 @@ class CommunityShotTest {
     // The experiment's Home: the deck of posts with its top bar, rows and Loved / Bookmark / Ask.
     @Test fun homeDeck() { vm.updateKeywords(listOf("water", "exams", "science")); shot("30-home-deck", dark = true) { HomeFeed(host) } }
     @Test fun homeDeckLight() { vm.updateKeywords(listOf("water", "exams")); shot("30-home-deck-light", dark = false) { HomeFeed(host) } }
-    @Test fun communityTabLight() = shot("31-community-tab-light", dark = false) { CommunityHome(host) }
     @Test fun setup() = shot("20-setup") { SetupScreen(vm) }
 
     // 19 Dec reorganisation: every Community, Profile and Home page as it is after the change.
@@ -224,10 +220,6 @@ class CommunityShotTest {
         app.smartconvo.ui.Keywords.cloud = listOf("school" to listOf("admissions", "exam timetable"), "coaching" to listOf("jee mains", "neet"))
         shot("r03-hashtag-picker", dark = false) { app.smartconvo.ui.FirstHashtags(listOf("admissions"), {}) {} }
     }
-    @Test fun r10Discover() = shot("r10-community-discover", dark = false) { CommunityHome(host) }
-    @Test fun r10DiscoverDark() = shot("r10-community-discover-dark", dark = true) { CommunityHome(host) }
-    @Test fun r11Following() { shot("r11-community-following", dark = false) { CommunityHome(host) }; tap("Following"); rule.onRoot().captureRoboImage("build/screens/r11-community-following.png") }
-    @Test fun r12Yours() { shot("r12-community-yours", dark = false) { CommunityHome(host) }; tap("Yours"); rule.onRoot().captureRoboImage("build/screens/r12-community-yours.png") }
     @Test fun r13CommunityPage() = shot("r13-community-page", dark = false) { CommunityPage(host, "c1") }
     /** What leaves the phone is upright and has none of the original's place or camera details. */
     @Test fun g06PhotoIsUprightAndClean() {
@@ -252,7 +244,6 @@ class CommunityShotTest {
     @Test fun r14Create() = shot("r14-create-community", dark = false) { CreatePage(host) }
     @Test fun r15Upload() = shot("r15-upload-a-file", dark = false) { PublishPage(host, "c1") }
     @Test fun r16Upload() = shot("r16-upload-page-detail", dark = false) { PublicationPage(host, "p1") }
-    @Test fun r20Profile() = shot("r20-profile", dark = false) { ProfilePage(host) }
     @Test fun n06InboxQuestions() {
         fun row(id: String, kind: String) = JSONObject().put("id", id).put("title", "Greenfield School").put("community_id", "c1").put("kind", kind).put("read", false)
         Api.fake = { m, p, _ -> if (p.startsWith("/me/inbox?every=true")) JSONObject().put("items", JSONArray().put(row("q_1", "new_question")).put(row("a_1", "question_answer"))) else answer(m, p) }
@@ -358,8 +349,6 @@ class CommunityShotTest {
     @Test fun r21Saved() { Saves.use("a"); shot("r21-saved", dark = false) { SavedPage(host) } }
     @Test fun r22Inbox() = shot("r22-inbox", dark = false) { ActivityPage(host) }
     @Test fun r23Activity() = shot("r23-activity", dark = false) { ActivityPage(host) }
-    @Test fun r24People() = shot("r24-people", dark = false) { PeoplePage(host, 2) }
-    @Test fun r25Person() = shot("r25-person", dark = false) { PersonPage(host, "greenreader") }
     @Test fun r30SearchCommunity() {
         app.smartconvo.ui.Keywords.cloud = listOf("school" to listOf("admissions"))
         shot("r30-search-community", dark = false) { CommunitySearchResults(host, "adm", withPeople = true) }

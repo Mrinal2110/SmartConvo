@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.DropdownMenu
@@ -75,8 +74,8 @@ import kotlinx.coroutines.launch
  */
 
 /** A post's plain comments all hang on its first passage, the one every post has. */
-private const val WHOLE_POST = "b0"
-private const val LONGEST_COMMENT = 500
+internal const val WHOLE_POST = "b0"
+internal const val LONGEST_COMMENT = 500
 
 /** What this person did to posts that isn't in the posts themselves yet: comments added, posts reported and posts deleted. */
 internal object PostActs {
@@ -196,7 +195,10 @@ internal fun ReportPost(p: Publication, onClose: () -> Unit) {
     }
 }
 
-/** A post's comments: who, when and what they wrote. No replies and no likes. */
+/**
+ * All of a post's comments, newest last: who, when and what they wrote. One written on a paragraph shows that paragraph's first
+ * words. Replies are written there ([ParagraphTalk]), not here.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CommentsPanel(p: Publication, onClose: () -> Unit) {
@@ -243,6 +245,7 @@ internal fun CommentsPanel(p: Publication, onClose: () -> Unit) {
                                 }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center,
                             ) { Text("Delete", fontSize = 12.ds, color = Muted) }
                         }
+                        if (d.quote.isNotBlank()) Text("“${d.quote.trim()}”", fontSize = 12.ds, lineHeight = 16.ds, color = Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
                         Text(d.text, fontSize = 14.ds, lineHeight = 20.ds, color = TextHi, modifier = Modifier.padding(top = 1.dp))
                     }
                 }

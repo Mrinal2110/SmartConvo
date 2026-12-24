@@ -199,7 +199,7 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onHashtags:
     }
     if (confirmDelete) AskPanel(
         "Delete your account?",
-        "Your profile, posts, hashtags, followers and the communities you own are deleted, and this account's files on this phone. This cannot be undone.",
+        "Your profile, posts, hashtags, subscribers and the communities you own are deleted, and this account's files on this phone. This cannot be undone.",
         if (deleting) "Deleting" else "Delete", busy = deleting, error = deleteError, onClose = { confirmDelete = false },
     ) {
         deleting = true; deleteError = null

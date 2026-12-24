@@ -36,7 +36,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import app.smartconvo.ui.ds
 import app.smartconvo.ui.AppViewModel
 import app.smartconvo.ui.Card2
@@ -52,12 +51,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.material3.Icon
 import app.smartconvo.R
 import app.smartconvo.ui.KitField
 import app.smartconvo.ui.KitTop
 import app.smartconvo.ui.Line
-import app.smartconvo.ui.Ok
 import app.smartconvo.ui.Overline
 import app.smartconvo.ui.Pill
 import app.smartconvo.ui.Serif

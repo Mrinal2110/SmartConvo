@@ -89,6 +89,7 @@ val communitiesManifest: File = layout.buildDirectory.file("generated/communitie
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="dore" android:host="post" />
+                <data android:scheme="dore" android:host="person" />
             </intent-filter>
         </activity>""",
         )

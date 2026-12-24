@@ -1,6 +1,5 @@
 package app.smartconvo.communities
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,6 +37,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -56,7 +55,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.smartconvo.ui.ds
 import app.smartconvo.R
 import app.smartconvo.engine.BlockKind
@@ -141,8 +139,11 @@ private fun TableView(t: Piece.Table) {
     }
 }
 
-/** A passage's id in the cloud: "b4" in the post's main file, "f2-b4" in its second extra file. */
-private fun passageId(file: Int, ordinal: Int) = if (file == 0) "b$ordinal" else "f$file-b$ordinal"
+/**
+ * A passage's id in the cloud: "b4" in the post's main file, "f2-b4" in its second extra file. "b0" is taken by the comments
+ * on the whole post, so the main file's very first passage is "p0-b0".
+ */
+internal fun passageId(file: Int, ordinal: Int) = if (file != 0) "f$file-b$ordinal" else if (ordinal == 0) "p0-b0" else "b$ordinal"
 
 /** Opens one file of a publication in memory only: its own small library, never mixed with My Space (beta). */
 internal suspend fun openInMemory(p: Publication, file: Int = 0): DocumentRevision = withContext(Dispatchers.IO) {
@@ -177,7 +178,6 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
     var reading by remember { mutableStateOf<Int?>(null) }
     var menu by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
-    var privately by remember { mutableStateOf<String?>(null) }
     val listener = remember { Listener(context) }
     DisposableEffect(Unit) { onDispose { listener.shutdown() } }
     LaunchedEffect(id) {
@@ -199,7 +199,7 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
         link?.let { l -> host.vm.document(l.docId)?.let { then(it); return } }
         mem?.let { then(it); return }
         error = null
-        scope.work({ busy = it }, { error = if (it.contains("can't do that", true)) "Follow ${pub.byline} to read it." else it }) {
+        scope.work({ busy = it }, { error = if (it.contains("can't do that", true)) "Subscribe to ${pub.byline} to read it." else it }) {
             try { mem = openInMemory(pub) } catch (e: app.smartconvo.engine.extract.ImportException) { throw ApiError(0, e.message ?: "Couldn't read it.") }
             then(mem!!)
         }
@@ -211,7 +211,7 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
     if (start != null) from = start // stays while the reader slides away
     val page = rememberLazyListState()
     app.smartconvo.ui.Steps(if (start != null && doc != null) 1 else 0, onBack = { reading = null }) { step ->
-    if (step == 1) { if (doc != null) Reader(pub, 0, doc, from, back = { reading = null }) }
+    if (step == 1) { if (doc != null) Reader(pub, 0, doc, from, back = { reading = null }, onPerson = { host.open("person", it) }) }
     else LazyColumn(Modifier.fillMaxSize(), state = page, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
         item {
             KitTop("", host.back) {
@@ -223,7 +223,6 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
                             menu = false
                             if (listener.speaking) listener.stop() else withDoc { d -> listener.play(readable(d).map { it.text }) }
                         })
-                        DropdownMenuItem({ Text("Ask ${pub.byline} privately") }, { menu = false; privately = "" })
                         if (community?.isAdmin == true) DropdownMenuItem({ Text("Remove upload", color = Danger) }, {
                             menu = false
                             scope.work({ busy = it }, { error = it }) { Api.withdraw(pub.id); host.back() }
@@ -238,7 +237,7 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
                 Cover(pub, Modifier.padding(top = 8.dp).shadow(18.dp, RoundedCornerShape(10.dp)).width(176.dp).height(252.dp), showTitle = !pub.hasCover && pub.category != "book", corner = 10)
                 Text(pub.title, style = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 26.ds), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 22.dp))
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val bits = listOfNotNull(pub.byline, if (pub.verified) "verified" else null, pub.pages?.let { "$it pages" } ?: categoryName(pub.category).lowercase())
+                    val bits = listOfNotNull(pub.byline, pub.pages?.let { "$it pages" } ?: categoryName(pub.category).lowercase())
                     Text(bits.joinToString(" · "), fontSize = 14.ds, color = Muted, modifier = Modifier.pressable { host.open("community", pub.communityId) })
                 }
             }
@@ -279,31 +278,31 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
         }
     }
     }
-    privately?.let { q -> AskPublisherDialog(Link(pub.id, link?.docId.orEmpty(), pub.sha256, pub.title, pub.byline), q) { privately = null } }
     if (reporting) ReportDialog("publication", pub.id) { reporting = false }
 }
 
 /**
- * The reader (final design, 23 Dec): the page's own type in a book serif, and a small blue mark with a number beside a passage
- * people commented on. A passage without comments carries no mark; a tap on any of them opens its comments. A thin line under
- * the bar shows how far through the file you are.
+ * The reader: the page's own type in a book serif, and a small mark with a number beside a paragraph people commented on. A
+ * tap on any paragraph opens its comments, which go on as a chain. A thin line under the bar shows how far through you are.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Reader(p: Publication, file: Int, doc: DocumentRevision, start: Int, back: () -> Unit, passage: String? = null) {
+internal fun Reader(p: Publication, file: Int, doc: DocumentRevision, start: Int, back: () -> Unit, passage: String? = null, onPerson: ((String) -> Unit)? = null) {
     val blocks = remember(doc) { readable(doc) }
     val asked = remember(doc) { blocks.indexOfFirst { passageId(file, it.ordinal) == passage } }
     val shown = remember(doc) { pieces(doc) }
     val list = rememberLazyListState(initialFirstVisibleItemIndex = blocks.getOrNull(if (asked >= 0) asked else start)?.let { b -> shown.indexOfFirst { it.key == b.ordinal } }?.coerceAtLeast(0) ?: 0)
-    var stats by remember { mutableStateOf<Map<String, PassageStats>>(emptyMap()) }
+    val talks = remember(p.id) { mutableStateMapOf<String, Int>() }
     var open by remember { mutableStateOf(blocks.getOrNull(asked)) }
-    var reload by remember { mutableStateOf(0) }
-    LaunchedEffect(p.id, reload) { runCatching { stats = Api.passages(p.id) } }
+    // A line of Activity about the whole post opens the post's own comments.
+    var talking by remember { mutableStateOf(passage == WHOLE_POST && p.allowDiscussions) }
+    LaunchedEffect(p.id) { runCatching { talks.putAll(Api.passages(p.id)) } }
     val at by remember { derivedStateOf { list.firstVisibleItemIndex } }
     val ordinal = shown.getOrNull(at)?.key ?: 0
     val heading = remember(ordinal, blocks) { blocks.lastOrNull { it.ordinal <= ordinal && it.kind == BlockKind.HEADING }?.text }
     val page = remember(ordinal, doc) { doc.blocks.firstOrNull { it.ordinal == ordinal }?.locator?.page }
     val paper = app.smartconvo.ui.ReaderPaper; val words = app.smartconvo.ui.ReaderText
+    // Said once, under the first heading or over the first paragraph.
+    val tipAt = if (!p.allowDiscussions) -1 else shown.indexOfFirst { it is Piece.Passage }
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         Column(Modifier.padding(horizontal = 12.dp)) { KitTop(filesOf(p).getOrNull(file)?.name ?: p.title, back, edge = 12.dp, subtitle = (page ?: if (doc.pageCount == null) null else 1)?.let { "Page $it of ${doc.pageCount ?: it} \u00B7 ${p.byline}" } ?: heading ?: p.byline) }
         val total = doc.pageCount ?: shown.size
@@ -312,107 +311,29 @@ internal fun Reader(p: Publication, file: Int, doc: DocumentRevision, start: Int
             Box(Modifier.fillMaxWidth((now.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f)).height(2.dp).background(TextHi))
         }
         LazyColumn(Modifier.weight(1f).background(paper), state = list, contentPadding = PaddingValues(start = 22.dp, end = 6.dp, top = 28.dp, bottom = 40.dp)) {
-            items(shown, key = { it.key }) { piece ->
-                if (piece is Piece.Table) { Box(Modifier.padding(start = 6.dp, end = 22.dp)) { TableView(piece) }; return@items }
+            itemsIndexed(shown, key = { _, it -> it.key }) { i, piece ->
+                if (piece is Piece.Table) { Box(Modifier.padding(start = 6.dp, end = 22.dp)) { TableView(piece) }; return@itemsIndexed }
                 val b = (piece as Piece.Passage).block
-                val talk = if (p.allowDiscussions && b.kind != BlockKind.HEADING) stats[passageId(file, b.ordinal)]?.discussions ?: 0 else 0
-                Box(Modifier.fillMaxWidth().padding(bottom = 7.dp).clip(RoundedCornerShape(6.dp)).pressable(label = "Comments on this passage") { open = b }) {
-                    val inside = Modifier.fillMaxWidth().padding(start = 6.dp, top = 6.dp, end = 30.dp, bottom = 6.dp)
-                    if (b.kind == BlockKind.HEADING) Text(b.text, fontFamily = BookSerif, fontWeight = FontWeight.SemiBold, fontSize = 22.ds, lineHeight = 29.ds, color = words, modifier = inside)
-                    else Text(b.text, fontFamily = BookSerif, fontSize = 15.ds, lineHeight = 25.ds, color = words, modifier = inside)
-                    if (talk > 0) Row(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.nk_chat), null, Modifier.size(13.dp), tint = app.smartconvo.ui.Gold)
-                        Text("$talk", fontSize = 12.ds, lineHeight = 15.ds, fontWeight = FontWeight.SemiBold, color = app.smartconvo.ui.Gold, modifier = Modifier.padding(start = 2.dp))
+                val title = b.kind == BlockKind.HEADING
+                Column {
+                    if (i == tipAt && !title) ParagraphTip(Modifier.padding(start = 6.dp, bottom = 10.dp))
+                    Box(
+                        Modifier.fillMaxWidth().padding(bottom = 7.dp).clip(RoundedCornerShape(6.dp))
+                            .then(if (p.allowDiscussions) Modifier.pressable(label = "Comments on this paragraph") { open = b } else Modifier),
+                    ) {
+                        val inside = Modifier.fillMaxWidth().padding(start = 6.dp, top = 6.dp, end = 30.dp, bottom = 6.dp)
+                        if (title) Text(b.text, fontFamily = BookSerif, fontWeight = FontWeight.SemiBold, fontSize = 22.ds, lineHeight = 29.ds, color = words, modifier = inside)
+                        else Text(b.text, fontFamily = BookSerif, fontSize = 15.ds, lineHeight = 25.ds, color = words, modifier = inside)
+                        ParagraphMark(talks[passageId(file, b.ordinal)] ?: 0, Modifier.align(Alignment.BottomEnd).padding(bottom = 6.dp, end = 4.dp))
                     }
+                    if (i == tipAt && title) ParagraphTip(Modifier.padding(start = 6.dp, top = 2.dp, bottom = 10.dp))
                 }
             }
         }
     }
     open?.let { b ->
-        app.smartconvo.ui.Panel({ open = null; reload++ }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
-            PassageSheet(p, passageId(file, b.ordinal), b) { open = null; reload++ }
-        }
+        val id = passageId(file, b.ordinal)
+        ParagraphTalk(p, id, b.text.trim(), onCount = { talks[id] = it }, onPerson = onPerson?.let { go -> { who -> open = null; go(who) } }) { open = null }
     }
-}
-
-/** The comments on one passage. */
-@Composable
-private fun PassageSheet(p: Publication, passage: String, b: app.smartconvo.engine.Block, close: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val label = b.text.trim().take(40) + if (b.text.trim().length > 40) "…" else ""
-    var items by remember { mutableStateOf<List<Discussion>>(emptyList()) }
-    var text by remember { mutableStateOf("") }
-    var replyTo by remember { mutableStateOf<Discussion?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(passage) { if (p.allowDiscussions) scope.work({ busy = it }, { error = it }) { items = Api.discussions(p.id, passage) } }
-    Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
-        // The count, or an invitation; then the passage, quiet; then the comments (design of 22 Dec).
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (items.isNotEmpty()) count(items.size, "comment") else if (busy) "Comments" else "Be the first to comment", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, modifier = Modifier.weight(1f))
-            KitIconButton(R.drawable.nk_close, "Close", onClick = close)
-        }
-        Text(b.text.trim(), fontSize = 12.ds, lineHeight = 17.ds, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        if (!p.allowDiscussions) {
-            Status("${p.byline} turned discussions off for this upload.")
-            return@Column
-        }
-        // As tall as its comments, up to 58% of the screen with the box under them; after that only the comments scroll (Bru, 22 Dec).
-        val most = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.42f).dp
-        LazyColumn(Modifier.fillMaxWidth().animateContentSize().heightIn(max = most).padding(top = 12.dp)) {
-            if (busy && items.isEmpty()) item { Spinner() }
-            items(items.filter { it.replyTo == null }, key = { it.id }) { d ->
-                DiscussionItem(p, d, indent = false, onReply = { replyTo = d }, onDelete = {
-                    scope.work({}, { error = it }) { Api.deleteDiscussion(d.id); items = items.filterNot { it.id == d.id || it.replyTo == d.id } }
-                })
-                items.filter { it.replyTo == d.id }.forEach { r ->
-                    DiscussionItem(p, r, indent = true, onReply = { replyTo = d }, onDelete = {
-                        scope.work({}, { error = it }) { Api.deleteDiscussion(r.id); items = items.filterNot { it.id == r.id } }
-                    })
-                }
-            }
-        }
-        Status(error, true)
-        replyTo?.let { r ->
-            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Replying to ${r.name}", fontSize = 12.ds, color = Muted, modifier = Modifier.weight(1f))
-                Text("Cancel", fontSize = 12.ds, color = GoldText, modifier = Modifier.pressable { replyTo = null }.padding(6.dp))
-            }
-        }
-        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            KitField(text, { text = it.take(1000) }, "Add a comment", Modifier.weight(1f), enabled = Dore.verified.value)
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(if (text.isNotBlank()) Pill else Card2)
-                    .pressable(enabled = text.isNotBlank() && !busy, label = "Send") {
-                        val body = text.trim()
-                        scope.work({ busy = it }, { error = it }) {
-                            val d = Api.discuss(p.id, passage, b.text.trim(), label, body, replyTo?.id)
-                            items = items + d; text = ""; replyTo = null
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) { Icon(painterResource(R.drawable.nk_up), null, Modifier.size(20.dp), tint = if (text.isNotBlank()) OnPill else Muted) }
-        }
-        if (!Dore.verified.value) Status("Confirm your email to join discussions.")
-    }
-}
-
-/** One comment: the name on the left (the community's, with its mark, when it answers itself), the time on the right. No small pictures. */
-@Composable
-private fun DiscussionItem(p: Publication, d: Discussion, indent: Boolean, onReply: () -> Unit, onDelete: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(start = if (indent) 20.dp else 0.dp, top = 10.dp, bottom = 2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (d.publisher) p.byline else d.name, fontWeight = FontWeight.Bold, fontSize = 13.ds, modifier = Modifier.weight(1f, fill = false))
-                if (d.publisher) Verified(p.verified)
-            }
-            Text(ago(d.createdAt), fontSize = 12.ds, color = Muted, modifier = Modifier.padding(start = 10.dp))
-        }
-        Text(d.text, fontSize = 14.ds, lineHeight = 20.ds, modifier = Modifier.padding(top = 2.dp))
-        Row {
-            if (!indent) Text("Reply", fontSize = 12.ds, color = Muted, modifier = Modifier.pressable(onClick = onReply).padding(vertical = 6.dp).padding(end = 14.dp))
-            if (d.mine) Text("Delete", fontSize = 12.ds, color = Muted, modifier = Modifier.pressable(onClick = onDelete).padding(vertical = 6.dp))
-        }
-    }
+    if (talking) CommentsPanel(p) { talking = false }
 }

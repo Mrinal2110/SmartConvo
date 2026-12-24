@@ -185,8 +185,6 @@ data class Person(
 /** The photo a person added to their profile: a short-lived link to it, and when it was put up. The Google account's is never used. */
 data class Photo(val url: String, val at: String)
 
-data class People(val followers: List<Person>, val following: List<Person>, val friends: List<Person>)
-
 data class PersonView(val person: Person, val communities: List<Community>, val posts: List<Publication>, val totals: Totals? = null, val work: Work? = null)
 
 data class Profile(
@@ -204,16 +202,12 @@ data class Profile(
 data class Discussion(
     val id: String, val passage: String, val quote: String, val label: String, val text: String, val name: String,
     val publisher: Boolean, val mine: Boolean, val replyTo: String?, val createdAt: String?, val publicationId: String? = null,
+    /** Its writer took it back; only its place is left, because someone answered it. */
+    val deleted: Boolean = false,
 )
 
 /** The numbers at the top of a community's page. */
 data class CommunityStats(val documents: Int, val followers: Int, val useful: Int, val doubts: Int)
-
-/** What a reader asked about one of a community's files, with the publisher's answer. */
-data class Doubt(
-    val id: String, val publicationId: String, val fileName: String, val passage: String, val text: String, val name: String,
-    val createdAt: String?, val answer: String?,
-)
 
 /**
  * One of my hashtags: my posts under it that are up, how many people had them on screen and opened them, and the subscribers
@@ -250,21 +244,13 @@ data class MyWeek(
     val top: List<Triple<String, String, Int>>,
 )
 
-/** A question about the community itself, with the owner's answer. */
-data class CommunityQuestion(val id: String, val text: String, val name: String, val mine: Boolean, val createdAt: String?, val answer: String?)
-
-/** One passage's counts, and which reactions this reader gave. */
-data class PassageStats(
-    val discussions: Int, val understood: Int, val loved: Int, val doubt: Int, val mine: Set<String>, val label: String,
-)
-
 data class Discover(
     val popular: List<Publication>, val verifiedNew: List<Publication>, val communities: List<Community>,
     /** People to follow (newer clouds only). */
     val people: List<Person> = emptyList(),
 )
 
-/** One line of Activity: a comment or question on what I posted, or an answer to what I asked. */
+/** One line of Activity: a comment on what I posted, an answer to my comment, new subscribers. */
 data class Notice(
     val id: String, val title: String, val communityId: String, val kind: String, val read: Boolean,
     val publicationId: String? = null, val passage: String? = null, val count: Int = 1, val createdAt: String? = null,
@@ -277,11 +263,6 @@ data class Inbox(val items: List<Notice>, val show: Boolean) { val unread get() 
 data class MyTotals(
     val space: Totals, val community: Totals, val saved: Int, val comments: Int, val questions: Int,
     val communitiesRun: Int, val communitiesFollowing: Int, val peopleFollowing: Int, val followers: Int,
-)
-
-data class Note(
-    val id: String, val publicationId: String, val publicationTitle: String, val communityId: String,
-    val question: String, val status: String, val reply: String?, val createdAt: String?, val relevance: String?,
 )
 
 /** A refusal from the server, with its message (and the structured detail when there is one). */
@@ -423,13 +404,7 @@ object Api {
     private fun discussion(o: JSONObject) = Discussion(
         o.getString("id"), o.getString("passage"), o.str("quote").orEmpty(), o.str("label").orEmpty(), o.getString("text"),
         who(o.str("username"), o.optString("name", "Reader")), o.optBoolean("publisher"), o.optBoolean("mine"), o.str("reply_to"), o.str("created_at"),
-        o.str("publication_id"),
-    )
-
-    private fun note(o: JSONObject) = Note(
-        o.getString("id"), o.getString("publication_id"), o.str("publication_title").orEmpty(), o.getString("community_id"),
-        o.getString("question"), o.getString("status"), o.str("reply"),
-        o.str("created_at"), o.str("relevance"),
+        o.str("publication_id"), o.optBoolean("deleted"),
     )
 
     private inline fun <T> JSONArray?.map(f: (JSONObject) -> T): List<T> =
@@ -463,10 +438,6 @@ object Api {
         return CommunityStats(o.optInt("documents"), o.optInt("followers"), o.optInt("useful"), o.optInt("doubts"))
     }
 
-    suspend fun doubts(id: String): List<Doubt> = call("GET", "/communities/$id/doubts").optJSONArray("items").map(::doubt)
-    /** What readers asked about the files of every community I run, the ones waiting for an answer first. */
-    suspend fun myDoubts(): List<Doubt> = call("GET", "/me/doubts").optJSONArray("items").map(::doubt)
-
     /** My own numbers, this week against the week before: counts only, never who. */
     suspend fun myWeek(): MyWeek {
         val o = call("GET", "/me/analytics")
@@ -474,22 +445,6 @@ object Api {
         return MyWeek(n("followers"), n("community_followers"), n("useful"), n("saves"), n("doubts"),
             o.optJSONArray("top_documents").map { Triple(it.getString("id"), it.optString("title"), it.optInt("useful")) }.filter { it.third > 0 }.sortedByDescending { it.third }.take(3))
     }
-
-    private fun doubt(o: JSONObject) =
-        Doubt(o.getString("id"), o.getString("publication_id"), o.str("title").orEmpty(), o.getString("passage"), o.getString("text"),
-            who(o.str("username"), o.optString("name", "Reader")), o.str("created_at"), o.str("answer"))
-
-    private fun question(o: JSONObject) = CommunityQuestion(o.getString("id"), o.getString("text"), who(o.str("username"), o.optString("name", "Reader")), o.optBoolean("mine"),
-        o.str("created_at"), o.str("answer"))
-
-    suspend fun questions(communityId: String) = call("GET", "/communities/$communityId/questions").optJSONArray("items").map(::question)
-    suspend fun askCommunity(communityId: String, text: String) =
-        question(call("POST", "/communities/$communityId/questions", JSONObject().put("text", text)).getJSONObject("question"))
-    /** The owner's answer; sending again replaces it. */
-    suspend fun answerQuestion(id: String, text: String) =
-        question(call("POST", "/questions/$id/answer", JSONObject().put("text", text)).getJSONObject("question"))
-    suspend fun deleteQuestion(id: String) { call("DELETE", "/questions/$id") }
-
 
     /** Returns the push topic; the caller subscribes or unsubscribes the phone. */
     suspend fun follow(id: String, muted: Boolean = false, post: String? = null, hashtag: String? = null): String =
@@ -727,11 +682,6 @@ object Api {
         o.str("place").orEmpty(), o.str("since"),
     )
 
-    suspend fun myPeople(): People {
-        val o = call("GET", "/me/people")
-        return People(o.optJSONArray("followers").map(::person), o.optJSONArray("following").map(::person), o.optJSONArray("friends").map(::person))
-    }
-
     suspend fun personPage(username: String): PersonView {
         val o = call("GET", "/people/${enc(username)}")
         return PersonView(person(o), o.optJSONArray("communities").map(::community), o.optJSONArray("posts").map(::publication), o.optJSONObject("totals")?.let(::totals),
@@ -758,8 +708,6 @@ object Api {
 
     suspend fun followPerson(username: String, post: String? = null, hashtag: String? = null) = person(call("PUT", "/people/${enc(username)}/follow${came(post, hashtag)}"))
     suspend fun unfollowPerson(username: String) = person(call("DELETE", "/people/${enc(username)}/follow"))
-    suspend fun removeFollower(username: String) = person(call("DELETE", "/me/followers/${enc(username)}"))
-    suspend fun unfriend(username: String) = person(call("DELETE", "/people/${enc(username)}/friend"))
     suspend fun searchPeople(q: String) = call("GET", "/people?q=${enc(q)}").optJSONArray("people").map(::person)
 
     suspend fun myProfile(): Profile {
@@ -932,8 +880,9 @@ object Api {
         }
     }
 
-    suspend fun discussions(id: String, passage: String? = null): List<Discussion> =
-        call("GET", "/publications/$id/discussions" + (passage?.let { "?passage=${enc(it)}" } ?: "")).optJSONArray("items").map(::discussion)
+    /** [chain]: with a place for each deleted comment that was answered. */
+    suspend fun discussions(id: String, passage: String? = null, chain: Boolean = false): List<Discussion> =
+        call("GET", "/publications/$id/discussions" + (passage?.let { "?passage=${enc(it)}" + if (chain) "&chain=true" else "" } ?: "")).optJSONArray("items").map(::discussion)
 
     suspend fun discuss(id: String, passage: String, quote: String, label: String, text: String, replyTo: String? = null): Discussion {
         val body = JSONObject().put("passage", passage).put("quote", quote.take(300)).put("label", label.take(60)).put("text", text)
@@ -943,13 +892,10 @@ object Api {
 
     suspend fun deleteDiscussion(id: String) { call("DELETE", "/discussions/$id") }
 
-    suspend fun passages(id: String): Map<String, PassageStats> {
+    /** How many comments each paragraph has. */
+    suspend fun passages(id: String): Map<String, Int> {
         val o = call("GET", "/publications/$id/passages").optJSONObject("passages") ?: return emptyMap()
-        return o.keys().asSequence().associateWith { k ->
-            val x = o.getJSONObject(k)
-            PassageStats(x.optInt("discussions"), x.optInt("understood"), x.optInt("loved"), x.optInt("doubt"),
-                x.optJSONArray("mine")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet(), x.optString("label"))
-        }
+        return o.keys().asSequence().associateWith { o.getJSONObject(it).optInt("discussions") }
     }
 
     /** Deletes this account's data on the server (DPDP: erasure on request). */
@@ -1015,25 +961,15 @@ object Api {
         return bytes
     }
 
-    suspend fun askPublisher(publicationId: String, question: String, sha: String, confirmed: Boolean, requestId: String): Note {
-        val body = JSONObject().put("question", question).put("content_sha256", sha).put("confirmed", confirmed)
-            .put("request_id", requestId)
-        val n = call("POST", "/publications/$publicationId/notes", body).getJSONObject("note")
-        return Note(n.getString("id"), publicationId, "", "", n.getString("question"), n.getString("status"), null, null, null)
-    }
-
-    suspend fun notes(communityId: String, status: String) =
-        call("GET", "/communities/$communityId/notes?status=$status").optJSONArray("notes").map(::note)
-
-    suspend fun reply(noteId: String, text: String) = note(call("POST", "/notes/$noteId/reply", JSONObject().put("text", text)).getJSONObject("note"))
-    suspend fun myQuestions() = call("GET", "/me/questions").optJSONArray("questions").map(::note)
+    /** Lines about private questions, which the app no longer has: they stay on the server and are not shown or counted. */
+    private val OLD_LINES = setOf("new_question", "question_answer", "new_note", "note_reply")
 
     suspend fun inbox(): Inbox {
         val o = call("GET", "/me/inbox?every=true")
         val items = o.optJSONArray("items").map {
             Notice(it.getString("id"), it.str("title").orEmpty(), it.getString("community_id"), it.getString("kind"), it.optBoolean("read"),
                 it.str("publication_id"), it.str("passage"), it.optInt("count", 1), it.str("created_at"))
-        }
+        }.filter { it.kind !in OLD_LINES }
         return Inbox(items, o.optBoolean("show", true)) // an older cloud doesn't say: shown, as before
     }
 

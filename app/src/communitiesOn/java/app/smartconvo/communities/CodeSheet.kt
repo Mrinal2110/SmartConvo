@@ -8,7 +8,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -49,10 +47,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -66,7 +62,6 @@ import app.smartconvo.ui.Card
 import app.smartconvo.ui.Card2
 import app.smartconvo.ui.CircleButton
 import app.smartconvo.ui.Danger
-import app.smartconvo.ui.KitIconButton
 import app.smartconvo.ui.Line
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.Panel
@@ -75,7 +70,6 @@ import app.smartconvo.ui.PanelTitle
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.UndoNote
 import app.smartconvo.ui.ds
-import app.smartconvo.ui.pressable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

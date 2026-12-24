@@ -135,7 +135,7 @@ fun MainScreen(vm: AppViewModel) {
         vm, back = { pop() },
         open = { r, a -> if (!app.smartconvo.communities.CommunitiesEntry.opensHere(r, a)) push(Dest.Extra(r, a)) }, openSettings = { push(Dest.Settings) },
     )
-    // The one + for posting, the same three on Home and Community (Mrinal, 23 Dec). In My Space it adds from the phone.
+    // The + for posting on Home. In My Space it adds from the phone; in Community it stands beside the person's name.
     fun newPosts(to: String, pin: () -> Unit) = listOf(
         AddAction(app.smartconvo.R.drawable.nk_up, "New post") { PlanGate.gated { host.open("publish", to) } },
         AddAction(app.smartconvo.R.drawable.nk_rename, "New article") { PlanGate.gated { host.open("article", "") } },
@@ -145,7 +145,12 @@ fun MainScreen(vm: AppViewModel) {
         LocalNav provides nav,
         LocalShell provides Shell(
             { adding = true }, { push(Dest.Settings) }, onLibrary = { go(TAB_SPACE) }, onCommunities = { go(TAB_COMMUNITY) },
-            onProfile = { if (app.smartconvo.communities.CommunitiesEntry.ENABLED) push(Dest.Extra("profile", "")) else push(Dest.Settings) },
+            // You stands in Community; someone Community isn't open for gets it as a page of its own.
+            onProfile = {
+                if (!app.smartconvo.communities.CommunitiesEntry.ENABLED) push(Dest.Settings)
+                else if (communityTab < 0) push(Dest.Extra("profile", ""))
+                else { app.smartconvo.communities.CommunitiesEntry.showYou(); vm.pendingPlace = communityTab }
+            },
         ),
     ) {
         NavDisplay(
@@ -206,13 +211,12 @@ fun MainScreen(vm: AppViewModel) {
                             if (!typing && !DockFilter.covered && !vm.busy && vm.loadError == null) AddButton(
                                 plusOpen, { plusOpen = it },
                                 if (HOME_DECK && place == TAB_HOME) newPosts("") { pinning = true }
-                                else if (place == communityTab) newPosts("|here") { pinning = true } + listOf(
-                                    AddAction(app.smartconvo.R.drawable.nk_people, "New community") { host.open("create", "") },
-                                ) else listOfNotNull(
+                                else listOfNotNull(
                                     AddAction(app.smartconvo.R.drawable.nk_file, "Add file") { picker.launch(ADD_MIMES) },
                                     AddAction(PASTE_ICON, PASTE) { pasting = true },
                                     if (LinkedFolder.ON) AddAction(app.smartconvo.R.drawable.nk_folder, "Link folder") { folderPicker.launch(null) } else null,
                                 ),
+                                shown = place != communityTab,
                             )
                         }
                     }

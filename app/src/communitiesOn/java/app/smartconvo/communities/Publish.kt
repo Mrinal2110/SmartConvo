@@ -46,7 +46,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.smartconvo.R
 import app.smartconvo.ui.Card
 import app.smartconvo.ui.Card2
@@ -317,8 +316,8 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Cover(published, Modifier.width(150.dp).height(214.dp))
                 Text("Uploaded to ${published.byline.ifEmpty { current?.name.orEmpty() }}", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, modifier = Modifier.padding(top = 18.dp), textAlign = TextAlign.Center)
-                Text(if (notify) "Followers see it under Community > Following and get a notification. Home shows it to people whose hashtags match."
-                    else "Followers see it under Community > Following. Home shows it to people whose hashtags match.", color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+                Text(if (notify) "Subscribers see it in Subs and get a notification. Home shows it to people whose hashtags match."
+                    else "Subscribers see it in Subs. Home shows it to people whose hashtags match.", color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
                 if (published.hashtags.isNotEmpty()) Text(hashtagLine(published.hashtags), fontSize = 12.ds, color = GoldText, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
                 Row(Modifier.padding(top = 18.dp)) {
                     QuietButton("Done") { host.back() }
@@ -409,7 +408,7 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
                 Checkbox(rights, { rights = it }, colors = CheckboxDefaults.colors(checkedColor = Pill, checkmarkColor = OnPill, uncheckedColor = Muted))
                 Text(if (CATEGORIES[category].first == "book") "I wrote this book, or I have permission to share it" else "I made this, or I have permission to share it", fontSize = 14.ds)
             }
-            KitToggle("Notify all followers now", notify) { notify = it }
+            KitToggle("Notify all subscribers now", notify) { notify = it }
             if (notice) KitToggle("Pin to the top until ${pinUntil.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))}", pin) { pin = it }
             KitToggle("Readers can save a copy offline", allowSaving) { allowSaving = it }
             if (!notice) KitToggle("Allow discussions on passages", discussions) { discussions = it }

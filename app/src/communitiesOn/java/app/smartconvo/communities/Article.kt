@@ -1,8 +1,5 @@
 package app.smartconvo.communities
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -35,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,7 +43,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -69,7 +66,6 @@ import app.smartconvo.ui.BackButton
 import app.smartconvo.ui.Bg
 import app.smartconvo.ui.BookSerif
 import app.smartconvo.ui.Card2
-import app.smartconvo.ui.CommunitiesHost
 import app.smartconvo.ui.Headline
 import app.smartconvo.ui.KitIconButton
 import app.smartconvo.ui.Line
@@ -139,9 +135,14 @@ internal fun ArticlePoster(p: Publication, modifier: Modifier = Modifier, onOpen
 internal fun minutesOf(p: Publication): Int = ArticleText.minutes((p.size / 6).toInt())
 
 /** The paragraphs and headings, on the page or in the preview. */
-private fun LazyListScope.words(parts: List<Para>) = itemsIndexed(parts) { i, part ->
+private fun LazyListScope.words(parts: List<Para>, talk: ((Int) -> Int)? = null, onTalk: (Int) -> Unit = {}) = itemsIndexed(parts) { i, part ->
     if (part.heading) Text(part.text, fontFamily = Headline, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 25.ds, color = TextHi, modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = if (i == 0) 0.dp else 18.dp, bottom = 10.dp).semantics { heading() })
-    else Text(part.text, fontFamily = BookSerif, fontSize = 15.ds, lineHeight = 23.ds, color = TextHi, modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp))
+    else if (talk == null) Text(part.text, fontFamily = BookSerif, fontSize = 15.ds, lineHeight = 23.ds, color = TextHi, modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp))
+    // Room on the right for the mark, so it never lies on a word.
+    else Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 2.dp, bottom = 8.dp).clip(RoundedCornerShape(6.dp)).pressable(label = "Comments on this paragraph") { onTalk(i) }) {
+        Text(part.text, fontFamily = BookSerif, fontSize = 15.ds, lineHeight = 23.ds, color = TextHi, modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 26.dp, top = 5.dp, bottom = 5.dp))
+        ParagraphMark(talk(i), Modifier.align(Alignment.BottomEnd).padding(bottom = 5.dp, end = 2.dp))
+    }
 }
 
 /** An article as readers see it, before it is posted. */
@@ -164,14 +165,17 @@ internal fun ArticlePreview(title: String, byline: String, parts: List<Para>, pi
  * their place.
  */
 @Composable
-internal fun ArticleView(post: Publication, open: (route: String, arg: String) -> Unit, onClose: () -> Unit) {
+internal fun ArticleView(post: Publication, open: (route: String, arg: String) -> Unit, onClose: () -> Unit, passage: String? = null) {
     val p = Seen.publications[post.id] ?: post
     val scope = rememberCoroutineScope()
     val still = LocalReduceMotion.current
     var parts by remember(p.id) { mutableStateOf<List<Para>?>(null) }
     var error by remember(p.id) { mutableStateOf<String?>(null) }
     var tries by remember { mutableIntStateOf(0) }
-    var talking by remember { mutableStateOf(false) }
+    var talking by remember { mutableStateOf(passage == WHOLE_POST && p.allowDiscussions) }
+    val talks = remember(p.id) { mutableStateMapOf<String, Int>() }
+    var paragraph by remember(p.id) { mutableStateOf<Int?>(null) }
+    if (p.allowDiscussions) LaunchedEffect(p.id) { runCatching { talks.putAll(Api.passages(p.id)) } }
     LaunchedEffect(p.id, tries) {
         error = null
         try { parts = ArticleText.read(Api.download(p).decodeToString()); runCatching { Api.view(p.id, 0) } }
@@ -189,6 +193,12 @@ internal fun ArticleView(post: Publication, open: (route: String, arg: String) -
     val glass = p.hasCover && !solid
     LightStatusIcons(glass)
     val text = parts.orEmpty()
+    // A line of Activity opens the article at its paragraph, with the comments up.
+    LaunchedEffect(parts == null, passage) {
+        val i = text.indices.firstOrNull { !text[it].heading && paraId(it) == passage } ?: return@LaunchedEffect
+        list.scrollToItem(i + LEAD, -barPx.toInt() - 40)
+        paragraph = i
+    }
     val rail = remember(text) { if (ArticleText.hasBar(text)) text.withIndex().filter { it.value.heading }.map { it.index } else emptyList() }
 
     Box(Modifier.fillMaxSize().background(Bg).semantics { paneTitle = p.title }) {
@@ -201,8 +211,8 @@ internal fun ArticleView(post: Publication, open: (route: String, arg: String) -
                     }
                 }
             }
-            item(key = "gap") { Box(Modifier.height(26.dp)) }
-            words(text)
+            item(key = "gap") { if (p.allowDiscussions && parts != null) ParagraphTip(Modifier.padding(start = 18.dp, top = 19.dp, bottom = 9.dp)) else Box(Modifier.height(26.dp)) }
+            words(text, if (p.allowDiscussions) ({ talks[paraId(it)] ?: 0 }) else null) { paragraph = it }
             if (parts == null) item(key = "wait") { Column(Modifier.padding(horizontal = 18.dp)) { val e = error; if (e == null) Spinner() else { Status(e, true); PillButton("Try again") { tries++ } } } }
             else if (p.allowDiscussions) item(key = "talk") { CommentsLine(p, Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) { talking = true } }
         }
@@ -232,7 +242,14 @@ internal fun ArticleView(post: Publication, open: (route: String, arg: String) -
         }
     }
     if (talking) CommentsPanel(p) { talking = false }
+    paragraph?.let { i -> text.getOrNull(i) }?.let { part ->
+        val id = paraId(paragraph!!)
+        ParagraphTalk(p, id, part.text, onCount = { talks[id] = it }, onPerson = { paragraph = null; open("person", it) }) { paragraph = null }
+    }
 }
+
+/** A paragraph's id in the cloud, by its place among the paragraphs and headings. "b0" is the whole post. */
+internal fun paraId(i: Int) = "b${i + 1}"
 
 /** Rows before the text: the title block and the space under it. */
 private const val LEAD = 2

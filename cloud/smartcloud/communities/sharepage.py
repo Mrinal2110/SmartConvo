@@ -77,14 +77,20 @@ def _public(pid: str) -> dict:
     return p
 
 
-def _open_link(pid: str, request: Request) -> str:
-    """On Android the button opens the post in the app; where dore isn't installed, or on another device, the same page
+def _open_link(what: str, request: Request) -> str:
+    """On Android the button opens the post or the person in the app; where dore isn't installed, or on another device, the same page
     says so."""
     without = f"{request.url.path}?app=none"
     if "android" not in request.headers.get("user-agent", "").lower():
         return without
     fallback = quote(f"https://{request.url.netloc}{without}", safe="")
-    return f"intent://post/{pid}#Intent;scheme=dore;package={PACKAGE};S.browser_fallback_url={fallback};end"
+    return f"intent://{what}#Intent;scheme=dore;package={PACKAGE};S.browser_fallback_url={fallback};end"
+
+
+def _button(what: str, request: Request, app: str) -> str:
+    if app == "none":
+        return '<p class="note" role="status">dore isn\'t on this device yet. It is an Android app, and it isn\'t in the app store so far.</p>'
+    return f'<a class="open" href="{html.escape(_open_link(what, request))}">Open in dore</a>'
 
 
 def _html(title: str, body: str, head: str = "", status: int = 200) -> HTMLResponse:
@@ -112,12 +118,28 @@ def post_page(pid: str, request: Request, app: str = "") -> HTMLResponse:
     head = f'<meta property="og:title" content="{words}"><meta property="og:description" content="{maker} on dore">'
     if p.get("cover_path"):
         head += f'<meta property="og:image" content="https://{say(request.url.netloc)}{still}">'
-    if app == "none":
-        button = '<p class="note" role="status">dore isn\'t on this device yet. It is an Android app, and it isn\'t in the app store so far.</p>'
-    else:
-        button = f'<a class="open" href="{say(_open_link(pid, request))}">Open in dore</a>'
+    button = _button(f"post/{pid}", request, app)
     return _html(words, f'{picture}<h1>{words}</h1><p class="by"><b>{maker}</b>{f"<span>{say(_tag(tags[0]))}</span>" if tags else ""}</p>'
                         f'<p class="files">{count}</p>{button}', head)
+
+
+@router.get("/u/{username}", response_class=HTMLResponse)
+def person_page(username: str, request: Request, app: str = "") -> HTMLResponse:
+    """The page a shared person opens: their @username, how much they posted, and "Open in dore". Never their name, and
+    nothing at all for somebody who has no post up: a wrong @username and a quiet one answer the same."""
+    from .numbers import own_posts
+    from .people import _uid_for
+    from .rules import HANDLE
+    db = backend.get().db
+    try:
+        posts = len(own_posts(db, _uid_for(db, username))) if HANDLE.match(username) else 0
+    except HTTPException:
+        posts = 0
+    if not posts:
+        return _html("dore", "<h1>This page isn't here</h1><p class=\"note\">The link is wrong, or nothing is posted there yet.</p>", status=404)
+    say = f"{posts} post{'' if posts == 1 else 's'} on dore"
+    return _html(f"@{username} on dore", f'<h1>@{username}</h1><p class="files">{say}</p>{_button(f"person/{username}", request, app)}',
+                 f'<meta property="og:title" content="@{username}"><meta property="og:description" content="{say}">')
 
 
 @router.get("/p-font/{name}.woff2")

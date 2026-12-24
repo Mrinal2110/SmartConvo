@@ -7,10 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -39,29 +37,38 @@ import app.smartconvo.BuildConfig
 import app.smartconvo.R
 import app.smartconvo.ui.Card2
 import app.smartconvo.ui.Muted
-import app.smartconvo.ui.OnPill
 import app.smartconvo.ui.Panel
 import app.smartconvo.ui.PanelButton
 import app.smartconvo.ui.PanelTitle
-import app.smartconvo.ui.Pill
 import app.smartconvo.ui.TextHi
-import app.smartconvo.ui.Type
 import app.smartconvo.ui.UndoNote
 import app.smartconvo.ui.pressable
 
 /** The page anyone can open for a post, on dore's own server. */
 internal fun linkOf(p: Publication): String = BuildConfig.DORE_API_URL.trimEnd('/') + "/p/" + p.id
 
+/** The same for a person's page. */
+internal fun linkOfPerson(username: String): String = BuildConfig.DORE_API_URL.trimEnd('/') + "/u/" + username
+
+/** Sends the link of a person's page to an app the reader picks. */
+internal fun sharePerson(context: Context, username: String) {
+    runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, linkOfPerson(username)), null)) }
+}
+
 /** A post opened from its link: Home shows it first. Anyone can write such a link, so only an id is taken from it. */
 internal object Arrived {
     var post by mutableStateOf<String?>(null)
+    /** Somebody's page. */
+    var person by mutableStateOf<String?>(null)
 
     fun from(link: Uri): Boolean {
+        if (link.scheme == "dore" && link.host == "person") { link.lastPathSegment?.takeIf { USERNAME.matches(it) }?.let { person = it }; return true }
         if (link.scheme != "dore" || link.host != "post") return false
         link.lastPathSegment?.takeIf { ID.matches(it) }?.let { post = it }
         return true
     }
 
+    private val USERNAME = Regex("[a-z0-9_.]{3,30}")
     private val ID = Regex("[A-Za-z0-9_-]{8,64}")
 }
 

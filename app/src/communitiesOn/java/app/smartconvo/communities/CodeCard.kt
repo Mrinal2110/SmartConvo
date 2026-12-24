@@ -96,7 +96,6 @@ import app.smartconvo.ui.Bg
 import app.smartconvo.ui.Card
 import app.smartconvo.ui.Card2
 import app.smartconvo.ui.CommunitiesHost
-import app.smartconvo.ui.DockFilter
 import app.smartconvo.ui.Line
 import app.smartconvo.ui.LocalReduceMotion
 import app.smartconvo.ui.Muted
@@ -474,7 +473,7 @@ private fun RowIcon(icon: Int, label: String, black: Boolean, ink: Color, onClic
     contentAlignment = Alignment.Center,
 ) { Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (black) OnPill else ink) }
 
-/** Under the code on the full screen: who made it, the post's other files, Follow, and what can be done with the post. */
+/** Under the code on the full screen: who made it, the post's other files, Subscribe, and what can be done with the post. */
 @Composable
 internal fun CodeFoot(p: Publication, now: PostFile, about: Boolean, open: (String, String) -> Unit, onFile: (PostFile) -> Unit, more: @Composable () -> Unit = {}, actions: @Composable () -> Unit) {
     val maker = remember(p.id) { MakerOf(p) }
@@ -503,8 +502,8 @@ internal fun CodeFoot(p: Publication, now: PostFile, about: Boolean, open: (Stri
             }
             if (!maker.mine) maker.following?.let { on ->
                 Box(Modifier.height(38.dp).widthIn(min = 76.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Card2 else Pill)
-                    .pressable(label = if (on) "Stop following ${p.byline}" else "Follow ${p.byline}") { scope.launch { maker.toggle() } }.padding(horizontal = 15.dp), contentAlignment = Alignment.Center) {
-                    Text(if (on) "Following" else "Follow", fontSize = 13.ds, fontWeight = FontWeight.Bold, color = if (on) TextHi else OnPill)
+                    .pressable(label = if (on) "Unsubscribe from ${p.byline}" else "Subscribe to ${p.byline}") { scope.launch { maker.toggle() } }.padding(horizontal = 15.dp), contentAlignment = Alignment.Center) {
+                    Text(if (on) "Subscribed" else "Subscribe", fontSize = 13.ds, fontWeight = FontWeight.Bold, color = if (on) TextHi else OnPill)
                 }
             }
             more()

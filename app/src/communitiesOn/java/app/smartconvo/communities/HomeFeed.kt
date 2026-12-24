@@ -10,10 +10,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,10 +32,8 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -57,11 +53,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -80,13 +74,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.smartconvo.ui.ds
 import androidx.compose.ui.zIndex
 import app.smartconvo.R
 import app.smartconvo.ui.Bar
-import app.smartconvo.ui.BrandMark
 import app.smartconvo.ui.Card
 import app.smartconvo.ui.Card2
 import app.smartconvo.ui.Serif
@@ -174,6 +166,7 @@ internal object HomeCache {
         PlanGate.reset()
         PostActs.forget()
         Seen.clear()
+        You.clear()
     }
 
     /** Asks the server what is open and how Home looks, and keeps the answer for the next time dore opens. */
@@ -401,6 +394,13 @@ internal fun HomeFeed(host: CommunitiesHost) {
     // The first box takes the phone almost a second, so its parts are read before anybody taps.
     val pins = posts.any { isCodePin(it.p) }
     if (pins) LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { android.webkit.WebSettings.getDefaultUserAgent(context) } } }
+    // Somebody's page, opened from its link.
+    LaunchedEffect(Arrived.person, homeLocked) {
+        val who = Arrived.person ?: return@LaunchedEffect
+        if (homeLocked) { gated {}; return@LaunchedEffect }
+        Arrived.person = null
+        host.open("person", who)
+    }
     // The post somebody's link opened stands first until Home is opened again.
     var linked by remember { mutableStateOf<HomePost?>(null) }
     LaunchedEffect(Arrived.post, homeLocked) {
@@ -612,6 +612,8 @@ internal fun HomeFeed(host: CommunitiesHost) {
                     val over by remember(run) { derivedStateOf { run != null && (run.on || run.high.isRunning) } }
                     val seen by remember(h.p.id) { derivedStateOf { list.layoutInfo.visibleItemsInfo.any { it.key == "p:" + h.p.id } } }
                     val marks = CardMarks(h.p.id in useful, countOf(h.p, "useful"), h.p.id in reposted, countOf(h.p, "repost"))
+                    // The hashtag that brought this post here goes along, so a subscriber counts for it.
+                    fun led() = Came.from(h.p, applied ?: h.matched.firstOrNull())
                     val acts = PostTaps(
                         onUseful = { gated { toggleMark(h.p, "useful") } }, onRepost = { gated { toggleMark(h.p, "repost") } }, onSave = { gated { Saves.toggleAll(h.p) } },
                         onShare = { gated { sharing = h.p } }, onComments = { gated { talking = h.p } },
@@ -626,8 +628,8 @@ internal fun HomeFeed(host: CommunitiesHost) {
                         marks = marks, acts = acts,
                         tags = if (tags.isEmpty()) null else ({ PostTags(tags, motion.spot(key), dial, away = applied != null, all = ::dialTags) { tag -> heldPost = key; filter = tag } }),
                         // Something written is a page of its own; a file opens in place.
-                        onOpen = { gated { if (code != null) stage.tap(h.p, code) else if (h.p.kind == "text") { Seen.keep(h.p); host.open("publication", h.p.id) } else { detail = h; detailFile = h.p.mainFile } } }, onSource = if (h.p.personal) ({ gated { host.open("person", h.p.communityHandle) } }) else if (PlanGate.communityLocked && !homeLocked) null else ({ gated { host.open("community", h.p.communityId) } }),
-                        onFile = { f -> gated { if (h.p.kind == "text") { Seen.keep(h.p); host.open("publication", h.p.id) } else { detail = h; detailFile = f.index } } }, onReport = { gated { reporting = h.p } },
+                        onOpen = { gated { led(); if (code != null) stage.tap(h.p, code) else if (h.p.kind == "text") { Seen.keep(h.p); host.open("publication", h.p.id) } else { detail = h; detailFile = h.p.mainFile } } }, onSource = if (h.p.personal) ({ gated { led(); host.open("person", h.p.communityHandle) } }) else if (PlanGate.communityLocked && !homeLocked) null else ({ gated { led(); host.open("community", h.p.communityId) } }),
+                        onFile = { f -> gated { led(); if (h.p.kind == "text") { Seen.keep(h.p); host.open("publication", h.p.id) } else { detail = h; detailFile = f.index } } }, onReport = { gated { reporting = h.p } },
                         code = if (code == null) null else ({
                             CodeCard(stage, h.p, code, awake = seen && DockFilter.front, onTap = { gated { stage.tap(h.p, code) } }) { r ->
                                 CodeFoot(h.p, r.f, false, { route, arg -> host.open(route, arg) }, { x -> if (runsCode(endingOf(x.mime))) stage.change(x) else { detail = h; detailFile = x.index } }) { PostActions(h.p, look, ink, marks, acts) }

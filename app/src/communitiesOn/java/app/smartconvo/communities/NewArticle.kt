@@ -1,6 +1,5 @@
 package app.smartconvo.communities
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -59,6 +57,12 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.smartconvo.R
 import app.smartconvo.engine.library.Hashtags
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.selected
+import app.smartconvo.ui.Card
 import app.smartconvo.ui.Bg
 import app.smartconvo.ui.BookSerif
 import app.smartconvo.ui.CircleButton
@@ -166,7 +170,7 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 val edge = RoundedCornerShape(18.dp)
                 ArticlePreview(a.title.trim(), mine.firstOrNull { it.id == a.community }?.name ?: HomeCache.username?.let { "@$it" } ?: host.vm.displayName, shown, picture, Modifier.padding(top = 10.dp).fillMaxWidth().height(400.dp).clip(edge).border(1.dp, Line, edge))
-                if (mine.isNotEmpty()) PostAs(mine, a.community) { if (!busy) a.community = it }
+                if (mine.isNotEmpty()) PostAs(host, mine, a.community) { if (!busy) a.community = it }
                 TagsSection(a.tags, LocalReduceMotion.current, "text", onCut = { a.tags -= it; a.own -= it; a.cut += it }) { raw ->
                     val t = Hashtags.typed(raw)
                     if (t != null && t !in a.tags && a.tags.size < Hashtags.MAX_ON_POST) { a.tags += t; a.own += t; a.cut -= t }
@@ -249,9 +253,47 @@ private fun Tool(icon: Int?, name: String, onClick: () -> Unit) = Row(
     Text(name, fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
 }
 
-/** Under whose name it goes out: the person's own, or a community they run. */
+/**
+ * Under whose name it goes out: the person's own, which stands first, or a community they run. One box that opens the list;
+ * the post itself is made exactly as before. Someone who runs no community never sees it.
+ */
 @Composable
-internal fun PostAs(mine: List<Community>, now: String?, onPick: (String?) -> Unit) {
-    Text("Post as", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
-    Choices(listOf(HomeCache.username?.let { "@$it" } ?: "You") + mine.map { it.name }, mine.indexOfFirst { it.id == now } + 1) { onPick(mine.getOrNull(it - 1)?.id) }
+internal fun PostAs(host: CommunitiesHost, mine: List<Community>, now: String?, onPick: (String?) -> Unit) {
+    // The person's name and photo, when You hasn't been opened yet.
+    LaunchedEffect(Unit) { if (You.profile == null) runCatching { You.load() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it } }
+    val name = myName(host)
+    val handle = HomeCache.username ?: You.profile?.username
+    val photo = rememberPortrait(You.photo)
+    val picked = mine.firstOrNull { it.id == now }
+    var open by remember { mutableStateOf(false) }
+    var wide by remember { mutableStateOf(0) }
+    val shape = RoundedCornerShape(14.dp)
+    @Composable fun androidx.compose.foundation.layout.RowScope.Who(c: Community?, end: @Composable () -> Unit) {
+        if (c == null) Face(name, photo, 36.dp, 18.dp) else CommunityMark(c, 36)
+        Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
+            Text(c?.name ?: name, fontSize = 14.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(if (c != null) "Your community" else handle?.let { "@$it" } ?: "You", fontSize = 12.ds, lineHeight = 16.ds, color = Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        end()
+    }
+    Text("Post as", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
+    Box {
+        Row(
+            Modifier.fillMaxWidth().onSizeChanged { wide = it.width }.heightIn(min = 56.dp).clip(shape).background(Card).border(1.dp, Line, shape)
+                .pressable(label = "Post as ${picked?.name ?: name}. Change") { open = true }.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { Who(picked) { Icon(painterResource(R.drawable.nk_down), null, Modifier.padding(end = 6.dp).size(16.dp), tint = Muted) } }
+        DropdownMenu(
+            open, { open = false }, Modifier.width(with(androidx.compose.ui.platform.LocalDensity.current) { wide.toDp() }), offset = androidx.compose.ui.unit.DpOffset(0.dp, 5.dp),
+            containerColor = Card, shape = RoundedCornerShape(18.dp),
+        ) {
+            (listOf<Community?>(null) + mine).forEach { c ->
+                val on = c?.id == picked?.id
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 54.dp).pressable(label = "Post as ${c?.name ?: name}") { open = false; onPick(c?.id) }.semantics { selected = on }.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { Who(c) { if (on) Icon(painterResource(R.drawable.nk_check), null, Modifier.padding(end = 4.dp).size(18.dp), tint = TextHi) } }
+            }
+        }
+    }
 }

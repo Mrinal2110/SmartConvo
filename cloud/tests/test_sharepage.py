@@ -62,3 +62,20 @@ def test_only_a_published_post_has_a_page(crowd):  # noqa: F811
     assert web.get(f"/p/{pid}").status_code == 200
     for wrong in ("nosuchpost", "__x__", "a", "%2e%2e%2fsecret", "x" * 300):
         assert web.get(f"/p/{wrong}").status_code == 404
+
+
+@emulated
+def test_a_person_has_a_page_once_they_posted(crowd):  # noqa: F811
+    db, ravi, web = crowd["be"].db, crowd["ravi"], crowd["client"]
+    pid, r = post(ravi, ("Rain.html", "text/html", PAGE + b"<!-- 4 -->"))
+    assert r.status_code == 200
+    p = db.collection("publications").document(pid).get().to_dict()
+    at = p["community_handle"]
+    page = web.get(f"/u/{at}", headers=ANDROID)
+    assert page.status_code == 200 and f"@{at}" in page.text and "on dore" in page.text
+    assert f"intent://person/{at}#Intent;scheme=dore;" in page.text and page.headers["x-robots-tag"] == "noindex"
+    assert p["community_name"] not in page.text and ravi.uid not in page.text and "@example" not in page.text  # the @username alone
+    assert "isn't on this device" in web.get(f"/u/{at}?app=none").text
+    for s in db.collection("publications").stream():
+        s.reference.update({"status": "hidden"})
+    assert [web.get(f"/u/{u}").status_code for u in (at, "nobody_here", "No<b>")] == [404, 404, 404]

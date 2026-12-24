@@ -14,7 +14,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.smartconvo.ui.AppViewModel
 import app.smartconvo.ui.CommunitiesHost
 import app.smartconvo.ui.PlanGate
@@ -202,11 +201,14 @@ object CommunitiesEntry {
     @Composable
     fun Screen(host: CommunitiesHost) = CommunityHome(host)
 
+    /** Community opens on You: My Space's profile button leads there. */
+    fun showYou() { You.place = 0 }
+
     /** Home, the centre place: the deck of posts. */
     @Composable
     fun Home(host: CommunitiesHost) = HomeFeed(host)
 
-    private val COMMUNITY_PAGES = setOf("community", "create", "notes")
+    private val COMMUNITY_PAGES = setOf("community", "create")
     private val FEED_PAGES = setOf("publication", "read", "activity", "publish", "article", "person")
 
     /** A code pin never opens as a page to read: it runs in its own sheet, over whichever page it was tapped on. True when it did. */
@@ -236,15 +238,10 @@ object CommunitiesEntry {
             "publish" -> NewPostPage(host, arg)
             "article" -> NewArticlePage(host, arg)
             "create" -> CreatePage(host)
-            "notes" -> {
-                val c = Seen.communities[arg]
-                if (c != null) NotesPage(c, host.back)
-                else androidx.compose.runtime.LaunchedEffect(arg) { runCatching { Seen.keep(Api.community(arg)) }.onFailure { host.back() } }
-            }
-            "profile" -> ProfilePage(host)
+            "profile", "people" -> YouAlone(host)
+            "my-hashtag" -> MyHashtagPage(host, arg)
             "activity" -> ActivityPage(host)
             "analytics" -> FilesAnalyticsPage(host)
-            "people" -> PeoplePage(host, arg.toIntOrNull() ?: 0)
             "person" -> PersonPage(host, arg)
             "inbox" -> ActivityPage(host)
             "legal" -> LegalPage(arg, host.back)
