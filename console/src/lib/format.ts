@@ -62,7 +62,7 @@ const EVENT_LABELS: Record<string, string> = {
   reading_open: "Document opened", source_open: "Evidence opened", question_answered: "Answered from documents",
   question_calculated: "Calculated from documents", question_clarification: "Asked to clarify",
   question_missing: "Not in the documents", question_unsupported: "Question type not supported",
-  question_conflicting: "Documents disagree", community_open: "Community opened", community_follow: "Community followed",
+  question_conflicting: "Documents disagree", community_open: "Community opened", community_follow: "Subscribed to a community",
   community_create: "Community created", publication_open: "Publication opened", publication_publish: "Publication published",
   note_sent: "Question sent to publisher", note_replied: "Publisher replied",
 };

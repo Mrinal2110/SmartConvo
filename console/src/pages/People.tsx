@@ -287,7 +287,7 @@ export function PersonDrawer({ uid, onClose }: { uid: string; onClose: () => voi
     <Drawer title={<>{who} {u?.tick?.on && <Tick />}</>} onClose={onClose} sub={u && [u.username && `@${u.username}`, u.role && (u.role === "admin" ? "Admin" : "Moderator"), u.disabled && "disabled"].filter(Boolean).join(" · ")}>
       <Loaded q={q}>{u && <>
         {!u.disabled && u.role !== "admin" && (
-          <div className="gates"><div><h3>Community</h3><p className="meta">{!u.community ? "They don’t see Community at all." : u.details_given ? "They can follow, post and make communities." : "Opens once they give their details."}</p></div>
+          <div className="gates"><div><h3>Community</h3><p className="meta">{!u.community ? "They don’t see Community at all." : u.details_given ? "They can subscribe, post and make communities." : "Opens once they give their details."}</p></div>
             <Switch label="Community" on={!!u.community} onChange={(on) => give("community", on, [uid], who)} /></div>
         )}
         <PersonTick u={u} who={who} />

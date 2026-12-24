@@ -40,7 +40,7 @@ export function Numbers() {
   );
 }
 
-const DID = [["publication_open", "Posts opened"], ["community_open", "Communities opened"], ["community_follow", "Follows"], ["publication_publish", "New posts"],
+const DID = [["publication_open", "Posts opened"], ["community_open", "Communities opened"], ["community_follow", "New subscriptions"], ["publication_publish", "New posts"],
   ["community_create", "New communities"], ["note_sent", "Questions to makers"], ["note_replied", "Answers from makers"]] as const;
 
 export function Doing() {

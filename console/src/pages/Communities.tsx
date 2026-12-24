@@ -31,7 +31,7 @@ export function Communities({ find }: { find: string }) {
       <Loaded q={list}>
         {items.length ? (
           <table className="stack">
-            <thead><tr><th>Community</th><th>Kind</th><th>Run by</th><th className="n">Followers</th><th className="n">Posts</th><th className="n">State</th></tr></thead>
+            <thead><tr><th>Community</th><th>Kind</th><th>Run by</th><th className="n">Subscribers</th><th className="n">Posts</th><th className="n">State</th></tr></thead>
             <tbody>{items.map((c) => (
               <tr key={c.id}>
                 <td><button className="link" onClick={() => open({ kind: "community", item: c })}>{c.name}</button> {c.verified && <Tick />}<br /><span className="meta">@{c.handle}</span></td>
@@ -64,7 +64,7 @@ export function CommunityDrawer({ c, onClose }: { c: Community; onClose: () => v
       )}
       <KV rows={[
         ["Run by", admin && c.owner_uid && c.owner !== DORE ? <button className="link" onClick={() => open({ kind: "person", uid: c.owner_uid! })}>{owner}</button> : owner],
-        ["Followers", num(c.followers)],
+        ["Subscribers", num(c.followers)],
         ["Posts", <a className="link" href={`#posts?q=${encodeURIComponent(c.name)}`} onClick={onClose}>{num(c.publications)}</a>],
         ["Made", when(c.created_at)],
         c.status === "removed" && ["Removed", `${when(c.removed_at)}. ${reasonText(c.removed_reason)}`],
