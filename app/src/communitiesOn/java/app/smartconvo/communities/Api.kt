@@ -187,7 +187,7 @@ data class Photo(val url: String, val at: String)
 
 data class People(val followers: List<Person>, val following: List<Person>, val friends: List<Person>)
 
-data class PersonView(val person: Person, val communities: List<Community>, val posts: List<Publication>, val totals: Totals? = null)
+data class PersonView(val person: Person, val communities: List<Community>, val posts: List<Publication>, val totals: Totals? = null, val work: Work? = null)
 
 data class Profile(
     val name: String?, val username: String?, val bio: String, val keepFiles: String?, val setupDone: Boolean,
@@ -219,7 +219,24 @@ data class Doubt(
  * One of my hashtags: my posts under it that are up, how many people had them on screen and opened them, and the subscribers
  * it brought, in all and in the last seven days.
  */
-data class HashtagScore(val tag: String, val posts: Int, val seen: Int, val opened: Int, val subscribers: Int, val week: Int)
+data class HashtagScore(
+    val tag: String, val posts: Int, val seen: Int, val opened: Int, val subscribers: Int, val week: Int,
+    /** Null: the cloud doesn't count it for a hashtag yet. */
+    val useful: Int? = null, val comments: Int? = null, val bookmarks: Int? = null,
+    /** This week and the week before, by the cloud's name for each number. Null for a last week the hashtag didn't have. */
+    val weeks: Map<String, Pair<Int, Int?>> = emptyMap(),
+)
+
+/** One row of Subs: a person or a community, and its newest post (null: none yet). */
+data class Sub(val username: String?, val name: String, val community: Community?, val mine: Boolean, val last: Publication?) {
+    val id: String get() = community?.id ?: username.orEmpty()
+}
+
+/** [made] and [most]: how many communities this account made, and may make in all. */
+data class Subs(val items: List<Sub>, val made: Int, val most: Int)
+
+/** What somebody's live posts add up to, and how many there are for each hashtag, the most first. */
+data class Work(val posts: Int, val useful: Int, val hashtags: List<Pair<String, Int>>)
 
 /** My subscribers. [other]: the ones no post brought, or from before that was kept. [updatedAt]: when a view last came in. */
 data class MyNumbers(val subscribers: Int, val week: Int, val other: Int, val otherWeek: Int, val updatedAt: String?, val hashtags: List<HashtagScore>)
@@ -719,7 +736,26 @@ object Api {
 
     suspend fun personPage(username: String): PersonView {
         val o = call("GET", "/people/${enc(username)}")
-        return PersonView(person(o), o.optJSONArray("communities").map(::community), o.optJSONArray("posts").map(::publication), o.optJSONObject("totals")?.let(::totals))
+        return PersonView(person(o), o.optJSONArray("communities").map(::community), o.optJSONArray("posts").map(::publication), o.optJSONObject("totals")?.let(::totals),
+            o.optJSONObject("work")?.let { w -> Work(w.optInt("posts"), w.optInt("useful"), hashtagRows(JSONObject().put("items", w.optJSONArray("hashtags")))) })
+    }
+
+    /** What a person posted, newest first, and where the next page starts. [about]: only the latest under this hashtag. */
+    suspend fun postsOfPerson(username: String, about: String? = null, before: String? = null): Pair<List<Publication>, String?> {
+        val q = listOfNotNull(about?.let { "about=${enc(it)}" }, before?.let { "before=${enc(it)}" }).joinToString("&")
+        val o = call("GET", "/people/${enc(username)}/publications" + if (q.isEmpty()) "" else "?$q")
+        return o.optJSONArray("items").map(::publication) to o.str("next_before")
+    }
+
+    /** Everyone and everything I subscribe to, and the communities I run. */
+    suspend fun mySubs(): Subs {
+        val o = call("GET", "/me/subs")
+        return Subs(o.optJSONArray("items").map { r ->
+            val mine = r.optBoolean("mine")
+            val c = r.optJSONObject("community")?.let(::community)?.let { if (mine) it.copy(role = "owner") else it }
+            val p = r.optJSONObject("person")
+            Sub(p?.str("username"), c?.name ?: p?.optString("name").orEmpty(), c, mine, r.optJSONObject("last")?.let(::publication))
+        }, o.optInt("made"), o.optInt("communities_total"))
     }
 
     suspend fun followPerson(username: String, post: String? = null, hashtag: String? = null) = person(call("PUT", "/people/${enc(username)}/follow${came(post, hashtag)}"))
@@ -836,7 +872,9 @@ object Api {
     /** My subscribers, what brought them, and how my posts do for each hashtag. Nobody else can ask for them. */
     suspend fun myNumbers(): MyNumbers = call("GET", "/me/numbers").let { o ->
         MyNumbers(o.optInt("subscribers"), o.optInt("week"), o.optInt("other"), o.optInt("other_week"), o.str("updated_at"), o.optJSONArray("hashtags").map { h ->
-            HashtagScore(h.getString("tag"), h.optInt("posts"), h.optInt("seen"), h.optInt("opened"), h.optInt("subscribers"), h.optInt("week"))
+            HashtagScore(h.getString("tag"), h.optInt("posts"), h.optInt("seen"), h.optInt("opened"), h.optInt("subscribers"), h.optInt("week"),
+                if (h.has("useful")) h.optInt("useful") else null, if (h.has("comments")) h.optInt("comments") else null, if (h.has("bookmarks")) h.optInt("bookmarks") else null,
+                h.optJSONObject("weeks")?.let { w -> w.keys().asSequence().associateWith { k -> w.getJSONArray(k).let { a -> a.optInt(0) to if (a.isNull(1)) null else a.optInt(1) } } }.orEmpty())
         })
     }
 
