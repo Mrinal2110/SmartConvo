@@ -5,7 +5,7 @@ following, comments, private questions to a publisher, reports, and the admin co
 model. Files in My Space stay on the phone; only what a person posts comes here.
 
 Answering questions about files is parked. Its server parts (`/v1/interpret`, `/v1/signal`, word packs, the answer
-reader and the answer review page) are on the branch `parked/question-answering`.
+reader and the answer review page) were taken off GitHub with 0.9.94; the owner keeps the backup.
 
 | Part | Where |
 |---|---|
