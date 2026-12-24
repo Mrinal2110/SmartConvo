@@ -631,7 +631,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
                     )
                     val code = if (isCodePin(h.p) && filesOf(h.p).none { it.gone }) filesOf(h.p).let { l -> l.firstOrNull { it.index == h.p.mainFile } ?: l.first() } else null
                     FeedRow(
-                        (if (still || over) Modifier else Modifier.animateItem(tween(200, 100, Settle), tween(300, easing = Settle), tween(150, easing = Settle)))
+                        (if (still || stage.busy) Modifier else Modifier.animateItem(tween(200, 100, Settle), tween(300, easing = Settle), tween(150, easing = Settle)))
                             .zIndex(if (over) 1f else 0f).then(if (stage.full && run == null) Modifier.clearAndSetSemantics {} else Modifier), over = over,
                         line = look.postBox == "lines", marks = look.keywordChips,
                         side = { if (tags.isNotEmpty() && look.keywordChips) SideTags(tags, motion.spot("p:" + h.p.id), away = applied != null, blue = look.ledColours) { tag -> heldPost = "p:" + h.p.id; filter = tag } },

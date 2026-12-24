@@ -214,6 +214,8 @@ internal class CodeStage(private val scope: CoroutineScope, private val list: La
     }
 
     val full get() = now?.full == true
+    /** A curtain is open or moving. The posts around it then go exactly with its edge, without a movement of their own. */
+    val busy by derivedStateOf { now?.let { it.on || it.high.isRunning } == true || leaving != null }
     val grown get() = now?.grown?.value ?: 0f
     fun of(id: String): CodeRun? = now?.takeIf { it.p.id == id } ?: leaving?.takeIf { it.p.id == id }
     private fun showPx(r: CodeRun) = minOf(with(density) { (if (r.file.problem != null) 150.dp else SHOW).toPx() }, codeHigh.toFloat())

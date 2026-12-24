@@ -85,8 +85,8 @@ class CodePinDeviceTest {
     // ---- hands and eyes
 
     private fun say(what: String, v: Any?) { Log.i("DEVICESHOT", "# $what: $v") }
-    private fun shot(name: String) {
-        val b = ins.uiAutomation.takeScreenshot() ?: return
+    private fun shot(name: String, picture: Bitmap? = ins.uiAutomation.takeScreenshot()) {
+        val b = picture ?: return
         val s = Bitmap.createScaledBitmap(b, 360 * b.width / minOf(b.width, b.height), 360 * b.height / minOf(b.width, b.height), true)
         val out = ByteArrayOutputStream().also { s.compress(Bitmap.CompressFormat.JPEG, 70, it) }.toByteArray()
         Base64.encodeToString(out, Base64.NO_WRAP).chunked(3000).forEachIndexed { i, p -> Log.i("DEVICESHOT", "pin-$name $i $p") }
@@ -118,6 +118,12 @@ class CodePinDeviceTest {
     private fun text(t: String): UiObject2? = fresh().let { phone.findObject(By.text(t)) }
     private fun button(d: String): UiObject2? = fresh().let { phone.findObject(By.desc(d)) }
     private fun press(d: String) { until("the button $d") { button(d) != null }; val c = button(d)!!.visibleCenter; tap(c.x.toFloat(), c.y.toFloat()); Thread.sleep(900) }
+    private fun tapNow(d: String) { until("the button $d") { button(d) != null }; val c = button(d)!!.visibleCenter; tap(c.x.toFloat(), c.y.toFloat()) }
+    /** Pictures on the way, to see that nothing overlaps while the curtain moves. */
+    private fun film(name: String) {
+        val on = (1..5).mapNotNull { ins.uiAutomation.takeScreenshot().also { Thread.sleep(40) } }
+        on.forEachIndexed { i, b -> shot("$name-$i", b) }; Thread.sleep(700)
+    }
     private fun y(t: String) = text(t)?.visibleBounds?.centerY()
     /** Touches a part of the page, where it is on the screen. */
     private fun tapIn(id: String) { val (x, y) = at(id); tap(x, y); Thread.sleep(400) }
@@ -227,7 +233,8 @@ class CodePinDeviceTest {
         // This one has no use for a swipe, so Home scrolls also when the finger starts on it. The first one listens, and keeps its swipes.
         val before = y("Tip counter")!!; val mid = before + 200 * act.resources.displayMetrics.density; swipe(wide / 2, mid, mid - 200)
         say("a swipe on a plain page moved Home", "$before -> ${y("Tip counter")}"); assertTrue(y("Tip counter")!! < before - 60)
-        press("Full screen"); shot("22-second-full"); press("Close Tip counter"); shot("23-closed-from-full")
+        press("Full screen"); shot("22-second-full"); tapNow("Close Tip counter"); film("23-closing-from-full")
+        tap(edge, y("Tip counter")!!.toFloat()); film("25-opening"); until("open again") { button("Close Tip counter") != null }; tapNow("Close Tip counter"); film("26-closing"); shot("27-closed")
         assertNull(button("Full screen")); assertTrue(!DockFilter.covered)
         repeat(3) { tap(edge, y("Tip counter")!!.toFloat()); Thread.sleep(120) }; Thread.sleep(1500); say("after three quick taps", "${button("Close Tip counter") != null}"); shot("24-quick-taps")
     }
