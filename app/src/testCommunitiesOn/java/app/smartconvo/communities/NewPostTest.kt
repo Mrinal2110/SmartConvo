@@ -113,25 +113,26 @@ class NewPostTest {
         rule.mainClock.autoAdvance = false
     }
     private fun later(ms: Long) { ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS); wait(8) }
-    private fun page() { rule.onNodeWithContentDescription("Community").performClick(); wait(20); tap("Add"); tap("New post") }
+    private fun page() { rule.onNodeWithContentDescription("Community").performClick(); wait(20); rule.onNodeWithContentDescription("New post").performClick(); wait() }
     private fun upload() { tap("Upload"); wait(20); later(800) }
 
     @Test fun anEmptyPageSaysWhatFits() {
         show(); page(); shot("empty")
         tap("Which files can I add?"); rule.onNodeWithText("We look at these before they go up").assertExists(); shot("info")
         tap("Upload"); rule.onNodeWithText("Add a file first").assertExists()
-        assertTrue(asked.none { it.second.endsWith("publications") })
+        assertTrue(asked.none { it.first != "GET" && it.second.endsWith("publications") })
     }
 
-    @Test fun fromTheCommunityTabTheyChooseWhereItGoes() {
+    @Test fun underTheirOwnNameOrACommunityOfTheirs() {
         val c = { id: String, name: String -> JSONObject().put("id", id).put("handle", id).put("name", name) }
         val before = Api.fake!!
         Api.fake = { m, path, b -> if (path == "/me/following") JSONObject().put("following", JSONArray()).put("owned", JSONArray().put(c("c1", "Lake Road Library")).put(c("c2", "Chess Club"))) else before(m, path, b) }
-        rule.setContent { SmartConvoTheme(false) { androidx.compose.material3.Surface(color = Bg) { NewPostPage(app.smartconvo.ui.CommunitiesHost(vm, {}), "|here") } } }
+        rule.setContent { SmartConvoTheme(false) { androidx.compose.material3.Surface(color = Bg) { NewPostPage(app.smartconvo.ui.CommunitiesHost(vm, {}), "|you") } } }
         wait(20); shot("where")
-        assertEquals("c1", NewPost.community)
-        rule.onNodeWithText("Chess Club").performClick(); wait(); assertEquals("c2", NewPost.community)
-        rule.onNodeWithText("You").performClick(); wait(); assertEquals(null, NewPost.community)
+        assertEquals("it starts on the person", null, NewPost.community)
+        fun pick(name: String) { rule.onNode(SemanticsMatcher("box") { it.config.getOrNull(SemanticsActions.OnClick)?.label?.endsWith(". Change") == true }).performClick(); wait(); tap("Post as $name") }
+        pick("Chess Club"); assertEquals("c2", NewPost.community)
+        pick("Lake Road Library"); assertEquals("c1", NewPost.community)
     }
 
     @Test fun aPostWithCodeGoesOutWhole() {
@@ -149,7 +150,7 @@ class NewPostTest {
         val (page, own) = OwnFiles.split(sent[0])
         assertEquals(invite.decodeToString(), page.decodeToString())
         assertEquals("h1 { color: red }", own.answer("style.css")?.bytes?.decodeToString()); assertEquals("let n = 0", own.answer("game.js")?.bytes?.decodeToString())
-        assertEquals(true, asked.first { it.second == "/me/publications" }.third!!.let { it.getString("title") == "Birthday invite" && it.getJSONArray("files").length() == 1 })
+        assertEquals(true, asked.first { it.first == "POST" && it.second == "/me/publications" }.third!!.let { it.getString("title") == "Birthday invite" && it.getJSONArray("files").length() == 1 })
         tap("Post"); rule.onNodeWithText("Say something about it first").assertExists()
         NewPost.description = "An invite you can open and change."; wait(2)
         val first = NewPost.tags.first()

@@ -552,7 +552,7 @@ private fun TimelineEntry(
                 // The file's type grows with the card.
                 TypeSquare(formatTag(d.format), width = (34 + 12 * grown).dp, height = (40 + 14 * grown).dp)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(name, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = (14.5f + 2 * grown).ds, lineHeight = (19 + 3 * grown).ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(name, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, lineHeight = 19.ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val last = if (CommunitiesEntry.ENABLED) CommunitiesEntry.sourceOf(d.docId) ?: if (posted) "Posted" else "Only you" else sayDay(d.importedAtMillis)
                     Text("${longOf(d)} · $last", fontSize = 12.ds, lineHeight = 16.ds, color = Muted, modifier = Modifier.padding(top = 3.dp))
                 }

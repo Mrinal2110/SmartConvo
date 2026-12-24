@@ -161,11 +161,11 @@ class OpenPostTest {
         shot("slides-full-2")
     }
 
-    @Test fun followAndClose() {
+    @Test fun subscribeAndClose() {
         show(); open("Details of The last tea stall")
-        rule.onNode(hasLabel("Follow @ananya.rao")).performClick(); wait(3)
-        assertTrue(asked.any { it == "PUT /people/ananya.rao/follow" })
-        rule.onNodeWithText("Following").assertExists()
+        rule.onNode(hasLabel("Subscribe to @ananya.rao")).performClick(); wait(3)
+        assertTrue(asked.any { it.startsWith("PUT /people/ananya.rao/follow?post=") })
+        rule.onNodeWithText("Subscribed").assertExists()
         rule.onNodeWithContentDescription("Close").performClick(); wait()
         assertTrue(rule.onAllNodes(hasLabel("Close")).fetchSemanticsNodes().isEmpty())
     }
@@ -184,8 +184,8 @@ class OpenPostTest {
         rule.onNodeWithContentDescription("Full screen").performClick(); wait(12)
         shot("pin-full")
         assertTrue(DockFilter.covered)
-        rule.onNode(hasLabel("Follow @kabir.sethi")).performClick(); wait(3)
-        assertTrue(asked.any { it == "PUT /people/kabir.sethi/follow" })
+        rule.onNode(hasLabel("Subscribe to @kabir.sethi")).performClick(); wait(3)
+        assertTrue(asked.any { it.startsWith("PUT /people/kabir.sethi/follow?post=") })
         rule.onNodeWithContentDescription("Back to Home").performClick(); wait(12)
         assertTrue(!DockFilter.covered)
         rule.onNodeWithContentDescription("Close Split the bill").performClick(); wait(12)

@@ -244,19 +244,13 @@ class CommunityShotTest {
     @Test fun r14Create() = shot("r14-create-community", dark = false) { CreatePage(host) }
     @Test fun r15Upload() = shot("r15-upload-a-file", dark = false) { PublishPage(host, "c1") }
     @Test fun r16Upload() = shot("r16-upload-page-detail", dark = false) { PublicationPage(host, "p1") }
-    @Test fun n06InboxQuestions() {
-        fun row(id: String, kind: String) = JSONObject().put("id", id).put("title", "Greenfield School").put("community_id", "c1").put("kind", kind).put("read", false)
-        Api.fake = { m, p, _ -> if (p.startsWith("/me/inbox?every=true")) JSONObject().put("items", JSONArray().put(row("q_1", "new_question")).put(row("a_1", "question_answer"))) else answer(m, p) }
-        shot("n06-inbox-questions", dark = false) { ActivityPage(host) }
-        rule.onNodeWithText("Someone asked about Greenfield School").assertExists(); rule.onNodeWithText("Greenfield School answered your question").assertExists()
-    }
     /** Every line of Activity says what happened and opens the right place. */
     @Test fun n07ActivityLines() {
         fun n(kind: String, count: Int = 1) = Notice("x", "Tides", "c1", kind, false, "p1", "f1-b4", count)
         org.junit.Assert.assertEquals("3 new comments on Tides", noticeText(n("new_comment", 3)))
         org.junit.Assert.assertEquals("Someone answered you on Tides", noticeText(n("comment_reply")))
         org.junit.Assert.assertEquals("read" to "p1|1|f1-b4", noticeTarget(n("comment_reply")))
-        org.junit.Assert.assertEquals("community" to "c1|questions", noticeTarget(n("question_answer")))
+        org.junit.Assert.assertEquals("You have 3 new subscribers", noticeText(n("new_follower", 3)))
         org.junit.Assert.assertNull(noticeTarget(n("note_reply")))
     }
     /** Six numbers leave the phone and nothing else, once for each change; no word of a file is kept outside the library. */

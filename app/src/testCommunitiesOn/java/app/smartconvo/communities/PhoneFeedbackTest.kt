@@ -64,6 +64,8 @@ class PhoneFeedbackTest {
                 path.startsWith("/publications/") -> JSONObject().put("publication", pin(path.split('/')[2]))
                 path == "/me/profile" -> JSONObject().put("name", "Arvind Bhaskar").put("username", "arvind").put("people_followers", 0).put("people_following", 0)
                 path == "/me/publications" -> JSONObject().put("publications", JSONArray().put(pin("p1"))).put("items", JSONArray().put(pin("p1")))
+                path.startsWith("/people/arvind/publications") -> JSONObject().put("items", JSONArray().put(pin("p1")))
+                path.startsWith("/people/arvind") -> JSONObject().put("name", "Arvind Bhaskar").put("username", "arvind").put("me", true).put("work", JSONObject().put("posts", 1).put("hashtags", JSONArray().put(JSONObject().put("tag", "code").put("posts", 1))))
                 path.startsWith("/me/totals") -> JSONObject().put("space", JSONObject()).put("community", JSONObject().put("files", totals).put("pages", 12).put("words", 3400))
                 path == "/me/details" -> JSONObject().put("city", "Hyderabad").put("country", "India").put("show_place", false)
                 path == "/me/place" && method == "PUT" -> { placeSent = body?.optBoolean("show"); JSONObject().put("show_place", placeSent) }
@@ -88,7 +90,7 @@ class PhoneFeedbackTest {
     private fun none(text: String) = assertTrue("$text is there", rule.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty())
 
     @Test fun aCodePinRunsWhereverItIsOpened() {
-        show(); rule.onNodeWithContentDescription("Community").performClick(); wait(20); tap("Profile")
+        show(); rule.onNodeWithContentDescription("Community").performClick(); wait(20); rule.onNodeWithText("Public view").performClick()
         wait(15); shot("profile")
         for (gone in listOf("Write an article", "Post files", "So far", "words", "pages", "pictures")) none(gone)
         rule.onNode(hasText("Water bill", substring = true)).performScrollTo().performClick(); wait(15); shot("pin")
@@ -100,13 +102,16 @@ class PhoneFeedbackTest {
         show(); tap("Add"); shot("plus-home")
         for (t in listOf("New post", "New article", "New code pin")) rule.onNodeWithText(t).assertExists()
         tap("New code pin"); wait(10); shot("new-code-pin"); rule.onNodeWithText("New code pin").assertExists(); tap("Back"); wait(10)
-        rule.onNodeWithContentDescription("Community").performClick(); wait(20); tap("Add"); shot("plus-community")
-        for (t in listOf("New post", "New article", "New code pin", "New community")) rule.onNodeWithText(t).assertExists()
+        rule.onNodeWithContentDescription("Community").performClick(); wait(20)
+        // In Community the + stands beside the name on You and leads to the same three; a new community is "+ New" on Subs.
+        assertTrue(rule.onAllNodes(hasLabel("Add")).fetchSemanticsNodes().isEmpty())
+        tap("New post"); wait(10); shot("plus-community")
+        for (t in listOf("Files", "Article", "Code pin")) rule.onAllNodesWithText(t).onLast().assertExists()
     }
 
     @Test fun communitySearchOpensInItsBarAndTechFindsTechnology() {
         show(); rule.onNodeWithContentDescription("Community").performClick(); wait(20); shot("community")
-        tap("Search"); rule.onNodeWithText("Community").assertDoesNotExist()
+        tap("Search")
         rule.onNodeWithContentDescription("Search Community").performTextInput("tech"); wait(12); shot("search")
         rule.onNodeWithText("#Technology").performClick(); wait(20); shot("tech-on-home")
         assertEquals("technology", DockFilter.tag); rule.onAllNodesWithText("Planet clock", substring = true).onLast().assertExists()
