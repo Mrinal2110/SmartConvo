@@ -1,5 +1,8 @@
 # Admin panel redesign
 
+**`dore-admin-panel-24-december.html` is the newest: the panel as it is on main since 24 December 2026.** Community is open to everyone,
+so giving access person by person, the groups and that switch are gone. The notes below are from the rounds before it.
+
 **Newest, 23 December:** `clickable-design.html` is now round 3: one-line rows, tabs, use against the caps, posting as Dory, and ticks
 that people apply for. Bru approved it and asked for it to go live the same day; it is built in `console/`. Applying for a tick has a
 server call but no app screen yet. `checks/round3.js` runs the built panel against the real server code with emulators.
