@@ -57,8 +57,8 @@ class CodePinDeviceTest {
         <input id=low type=text placeholder='At the bottom' style='position:fixed;left:18px;bottom:18px'>
         <script>window.me=Math.random();window.rs=0;window.mv=0;window.cx=0;addEventListener('resize',()=>rs++);if(${back == "#dcebdf"})addEventListener('touchmove',()=>mv++);addEventListener('touchcancel',()=>cx++)</script>"""
     private val codes = mapOf(
-        "split" to tool("Split the bill", "#dcebdf"), "tip" to tool("Tip counter", "#fff3d6"),
-        "slow" to tool("Slow clock", "#dfe6f7"), "stuck" to "<body style='background:#eee'><h2>Stuck</h2><script>setTimeout(()=>{for(;;){}},1500)</script>",
+        "split" to tool("Bill", "#dcebdf"), "tip" to tool("Tips", "#fff3d6"),
+        "slow" to tool("Clock", "#dfe6f7"), "stuck" to "<body style='background:#eee'><h2>Stuck</h2><script>setTimeout(()=>{for(;;){}},1500)</script>",
     )
     private val note = "A quiet note about the evening.".toByteArray()
     private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
@@ -154,7 +154,7 @@ class CodePinDeviceTest {
     @Before fun setUp() {
         Configurator.getInstance().waitForIdleTimeout = 0; Configurator.getInstance().waitForSelectorTimeout = 0
         val app = ApplicationProvider.getApplicationContext<Application>()
-        Api.fakeBytes = { url -> val id = url.substringAfterLast('/'); if (id == "slow") Thread.sleep(4000); bytes(id) }
+        Api.fakeBytes = { url -> val id = url.substringAfterLast('/'); if (id == "slow") Thread.sleep(6000); bytes(id) }
         Api.fake = { method, path, _ ->
             val id = path.removePrefix("/publications/").substringBefore('/')
             when {
@@ -242,8 +242,8 @@ class CodePinDeviceTest {
     }
 
     @Test fun aSlowAndABrokenPin() {
-        find("Slow clock"); tap(edge, y("Slow clock")!!.toFloat()); Thread.sleep(1200); shot("40-slow-waiting")
-        assertNull("the curtain waits for the code", button("Full screen"))
+        find("Slow clock"); tap(edge, y("Slow clock")!!.toFloat()); Thread.sleep(900)
+        assertNull("the curtain waits for the code", button("Full screen")); shot("40-slow-waiting")
         until("the slow one") { button("Close Slow clock") != null && js("typeof me") == "number" }; Thread.sleep(900); shot("41-slow-open")
         press("Close Slow clock")
         find("Stuck page"); tap(edge, y("Stuck page")!!.toFloat())

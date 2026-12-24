@@ -251,10 +251,10 @@ internal class CodeStage(private val scope: CoroutineScope, private val list: La
     private fun raise(r: CodeRun) {
         r.on = true
         val to = rowPx + showPx(r)
-        // The row stays under the finger, and is lifted only when the open card wouldn't fit above the bar.
+        // The row stays under the finger, and is lifted only when the open card and the buttons under it wouldn't fit above the bar.
         val y = r.rowY()
         if (y != null) {
-            val over = y + to - (tall - with(density) { 96.dp.toPx() })
+            val over = y + to - (tall - foot - with(density) { (52 + 76).dp.toPx() })
             keep(r, y, if (over > 0) maxOf(minOf(headLow + with(density) { 10.dp.toPx() }, y), y - over) else y)
         }
         move(r, to, 0f) {}
@@ -386,11 +386,12 @@ private fun Code(r: CodeRun, awake: Boolean, clearKeyboard: suspend (Float) -> U
                 val b = box
                 if (!typing || !awake || b == null) { r.pan = 0f; return@LaunchedEffect }
                 while (true) {
-                    delay(300)
-                    val end = suspendCancellableCoroutine<Float?> { c -> b.fieldEnd { if (c.isActive) c.resume(it) } } ?: continue
-                    val c = at?.takeIf { it.isAttached } ?: continue
+                    val end = suspendCancellableCoroutine<Float?> { c -> b.fieldEnd { if (c.isActive) c.resume(it) } } ?: 0f
+                    val c = at?.takeIf { it.isAttached }
+                    if (c == null || end == 0f) { delay(100); continue }
                     val hidden = c.positionInRoot().y + c.size.height * end.coerceIn(0f, 1f) + with(density) { 12.dp.toPx() } - (c.findRootCoordinates().size.height - keys.getBottom(density))
-                    if (b.hasFocus() && hidden > 1f) clearKeyboard(hidden)
+                    // Looked at again while the keyboard comes up, and later when another field is tapped.
+                    if (b.hasFocus() && hidden > 1f) { clearKeyboard(hidden); delay(200) } else delay(100)
                 }
             }
             val owner = LocalLifecycleOwner.current
