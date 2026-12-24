@@ -1,6 +1,6 @@
 # DoRe (ex-SmartConvo): project handoff
 
-> **2026-12-23: answering questions about files is parked** (branch `parked/question-answering`). What this page says about
+> **2026-12-23: answering questions about files is parked** (taken off GitHub on 24 December 2026; the owner keeps the backup). What this page says about
 > chat, answers and the learning branch describes 0.9.94, not the current app. See `PROJECT_STATE.md`.
 
 This file explains how to keep working on DoRe from any tool or machine. It covers what is where, how to build and test it, what the cloud needs, and the product rules to keep.

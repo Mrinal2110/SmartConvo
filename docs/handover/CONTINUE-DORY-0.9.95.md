@@ -37,7 +37,7 @@ documents), others find it by hashtag, open it, and bookmark it. No followers ar
 | 10 common tools for web pages in the box | **Built on its own branch**, `claude/box-as-made` (`44901bc`). Not on main or live, on purpose |
 | Everything new in the final design (list below) | **Only designed** |
 | Hashtag categories and their plan | **Draft**, not approved |
-| Answering questions about files | **Parked**, on the `parked/*` branches |
+| Answering questions about files | **Parked**, off GitHub; the owner keeps the backup |
 
 Nothing goes live from a push. "Deploy DoRe backend", "Deploy DoRe Console" and "Communities app build" start only by hand.
 The last one can offer the app to testers.
@@ -108,4 +108,4 @@ building it into the app only after a clear yes.
 | `claude/slides-with-design` | On main already, plus two small scripts that compare slides with another program (`723d749`) |
 | `claude/round-2-design` | On main already |
 | `slides-with-design` | An older copy of the slides work, on main already |
-| `parked/question-answering`, `parked/qa-*` | The parked question answering |
+| Other branches | Removed on 24 December 2026; the owner keeps the backup |

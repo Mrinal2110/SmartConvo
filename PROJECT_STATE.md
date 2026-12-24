@@ -7,9 +7,8 @@
 parked until it is accurate enough.
 
 - This version is the start of 0.9.95: the 0.9.94 app without chat, Spotlight, Ask, Talk and the answering engine.
-- The full 0.9.94 app, its hand-over notes and its test sets are on the branch `parked/question-answering`.
-- Unfinished answering work: `parked/qa-exact-lines`, `parked/qa-everyday-papers`, `parked/qa-spotlight-fixes`,
-  `parked/qa-reports`, `parked/qa-spotlight-tests`.
+- The full 0.9.94 app, its hand-over notes and test sets, and the unfinished answering work were taken off GitHub on
+  24 December 2026. The owner keeps the backup.
 - Hashtags are one short shared list, `cloud/smartcloud/communities/hashtags.txt`, with an equal copy in
   `engine/src/main/resources/hashtags.txt`. dore suggests from it and the person posting confirms with a tap.
 - The server (`cloud/`) and the console still contain their answering parts; they were not changed.

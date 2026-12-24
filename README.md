@@ -1,14 +1,13 @@
 # dore
 
 **Your files and hashtags, on your phone.** dore is an Android app that keeps your PDFs, Office files, spreadsheets,
-slides, books, scans and notes in one place, lets you read them or listen to them, tag them, and follow posts by
+slides, books, scans and notes in one place, lets you read them or listen to them, tag them, and find posts by
 hashtag on Home. No generative AI is used, on the phone or in the cloud.
 
 Current version: **0.9.95** (beta), in progress.
 
-**Answering questions about files is parked.** The full 0.9.94 app with chat, Spotlight and the answering engine is on
-the branch `parked/question-answering`; `PARKED-QUESTION-ANSWERING.md` there says what it holds and how to bring it
-back. The unfinished answering work is on the other `parked/qa-*` branches.
+**Answering questions about files is parked.** The full 0.9.94 app with chat, Spotlight and the answering engine, and
+the unfinished answering work, were taken off GitHub on 24 December 2026. The owner keeps the backup.
 
 ## How it works
 
@@ -17,7 +16,7 @@ back. The unfinished answering work is on the other `parked/qa-*` branches.
 | Your documents | Imported, read and stored encrypted. They leave the phone only when you post them | Only what you post |
 | Reading | PDF, DOCX, XLSX, PPTX, ODT/ODS/ODP, EPUB, RTF, DOC/XLS/PPT, TXT, CSV/TSV; OCR for scans (ML Kit, offline) | None |
 | My Space | Files, tags, short names, search, reader, Listen, bookmarks | None |
-| Home and Community (build flag) | Posts by hashtag, publishers, comments and questions to people | Accounts, feeds, notes and moderation (Firebase) |
+| Home and Community (build flag) | Posts by hashtag, subscribing to people and communities, comments on posts and paragraphs | Accounts, feeds, notes and moderation (Firebase) |
 
 The console still shows some answering numbers and settings. Nothing in this version of the app uses them.
 
