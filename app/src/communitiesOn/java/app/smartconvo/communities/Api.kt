@@ -217,9 +217,13 @@ data class Doubt(
 
 /**
  * One of my hashtags: my posts under it that are up, how many people had them on screen and opened them, and the subscribers
- * it brought, in all and in the last seven days.
+ * it brought, in all and in the last seven days. [weeks]: "seen", "opened", "useful", "subscribers", "comments" and "bookmarks",
+ * each as what came new this week and last week. Null: there was no last week to compare with. No key: not counted.
  */
-data class HashtagScore(val tag: String, val posts: Int, val seen: Int, val opened: Int, val subscribers: Int, val week: Int)
+data class HashtagScore(
+    val tag: String, val posts: Int, val seen: Int, val opened: Int, val subscribers: Int, val week: Int,
+    val useful: Int = 0, val comments: Int = 0, val bookmarks: Int = 0, val weeks: Map<String, Pair<Int, Int?>> = emptyMap(),
+)
 
 /** My subscribers. [other]: the ones no post brought, or from before that was kept. [updatedAt]: when a view last came in. */
 data class MyNumbers(val subscribers: Int, val week: Int, val other: Int, val otherWeek: Int, val updatedAt: String?, val hashtags: List<HashtagScore>)
@@ -836,7 +840,9 @@ object Api {
     /** My subscribers, what brought them, and how my posts do for each hashtag. Nobody else can ask for them. */
     suspend fun myNumbers(): MyNumbers = call("GET", "/me/numbers").let { o ->
         MyNumbers(o.optInt("subscribers"), o.optInt("week"), o.optInt("other"), o.optInt("other_week"), o.str("updated_at"), o.optJSONArray("hashtags").map { h ->
-            HashtagScore(h.getString("tag"), h.optInt("posts"), h.optInt("seen"), h.optInt("opened"), h.optInt("subscribers"), h.optInt("week"))
+            HashtagScore(h.getString("tag"), h.optInt("posts"), h.optInt("seen"), h.optInt("opened"), h.optInt("subscribers"), h.optInt("week"),
+                h.optInt("useful"), h.optInt("comments"), h.optInt("bookmarks"),
+                h.optJSONObject("weeks")?.let { w -> w.keys().asSequence().associateWith { k -> w.getJSONArray(k).let { it.optInt(0) to if (it.isNull(1)) null else it.getInt(1) } } }.orEmpty())
         })
     }
 

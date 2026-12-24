@@ -7,10 +7,12 @@
 Where it is kept:
 - seen_posts/{uid}_{month}: the posts of that month this person has seen, as one string of IDs. One document for many posts
   keeps a scroll through Home to one write for the person and one for each new post.
-- publications: seen, seen_at, seen_days {"20261224": 3} (the last DAYS days), subscribed, subscribed_by {hashtag: 3}.
+- publications: seen, seen_at, opened, subscribed, subscribed_by {hashtag: 3}, and days {"20261224": {"seen": 3}}: what came
+  new on each of the last DAYS days (seen, opened, useful, comments, bookmarks).
 - people_follows and follows: from_post, from_hashtag.
 - arrivals/{who}: tags {hashtag: 3}, and arrivals/{who}_{day}: n and tags for the subscribers of that day. {who} is a
   person's uid or a community's ID.
+- summaries/post_numbers: since, when the days began to be kept. Before two whole weeks there is no last week to compare with.
 """
 
 import re
@@ -28,14 +30,32 @@ router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
 SEEN_MOST = 100      # posts in one call
 SEEN_CALLS = 300     # calls a day; a phone needs far fewer, it only stops a script
-DAYS = 14            # days of "seen" a post keeps
 WEEK = 7
+DAYS = 2 * WEEK      # days a post keeps: this week and last week
 OWN_POSTS = 500      # posts the numbers are added up from
 POST_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
 def _day(ago: int = 0) -> str:
     return f"{_now() - timedelta(days=ago):%Y%m%d}"
+
+
+def ticked(what: str, step: int, at=None) -> dict:
+    """The change to a post when one more (+1) or one less (-1) of [what] is counted. [at]: when the one that is taken back
+    was given, so it leaves the day it was on. A day that is no longer kept isn't made again."""
+    if at and at.date() < (_now() - timedelta(days=DAYS - 1)).date():
+        return {}
+    return {f"days.`{at or _now():%Y%m%d}`.{what}": _fs().Increment(step)}
+
+
+def _since(db):
+    """When the days began to be kept: the first time anybody asks or sends after this went live."""
+    ref = db.collection("summaries").document("post_numbers")
+    d = ref.get().to_dict()
+    if not d:
+        d = {"since": _now()}
+        ref.set(d)
+    return d["since"]
 
 
 # ---------------------------------------------------------------- seen
@@ -56,7 +76,7 @@ def add_seen(db, c: Caller, pids: list[str], counter=None) -> None:
     months: dict[str, list[str]] = {}
     for i, p in posts.items():
         months.setdefault(f"{p['created_at']:%Y%m}" if p.get("created_at") else "0", []).append(i)
-    today, oldest = _day(), _day(DAYS - 1)
+    oldest = _day(DAYS - 1)
 
     @fs.transactional
     def run(txn):
@@ -72,10 +92,10 @@ def add_seen(db, c: Caller, pids: list[str], counter=None) -> None:
                 continue
             txn.set(rows[m], {"uid": c.uid, "ids": " ".join([*had[m].split(), *new])})
             for i in new:
-                old = [d for d in posts[i].get("seen_days") or {} if d < oldest]
+                old = [d for d in posts[i].get("days") or {} if d < oldest]
                 txn.update(db.collection("publications").document(i), {
-                    "seen": fs.Increment(1), "seen_at": _now(), f"seen_days.`{today}`": fs.Increment(1),
-                    **{f"seen_days.`{d}`": fs.DELETE_FIELD for d in old}})
+                    "seen": fs.Increment(1), "seen_at": _now(), **ticked("seen", 1),
+                    **{f"days.`{d}`": fs.DELETE_FIELD for d in old}})
 
     run(db.transaction())
 
@@ -88,6 +108,7 @@ class SeenIn(BaseModel):
 def seen(body: SeenIn, c: Caller = Depends(caller)) -> dict:
     """The posts that were on this person's screen since the phone last said so. Nothing about a post is answered."""
     db = backend.get().db
+    _since(db)
     for last in (False, True):
         try:
             add_seen(db, c, body.ids, _counter_ref(db, c.uid, "seen"))
@@ -126,7 +147,7 @@ def arrived(w, db, who: str, row: dict, step: int, there: bool) -> None:
     col = db.collection("arrivals")
     if tag:
         w.set(col.document(who), tags, merge=True)
-    if _now() - at < timedelta(days=WEEK + 1):
+    if _now() - at < timedelta(days=DAYS + 1):
         w.set(col.document(f"{who}_{at:%Y%m%d}"), {"n": fs.Increment(step), **tags, "expire_at": at + timedelta(days=30)}, merge=True)
     if there:
         w.update(db.collection("publications").document(row["from_post"]), {
@@ -162,14 +183,22 @@ def erase(db, uid: str) -> None:
 
 # ---------------------------------------------------------------- the numbers, for the person themselves
 
+KEPT = ("seen", "opened", "useful", "comments", "bookmarks")  # what a post keeps for each day
+
+
 def _opened(p: dict) -> int:
-    """People who opened the post: its most opened file, because one person can open several."""
-    return max([0, *(p.get("file_views") or {}).values()])
+    """People who opened the post, whichever of its files. Before that was counted: its most opened file."""
+    return max([0, p.get("opened", 0), *(p.get("file_views") or {}).values()])
 
 
 def _seen(p: dict) -> int:
     """Whoever opened a post has seen it, also before views were counted."""
     return max(0, p.get("seen", 0), _opened(p))
+
+
+def _totals(p: dict, subscribers: int) -> dict:
+    return {"seen": _seen(p), "opened": _opened(p), "useful": max(0, p.get("useful", 0)), "subscribers": max(0, subscribers),
+            "comments": max(0, p.get("discussions", 0)), "bookmarks": max(0, p.get("saves", 0))}
 
 
 def _tags(p: dict) -> list[str]:
@@ -191,28 +220,44 @@ def _updated(posts: list[dict]) -> str | None:
 @router.get("/me/numbers")
 def my_numbers(c: Caller = Depends(caller)) -> dict:
     """My subscribers and what brought them, and for each hashtag how my live posts do. "other": people who came without a
-    post, or before this was recorded."""
+    post, or before this was recorded. weeks: for each number what came new in the last seven days (UTC, today is one of
+    them) and in the seven before. The second is null when there was no last week: my first post there is newer, or the days
+    weren't kept yet."""
     db = backend.get().db
     posts = [p for _, p in _own(db, c.uid)]
+    whole = f"{_since(db):%Y%m%d}" <= _day(DAYS - 1)
+    this, last = ([_day(n + skip) for n in range(WEEK)] for skip in (0, WEEK))
     col = db.collection("arrivals")
-    days = [s.to_dict() or {} for s in db.get_all([col.document(f"{c.uid}_{_day(n)}") for n in range(WEEK)])]
+    days = {s.id[-8:]: s.to_dict() or {} for s in db.get_all([col.document(f"{c.uid}_{_day(n)}") for n in range(DAYS)])}
     brought = {t: n for t, n in ((col.document(c.uid).get().to_dict() or {}).get("tags") or {}).items() if n > 0}
     rows: dict[str, dict] = {}
 
     def row(t: str) -> dict:
-        return rows.setdefault(t, {"tag": t, "posts": 0, "seen": 0, "opened": 0, "subscribers": brought.get(t, 0),
-                                   "week": max(0, sum((d.get("tags") or {}).get(t, 0) for d in days))})
+        if t not in rows:
+            came = [max(0, sum((days.get(d, {}).get("tags") or {}).get(t, 0) for d in week)) for week in (this, last)]
+            rows[t] = {"tag": t, "posts": 0, **{k: 0 for k in KEPT}, "subscribers": brought.get(t, 0), "week": came[0],
+                       "weeks": {**{k: [0, 0] for k in KEPT}, "subscribers": came}}
+        return rows[t]
 
+    had = set()  # hashtags with a post from before this week
     for p in posts:
+        sums = _totals(p, 0)
         for t in _tags(p):
             r = row(t)
             r["posts"] += 1
-            r["seen"] += _seen(p)
-            r["opened"] += _opened(p)
+            if p.get("published_at") and f"{p['published_at']:%Y%m%d}" < this[-1]:
+                had.add(t)
+            for k in KEPT:
+                r[k] += sums[k]
+                for i, week in enumerate((this, last)):
+                    r["weeks"][k][i] += max(0, sum(((p.get("days") or {}).get(d) or {}).get(k, 0) for d in week))
     for t in brought:  # its posts may be gone; the people it brought are still here
         row(t)
+    for r in rows.values():
+        if not whole or not (r["tag"] in had or any(b for _, b in r["weeks"].values())):
+            r["weeks"] = {k: [a, None] for k, (a, _) in r["weeks"].items()}
     total = max(0, int((db.collection("users").document(c.uid).get().to_dict() or {}).get("followers_people", 0)))
-    week = max(0, sum(d.get("n", 0) for d in days))
+    week = max(0, sum(days.get(d, {}).get("n", 0) for d in this))
     return {"subscribers": total, "week": week,
             "other": max(0, total - sum(r["subscribers"] for r in rows.values())),
             "other_week": max(0, week - sum(r["week"] for r in rows.values())),
@@ -232,8 +277,6 @@ def my_posts_numbers(hashtag: str = Query(default="", max_length=60), c: Caller 
     for i, p in posts:
         came = p.get("subscribed", 0) if tag is None else (p.get("subscribed_by") or {}).get(tag, 0)
         items.append({**publication_out(i, p), "numbers": {
-            "seen": _seen(p), "opened": _opened(p), "useful": max(0, p.get("useful", 0)), "subscribers": max(0, came),
-            "comments": max(0, p.get("discussions", 0)), "bookmarks": max(0, p.get("saves", 0)),
-            "days": [max(0, (p.get("seen_days") or {}).get(d, 0)) for d in days]}})
-    return {"tag": tag, **{k: sum(x["numbers"][k] for x in items) for k in ("seen", "opened", "subscribers")},
+            **_totals(p, came), "days": [max(0, ((p.get("days") or {}).get(d) or {}).get("seen", 0)) for d in days]}})
+    return {"tag": tag, **{k: sum(x["numbers"][k] for x in items) for k in (*KEPT, "subscribers")},
             "updated_at": _updated([p for _, p in posts]), "items": items}
