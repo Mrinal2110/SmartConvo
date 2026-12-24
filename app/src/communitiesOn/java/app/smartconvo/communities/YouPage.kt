@@ -220,7 +220,7 @@ private fun SelfView(host: CommunitiesHost, me: Profile, onEdit: () -> Unit) {
                 Text(p.title, fontSize = 14.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(note ?: listOfNotNull(whatPosted(p), p.hashtags.firstOrNull()?.let { Keywords.tag(it) }).joinToString(" · "), fontSize = 12.ds, lineHeight = 17.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (note == null) Text("+${shortNumber(brought[p.id] ?: 0)}", style = FIGURES, fontSize = 12.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
+            if (note == null) Text((brought[p.id] ?: 0).let { if (it > 0) "+${shortNumber(it)}" else "0" }, style = FIGURES, fontSize = 12.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
         }
         Hairline()
     }

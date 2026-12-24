@@ -264,7 +264,7 @@ class CodePinDeviceTest {
 
     @Test fun fullScreenHasTheMakerAndTheOtherFiles() {
         find("Split the bill"); open("Split the bill"); press("Full screen")
-        until("Follow") { text("Follow") != null }; assertTrue(text("How it works") != null)
+        until("Subscribe") { text("Subscribe") != null }; assertTrue(text("How it works") != null)
         val c = text("How it works")!!.visibleCenter; tap(c.x.toFloat(), c.y.toFloat()); Thread.sleep(2500); shot("50-other-file")
         phone.pressBack(); Thread.sleep(1200); assertTrue("back on the full screen", button("Back to Home") != null)
         ins.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK); Thread.sleep(900); assertTrue(button("Full screen") != null)
