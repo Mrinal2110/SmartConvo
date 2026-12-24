@@ -55,7 +55,7 @@ class CodePinDeviceTest {
     private fun tool(name: String, back: String) = """<!doctype html><meta name=viewport content='width=device-width'><style>body{margin:0;padding:18px;background:$back;font:20px sans-serif}input{font-size:20px;width:170px;height:44px}button{height:48px;width:90px;font-size:18px}</style>
         <h2>$name</h2><input id=a type=text placeholder='Bill'> <button id=b onclick='n.textContent=+n.textContent+1'>Add</button> <b id=n>0</b>
         <input id=low type=text placeholder='At the bottom' style='position:fixed;left:18px;bottom:18px'>
-        <script>window.me=Math.random();window.rs=0;window.mv=0;window.cx=0;addEventListener('resize',()=>rs++);addEventListener('touchmove',()=>mv++);addEventListener('touchcancel',()=>cx++)</script>"""
+        <script>window.me=Math.random();window.rs=0;window.mv=0;window.cx=0;addEventListener('resize',()=>rs++);if(${back == "#dcebdf"})addEventListener('touchmove',()=>mv++);addEventListener('touchcancel',()=>cx++)</script>"""
     private val codes = mapOf(
         "split" to tool("Split the bill", "#dcebdf"), "tip" to tool("Tip counter", "#fff3d6"),
         "slow" to tool("Slow clock", "#dfe6f7"), "stuck" to "<body style='background:#eee'><h2>Stuck</h2><script>setTimeout(()=>{for(;;){}},1500)</script>",
@@ -113,8 +113,10 @@ class CodePinDeviceTest {
         for (i in 1..20) { Thread.sleep(12); touch(MotionEvent.ACTION_MOVE, x, from + (to - from) * i / 20, d) }
         Thread.sleep(120); touch(MotionEvent.ACTION_UP, x, to, d); Thread.sleep(500)
     }
-    private fun text(t: String): UiObject2? = phone.findObject(By.text(t))
-    private fun button(d: String): UiObject2? = phone.findObject(By.desc(d))
+    /** The phone's own copy of the screen's words falls behind a moving list, so it is thrown away before each look. */
+    private fun fresh() { if (android.os.Build.VERSION.SDK_INT >= 34) ins.uiAutomation.clearCache() }
+    private fun text(t: String): UiObject2? = fresh().let { phone.findObject(By.text(t)) }
+    private fun button(d: String): UiObject2? = fresh().let { phone.findObject(By.desc(d)) }
     private fun press(d: String) { until("the button $d") { button(d) != null }; val c = button(d)!!.visibleCenter; tap(c.x.toFloat(), c.y.toFloat()); Thread.sleep(900) }
     private fun y(t: String) = text(t)?.visibleBounds?.centerY()
     /** Touches a part of the page, where it is on the screen. */
@@ -217,9 +219,14 @@ class CodePinDeviceTest {
 
     @Test fun aSecondPinClosesTheFirst() {
         find("Split the bill"); open("Split the bill"); val first = js("me")
-        find("Tip counter"); shot("20-second-below"); tap(edge, y("Tip counter")!!.toFloat())
+        // The open code keeps swipes, so a thumb starts on the row above it.
+        for (i in 1..6) { if ((y("Tip counter") ?: 9999) < high * 0.8f) break; swipe(wide * 0.4f, (y("Split the bill") ?: (high * 0.85f).toInt()).toFloat(), high * 0.12f); Thread.sleep(300) }
+        until("the second in sight") { y("Tip counter") != null }; shot("20-second-below"); tap(edge, y("Tip counter")!!.toFloat())
         until("the second") { button("Close Tip counter") != null }; Thread.sleep(1500); shot("21-second-open")
         assertNull(button("Close Split the bill")); assertEquals("only one runs", 1, running()); assertNotEquals(first, js("me"))
+        // This one has no use for a swipe, so Home scrolls also when the finger starts on it. The first one listens, and keeps its swipes.
+        val before = y("Tip counter")!!; val mid = before + 200 * act.resources.displayMetrics.density; swipe(wide / 2, mid, mid - 200)
+        say("a swipe on a plain page moved Home", "$before -> ${y("Tip counter")}"); assertTrue(y("Tip counter")!! < before - 60)
         press("Full screen"); shot("22-second-full"); press("Close Tip counter"); shot("23-closed-from-full")
         assertNull(button("Full screen")); assertTrue(!DockFilter.covered)
         repeat(3) { tap(edge, y("Tip counter")!!.toFloat()); Thread.sleep(120) }; Thread.sleep(1500); say("after three quick taps", "${button("Close Tip counter") != null}"); shot("24-quick-taps")
@@ -240,7 +247,7 @@ class CodePinDeviceTest {
         until("the slow one") { button("Close Slow clock") != null && js("typeof me") == "number" }; Thread.sleep(900); shot("41-slow-open")
         press("Close Slow clock")
         find("Stuck page"); tap(edge, y("Stuck page")!!.toFloat())
-        until("the broken one is stopped", 40) { phone.findObject(By.textContains("stopped responding")) != null || phone.findObject(By.textContains("crashed")) != null }; Thread.sleep(600); shot("42-stuck")
+        until("the broken one is stopped", 40) { fresh().let { phone }.findObject(By.textContains("stopped responding")) != null || fresh().let { phone }.findObject(By.textContains("crashed")) != null }; Thread.sleep(600); shot("42-stuck")
         press("Close Stuck page"); shot("43-stuck-closed"); assertNull(button("Close Stuck page")); assertTrue(text("Stuck page") != null)
         swipe(wide / 2, high * 0.7f, high * 0.4f); shot("44-home-still-scrolls")
     }

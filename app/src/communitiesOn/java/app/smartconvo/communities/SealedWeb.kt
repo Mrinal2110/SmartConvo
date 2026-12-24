@@ -75,8 +75,12 @@ internal class SealedWeb(
     /** Python says so in the page's title once its code has ended. */
     val finished: Boolean get() = !over && web.title == "Python done"
 
-    /** The page has every touch on it from the first one, so the list it stands in never takes a swipe away. */
+    /**
+     * The page stands in a list: a touch on it is the page's from the first moment, so the list never takes a swipe away from a
+     * game. Where the page says it has no use for a swipe, the list may scroll with it.
+     */
     var holds = false
+    private var touch = 0
     var big = false
         set(value) { if (field != value) { field = value; requestLayout() } }
     /** How tall the page wants to be, in pixels of this view. It only grows, so the preview doesn't jump. */
@@ -244,7 +248,12 @@ internal class SealedWeb(
     }
 
     override fun onInterceptTouchEvent(e: android.view.MotionEvent): Boolean {
-        if (holds && e.actionMasked == android.view.MotionEvent.ACTION_DOWN) parent?.requestDisallowInterceptTouchEvent(true)
+        if (holds && e.actionMasked == android.view.MotionEvent.ACTION_DOWN && !over) {
+            parent?.requestDisallowInterceptTouchEvent(true)
+            val mine = ++touch
+            if (!web.canScrollVertically(1) && !web.canScrollVertically(-1) && width > 0 && height > 0)
+                web.evaluateJavascript("($NO_USE)(${e.x / width},${e.y / height})") { if (it == "true" && mine == touch) parent?.requestDisallowInterceptTouchEvent(false) }
+        }
         return !big
     }
 
@@ -305,8 +314,17 @@ internal class SealedWeb(
         private const val OLDEST = 120
         const val TOO_OLD = "This phone's web viewer is too old to run this safely. Update \"Android System WebView\" in the Play Store, then try again."
 
+        /** Whether a swipe that starts here, given as parts of the view, means nothing to the page: no listeners, nothing to scroll, draw on or type in. */
+        private const val NO_USE = "(x,y)=>{if(window.__swipes!==0||document.querySelector('[ontouchstart],[ontouchmove],[onpointerdown],[onpointermove],[onmousedown],[onmousemove]'))return false;" +
+            "const v=visualViewport;let e=document.elementFromPoint(v.offsetLeft+x*v.width,v.offsetTop+y*v.height);for(const o of [window,document,document.body])if(o&&(o.ontouchstart||o.ontouchmove||o.onpointerdown||o.onpointermove||o.onmousedown||o.onmousemove))return false;" +
+            "for(;e;e=e.parentElement){if(e.matches('canvas,input,textarea,select,video,iframe,object,[draggable=true],[contenteditable]')||e.ontouchstart||e.ontouchmove||e.onpointerdown||e.onpointermove||e.onmousedown||e.onmousemove)return false;" +
+            "const s=getComputedStyle(e);if(s.touchAction!=='auto'&&s.touchAction!=='manipulation')return false;if(e!==document.documentElement&&e!==document.body&&(/auto|scroll/.test(s.overflowY)&&e.scrollHeight>e.clientHeight+1||/auto|scroll/.test(s.overflowX)&&e.scrollWidth>e.clientWidth+1))return false}return true}"
+
         /** Also gives the page a memory for its settings, which a stranger page otherwise lacks. It lasts while the file is open. */
-        private const val BEFORE_THE_PAGE = "(()=>{" +
+        private const val BEFORE_THE_PAGE =
+            // Remembers whether the page listens for swipes, for NO_USE.
+            "(()=>{window.__swipes=0;const P=EventTarget.prototype,a=P.addEventListener;P.addEventListener=function(t){if(/^(touch|pointerdown|pointermove|mousedown|mousemove|drag)/.test(t))window.__swipes=1;return a.apply(this,arguments)}})();" +
+            "(()=>{" +
             // Every way of turning text into page parts goes through this one rule, which the browser itself enforces.
             "const no=t=>(''+t).replace(/<([\\w.-]+:)?link(?![\\w-])/gi,'<meta');" +
             "try{trustedTypes.createPolicy('default',{createHTML:no,createScript:s=>s,createScriptURL:s=>s})}catch(e){}" +
