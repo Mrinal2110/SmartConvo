@@ -67,7 +67,7 @@ class OpenPostTest {
     private val posts = listOf(
         post("a", "Ananya Rao", "A short story about a tea stall on its last ten days.", "file", story, file(0, "The last tea stall", "text/plain")),
         post("b", "Farhan Ali", "A three-page comic about a cat left in charge.", "file", ByteArray(4), file(0, "The cat minds the shop", "application/pdf", 3), file(1, "Two boats at dusk", "image/png")),
-        post("w", "Kabir Sethi", "Split a bill with friends.", "file", "<h1>Hi</h1>".toByteArray(), file(0, "Split the bill", "text/html")),
+        post("w", "Kabir Sethi", "Split a bill with friends.", "file", "<h1>Hi</h1>".toByteArray(), file(0, "Split the bill", "text/html")).put("has_cover", true).put("place", "Delhi, India"),
     )
 
     private val article = "## The first morning\n\nThe stall opened before the sun did, and the kettle was already singing.\n\n## The last one\n\nNobody asked for a second cup."
@@ -104,6 +104,7 @@ class OpenPostTest {
                 path == "/publications/b/download?file=1" -> JSONObject().put("url", "https://x/1").put("sha256", sha(painting)).put("title", "Two boats at dusk").put("mime", "image/png")
                 path == "/publications/s/download" -> JSONObject().put("kind", "file").put("url", "https://x/s").put("sha256", sha(slides)).put("mime", PPTX)
                 path.startsWith("/people/") -> JSONObject().put("username", path.removePrefix("/people/").substringBefore('/')).put("name", "x").put("bio", "I post a short story every Friday.").put("you_follow", method == "PUT")
+                path == "/publications/w/cover" -> JSONObject().put("url", "https://x/1")
                 else -> JSONObject()
             }
         }
@@ -169,14 +170,30 @@ class OpenPostTest {
         assertTrue(rule.onAllNodes(hasLabel("Close")).fetchSemanticsNodes().isEmpty())
     }
 
-    /** Robolectric has no web viewer, as a phone with one that is years old: the page's code doesn't run. */
-    @Test fun aWebPageIsRefusedWithoutASafeViewer() {
+    /**
+     * A code pin opens in its own place on Home, never in the sheet. Robolectric has no web viewer, as a phone with one that is
+     * years old: the page's code doesn't run, and the card says so. The running code is tried in CodePinDeviceTest.
+     */
+    @Test fun aCodePinOpensInPlace() {
         show()
         rule.onRoot().performTouchInput { swipe(center, center.copy(y = center.y - 900f), 300) }; wait()
-        open("Details of Split the bill")
+        shot("pin-closed")
+        open("Open Split the bill")
         rule.onNodeWithText(SealedWeb.TOO_OLD).assertExists()
-        shot("web-refused")
+        shot("pin-open")
+        rule.onNodeWithContentDescription("Full screen").performClick(); wait(12)
+        shot("pin-full")
+        assertTrue(DockFilter.covered)
+        rule.onNode(hasLabel("Follow @kabir.sethi")).performClick(); wait(3)
+        assertTrue(asked.any { it == "PUT /people/kabir.sethi/follow" })
+        rule.onNodeWithContentDescription("Back to Home").performClick(); wait(12)
+        assertTrue(!DockFilter.covered)
+        rule.onNodeWithContentDescription("Close Split the bill").performClick(); wait(12)
+        rule.onNodeWithText(SealedWeb.TOO_OLD).assertDoesNotExist()
+        rule.onNode(hasLabel("Open Split the bill")).assertExists()
     }
+
+    @Test fun aCodePinInTheDark() { onHome = listOf(posts[2], posts[0]); show(dark = true); shot("pin-closed-dark"); open("Open Split the bill"); shot("pin-open-dark") }
 
     @Test fun aPageIsShownWholeAndNeverTiny() {
         assertEquals(1f, SealedWeb.pageScale(390, 276, 200), 0f)

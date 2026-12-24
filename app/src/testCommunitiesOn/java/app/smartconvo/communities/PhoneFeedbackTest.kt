@@ -56,7 +56,7 @@ class PhoneFeedbackTest {
     @Before fun setUp() {
         FakeAndroidKeyStore.install(); Dore.verified.value = true
         HomeCache.clear(ApplicationProvider.getApplicationContext())
-        Api.fake = { _, path, _ ->
+        Api.fake = { method, path, body ->
             when {
                 path.startsWith("/app/look") -> JSONObject().put("home", JSONObject()).put("plan", JSONObject().put("premium_gate", true).put("details", true).put("community", true).put("preview_posts", 20))
                 path.startsWith("/hashtags?") -> JSONObject().put("groups", JSONArray().put(JSONObject().put("kind", "Code").put("tags", JSONArray().put(JSONObject().put("tag", "technology")))))
@@ -65,6 +65,8 @@ class PhoneFeedbackTest {
                 path == "/me/profile" -> JSONObject().put("name", "Arvind Bhaskar").put("username", "arvind").put("people_followers", 0).put("people_following", 0)
                 path == "/me/publications" -> JSONObject().put("publications", JSONArray().put(pin("p1"))).put("items", JSONArray().put(pin("p1")))
                 path.startsWith("/me/totals") -> JSONObject().put("space", JSONObject()).put("community", JSONObject().put("files", totals).put("pages", 12).put("words", 3400))
+                path == "/me/details" -> JSONObject().put("city", "Hyderabad").put("country", "India").put("show_place", false)
+                path == "/me/place" && method == "PUT" -> { placeSent = body?.optBoolean("show"); JSONObject().put("show_place", placeSent) }
                 else -> JSONObject()
             }
         }
@@ -108,6 +110,16 @@ class PhoneFeedbackTest {
         rule.onNodeWithContentDescription("Search Community").performTextInput("tech"); wait(12); shot("search")
         rule.onNodeWithText("#Technology").performClick(); wait(20); shot("tech-on-home")
         assertEquals("technology", DockFilter.tag); rule.onAllNodesWithText("Planet clock", substring = true).onLast().assertExists()
+    }
+
+    private var placeSent: Boolean? = null
+
+    @Test fun cityAndCountryAreAChoiceInSettings() {
+        rule.setContent { SmartConvoTheme(false) { androidx.compose.material3.Surface(color = Bg) { app.smartconvo.ui.SettingsScreen(vm) {} } } }
+        wait(20); rule.onNodeWithText("Show my city and country").performScrollTo(); shot("place-off")
+        assertEquals("nothing is shown unasked", null, placeSent)
+        rule.onNodeWithText("Show my city and country").performClick(); wait(10); shot("place-on")
+        assertEquals(true, placeSent); rule.onNodeWithText("Hyderabad, India shows under your name on your posts.").assertExists()
     }
 
     @Test fun fileNumbersAreInSettings() {

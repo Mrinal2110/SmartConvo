@@ -78,6 +78,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -346,7 +347,7 @@ internal fun CodeCard(stage: CodeStage, p: Publication, f: PostFile, awake: Bool
     ) {
         // All of this has its own size and stands still on the screen while the card's edges move over it.
         @Composable
-        fun Behind(y: Int, high: Int, content: @Composable () -> Unit) = Box(Modifier.layout { m, c ->
+        fun Behind(y: Int, high: Int, content: @Composable () -> Unit) = Box((if (r?.on == true) Modifier else Modifier.clearAndSetSemantics {}).layout { m, c ->
             val b = m.measure(Constraints.fixed(stage.wide, high.coerceAtLeast(0)))
             layout(c.maxWidth, c.maxHeight) { b.place(-((stage.wide - c.maxWidth) / 2f).roundToInt(), y) }
         }) { content() }
@@ -529,7 +530,10 @@ internal fun CodeCover(host: CommunitiesHost, p: Publication, start: Int, onFile
             GlassRow(p, r.f, true, r.waiting, {}) { RowIcon(R.drawable.nk_close, "Close ${r.f.name}", true) { close() } }
             Box(Modifier.fillMaxWidth().height(high)) { Code(r, true) { r.pan += it } }
             CodeFoot(p, r.f, true, { route, arg -> close { host.open(route, arg) } }, { x -> if (runsCode(endingOf(x.mime))) r.change(x) else onFile(x) }, { PostDots(p, onReport) }) {
-                Row(Modifier.offset(x = (-9).dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { AwayActions(p, { talking = true }) { sharing = true } }
+                Row(Modifier.offset(x = (-9).dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AwayActions(p, { talking = true }) { sharing = true }
+                    if (p.hashtags.isNotEmpty()) Text(p.hashtags.joinToString(" ") { app.smartconvo.ui.Keywords.tag(it) }, Modifier.weight(1f).padding(start = 8.dp), fontSize = 13.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+                }
             }
         }
     }

@@ -332,6 +332,24 @@ object CommunitiesEntry {
     @Composable
     fun UpdateRow() = Updates.Row()
 
+    /** Settings > Home: whether my city and country show under my name on my posts. Off until I turn it on. */
+    @Composable
+    fun PlaceRow() {
+        var place by remember { mutableStateOf<String?>(null) }
+        var on by remember { mutableStateOf(false) }
+        var problem by remember { mutableStateOf<String?>(null) }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        androidx.compose.runtime.LaunchedEffect(Dore.signedIn.value) { runCatching { Api.place() }.getOrNull()?.let { (at, shown) -> on = shown; place = at } }
+        val at = place ?: return
+        app.smartconvo.ui.SwitchRow("Show my city and country", on, problem ?: if (on) "$at shows under your name on your posts." else "Everybody would see $at under your name on your posts.") { want ->
+            on = want; problem = null
+            scope.launch {
+                try { Api.showPlace(want) } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { on = !want; problem = "Couldn't change it. Check your connection and try again." }
+            }
+        }
+    }
+
     @Composable
     fun StaffConsoleRow() {
         if (!Dore.configured || app.smartconvo.BuildConfig.DORE_CONSOLE_URL.isEmpty()) return

@@ -123,6 +123,23 @@ def test_details_start_from_what_is_known_and_ask_for_the_rest(town):
 
 
 @emulated
+def test_the_place_shows_only_when_the_person_turns_it_on(town):
+    from smartcloud.communities import api
+    r, db = town["reader"], town["be"].db
+    assert r.put("/me/details", GIVEN).status_code == 200
+    me = lambda: db.collection("users").document(r.uid).get().to_dict()
+    assert r.get("/me/details").json()["show_place"] is False and access.place_of(me()) is None
+    assert r.put("/me/place", {"show": True}).json() == {"show_place": True}
+    assert r.get("/me/details").json()["show_place"] is True
+    assert access.place_of(me()) == f"{GIVEN['city']}, India"
+    db.collection("communities").document("own_place").set({"status": "active", "personal": True, "owner_uid": r.uid})
+    assert api._post_top(db, "own_place")["place"] == f"{GIVEN['city']}, India"
+    r.put("/me/place", {"show": False})
+    assert api._post_top(db, "own_place")["place"] is None
+    db.collection("communities").document("own_place").delete()
+
+
+@emulated
 def test_the_google_name_and_email_are_kept(env):  # noqa: F811
     client, be, _ = env
     from smartcloud.communities.api import Caller

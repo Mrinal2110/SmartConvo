@@ -104,12 +104,29 @@ def details_out(d: dict) -> dict:
             "complete": bool(d.get("completed_at"))}
 
 
+def place_of(me: dict) -> str | None:
+    """City and country under the person's name on their posts, only when they turned it on themselves."""
+    d = me.get("registration") or {}
+    return ", ".join(x for x in (d.get("city"), d.get("country")) if x) or None if me.get("show_place") is True else None
+
+
 @router.get("/me/details")
 def my_details(c: Caller = Depends(caller)) -> dict:
     """"Open your feed": what dore already has, to confirm, and which boxes are still empty."""
     db = backend.get().db
     me = db.collection("users").document(c.uid).get().to_dict() or {}
-    return {**details_out(register(db, c, me)), "states": list(STATES)}
+    return {**details_out(register(db, c, me)), "states": list(STATES), "show_place": me.get("show_place") is True}
+
+
+class PlaceIn(BaseModel):
+    show: bool
+
+
+@router.put("/me/place")
+def show_place(body: PlaceIn, c: Caller = Depends(caller)) -> dict:
+    """The person's own switch. The city and country were given to open the feed, so nobody else sees them until it is on."""
+    backend.get().db.collection("users").document(c.uid).set({"show_place": body.show}, merge=True)
+    return {"show_place": body.show}
 
 
 class DetailsIn(BaseModel):
@@ -219,7 +236,7 @@ def _shown(db, uid: str, pid: str) -> bool:
 # left open by accident.
 OPEN = {
     "GET /me/profile", "PATCH /me/profile", "POST /me/profile", "PUT /me/profile", "GET /usernames/{username}",
-    "GET /me/details", "PUT /me/details", "PUT /me/premium", "PUT /me/came-by", "GET /me/tick", "POST /me/tick", "GET /me/photo", "PUT /me/photo", "DELETE /me/photo",
+    "GET /me/details", "PUT /me/details", "PUT /me/place", "PUT /me/premium", "PUT /me/came-by", "GET /me/tick", "POST /me/tick", "GET /me/photo", "PUT /me/photo", "DELETE /me/photo",
     "DELETE /me", "GET /app/look", "GET /app/latest", "POST /me/push-token", "DELETE /me/push-token", "POST /me/usage",
     # What is already mine: saved files in My Space, my alerts and questions, my own numbers and people.
     "GET /me/saves", "GET /me/marks", "DELETE /publications/{pid}/save", "GET /me/inbox", "POST /me/inbox/{item_id}/read",

@@ -62,7 +62,11 @@ class CodePinDeviceTest {
     )
     private val note = "A quiet note about the evening.".toByteArray()
     private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
-    private fun bytes(id: String) = codes[id]?.toByteArray() ?: note
+    /** Two bands of colour, so the glass has something to be made from. */
+    private val picture = ByteArrayOutputStream().also { out ->
+        Bitmap.createBitmap(480, 640, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF6FA8DC.toInt()); android.graphics.Canvas(this).drawRect(0f, 320f, 480f, 640f, android.graphics.Paint().apply { color = 0xFFF2B38F.toInt() }) }.compress(Bitmap.CompressFormat.PNG, 100, out)
+    }.toByteArray()
+    private fun bytes(id: String) = if (id == "cover") picture else codes[id]?.toByteArray() ?: note
     private fun file(i: Int, name: String, mime: String) = JSONObject().put("index", i).put("name", name).put("mime", mime).put("size", 4000).put("pages", JSONObject.NULL).put("words", 0)
     private fun post(n: Int, id: String, by: String, vararg files: JSONObject) = JSONObject().put("id", id).put("community_id", "c$id").put("community_handle", by.lowercase().replace(" ", "."))
         .put("community_name", by).put("personal", true).put("title", files[0].getString("name")).put("description", "Something to try this evening.").put("kind", "file").put("mime", files[0].getString("mime")).put("size", 4000)
@@ -70,7 +74,7 @@ class CodePinDeviceTest {
         .put("hashtags", JSONArray().put("technology").put("code")).put("matched", JSONArray()).put("files", JSONArray(files.toList()))
     private val posts = listOf("n1", "n2", "n3", "split", "tip", "n4", "slow", "stuck", "n5", "n6", "n7", "n8").mapIndexed { i, id ->
         when (id) {
-            "split" -> post(i, id, "Kabir Sethi", file(0, "Split the bill", "text/html"), file(1, "How it works", "text/plain"))
+            "split" -> post(i, id, "Kabir Sethi", file(0, "Split the bill", "text/html"), file(1, "How it works", "text/plain")).put("has_cover", true)
             "tip" -> post(i, id, "Zoya Khan", file(0, "Tip counter", "text/html"))
             "slow" -> post(i, id, "Dominic Hale", file(0, "Slow clock", "text/html"))
             "stuck" -> post(i, id, "Farhan Ali", file(0, "Stuck page", "text/html"))
@@ -154,6 +158,7 @@ class CodePinDeviceTest {
                 path.startsWith("/posts") -> JSONObject().put("items", JSONArray(posts))
                 path.endsWith("file=1") -> JSONObject().put("kind", "file").put("url", "https://x/note").put("sha256", sha(note)).put("mime", "text/plain").put("title", "How it works")
                 path.startsWith("/publications/") && "/download" in path -> JSONObject().put("kind", "file").put("url", "https://x/$id").put("sha256", sha(bytes(id)))
+                path.endsWith("/cover") -> JSONObject().put("url", "https://x/cover")
                 path.startsWith("/people/") -> JSONObject().put("username", path.removePrefix("/people/").substringBefore('/')).put("name", "x").put("bio", "Small tools.").put("you_follow", method == "PUT")
                 else -> JSONObject()
             }

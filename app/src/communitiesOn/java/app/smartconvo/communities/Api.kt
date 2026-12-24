@@ -131,6 +131,8 @@ data class Publication(
     /** For the round face at the top of a post on Home: a community's card, or when the person's photo was put up. */
     val card: CardLook? = null,
     val photoAt: String? = null,
+    /** City and country, when the person shows them. */
+    val place: String? = null,
 ) {
     /** Who posted it: @username for a person, the name for a community. # is only for hashtags. */
     val byline: String get() = who(communityHandle.takeIf { personal }, communityName)
@@ -386,7 +388,7 @@ object Api {
             )
         },
         o.optBoolean("allow_ask", true), o.optBoolean("personal"), o.str("my_hashtag"), o.optInt("main_file"),
-        card(o), o.str("photo_at"),
+        card(o), o.str("photo_at"), o.str("place"),
     )
 
     private fun discussion(o: JSONObject) = Discussion(
@@ -812,6 +814,13 @@ object Api {
 
     /** The dore sign-up behind the Premium gate: name, mobile and city. No OTP, no email check, no payment. */
     internal suspend fun details(): app.smartconvo.ui.FeedDetails = detailsOf(call("GET", "/me/details"))
+
+    /** My city and country, and whether they show under my name on my posts; null when this cloud can't show them or no city is given. */
+    internal suspend fun place(): Pair<String, Boolean>? = call("GET", "/me/details").let { o ->
+        val at = listOfNotNull(o.str("city")?.ifBlank { null }, o.str("country")?.ifBlank { null })
+        if (!o.has("show_place") || at.size < 2) null else at.joinToString(", ") to o.optBoolean("show_place")
+    }
+    internal suspend fun showPlace(on: Boolean) { call("PUT", "/me/place", JSONObject().put("show", on)) }
 
     /** Saves what the person registers with. The boxes the server refuses come back as a [DetailsProblem]. */
     internal suspend fun saveDetails(v: Map<String, String>): app.smartconvo.ui.FeedDetails = try {

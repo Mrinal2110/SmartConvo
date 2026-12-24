@@ -16,7 +16,7 @@ This policy says what dore collects, why, and what you can do about it.
 Files you add to My Space are read on your phone. The files and their text stay on your phone. We keep only totals on our servers: how many files, of which kinds, and how many pages, words, pictures, tables and topics. File names, topic names and text are not sent.
 
 # Your details
-From Google we take your name and email. We don't use your Google photo. You give us your country, state and city once, to open your feed, and your mobile number if you want to. Other people in dore never see your email or your mobile number.
+From Google we take your name and email. We don't use your Google photo. You give us your country, state and city once, to open your feed, and your mobile number if you want to. Your city and country show under your name on your posts only if you turn that on in Settings. Other people in dore never see your email or your mobile number.
 
 # What else we keep
 What you add to your profile, who and what you follow, the files you save, and your phone's address for notifications.

@@ -655,8 +655,9 @@ def _post_top(db, cid: str) -> dict | None:
         return None
     if not d.get("personal"):
         return {"card": card_of(cid, d)}
+    from . import access
     who = db.collection("users").document(d["owner_uid"]).get().to_dict() or {}
-    return {"photo_at": None if who.get("photo_hidden") else _iso(who.get("photo_at"))}
+    return {"photo_at": None if who.get("photo_hidden") else _iso(who.get("photo_at")), "place": access.place_of(who)}
 
 
 @router.get("/posts")

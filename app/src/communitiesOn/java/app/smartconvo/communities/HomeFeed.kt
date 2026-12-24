@@ -767,7 +767,7 @@ private fun FeedCard(
             // The buttons under a post bring their own room, so there is less below them.
             .padding(top = (look.cardPadDp - 2).dp, bottom = (look.cardPadDp - 10).coerceAtLeast(0).dp),
     ) {
-        // Who posted it: their face, their full name and the time under it (round 4). Three dots at the right.
+        // Who posted it: their face, their full name, and city and country under it when they show them. The time is beside the three dots.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).then(if (onSource == null) Modifier else Modifier.pressable(label = "Open ${p.communityName}", onClick = onSource)), verticalAlignment = Alignment.CenterVertically) {
                 if (look.showSource) PostFace(p)
@@ -776,9 +776,10 @@ private fun FeedCard(
                         if (look.showSource) Text(p.communityName, fontSize = 16.ds, lineHeight = 20.ds, fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (look.showVerified) Verified(p.verified)
                     }
-                    if (look.showDate) Text(ago(p.publishedAt) + if (look.showPinned && p.pinnedUntil != null) " · Pinned" else "", fontSize = 12.5.ds, lineHeight = 16.ds, color = ink.muted, maxLines = 1)
+                    p.place?.let { Text(it, fontSize = 12.5.ds, lineHeight = 16.ds, color = ink.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
+            if (look.showDate) Text(ago(p.publishedAt) + if (look.showPinned && p.pinnedUntil != null) " · Pinned" else "", fontSize = 12.5.ds, lineHeight = 16.ds, color = ink.muted, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
             PostDots(p, onReport)
         }
         if (look.showReason) Text(h.reason, fontSize = 11.ds, color = ink.muted, modifier = Modifier.padding(top = 6.dp))
@@ -789,7 +790,7 @@ private fun FeedCard(
         Text(if (p.description.isBlank() || look.descLines == 0) androidx.compose.ui.text.AnnotatedString(p.title) else marked(p.description, if (look.markKeywords) keywords else emptyList(), ink.text),
             fontFamily = app.smartconvo.ui.Headline, fontSize = look.headlineSp.ds, lineHeight = (look.headlineSp * 1.12f).ds, fontWeight = FontWeight.Bold, color = ink.text,
             maxLines = look.descLines.coerceAtLeast(4), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
-        if (code != null) Box(Modifier.padding(top = 8.dp)) { code() }
+        if (code != null) Box(Modifier.zIndex(1f).padding(top = 8.dp)) { code() } // open, it stands over the row under it
         else Column(Modifier.padding(top = 12.dp)) {
             val files = filesOf(p)
             val f = files.firstOrNull { it.index == p.mainFile } ?: files.first()

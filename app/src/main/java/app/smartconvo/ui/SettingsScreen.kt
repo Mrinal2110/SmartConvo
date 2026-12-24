@@ -97,6 +97,7 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onHashtags:
                 if (CommunitiesEntry.ENABLED) Section("Home") {
                     // The same page as the # at the top of Home.
                     SetRow("Hashtags", if (vm.keywords.isEmpty()) "None yet" else "${vm.keywords.size} of ${Keywords.MAX}") { onHashtags() }
+                    CommunitiesEntry.PlaceRow()
                     var alerts by remember { mutableStateOf(CommunitiesEntry.notifications) }
                     val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
                     SwitchRow("Notifications", alerts) {
@@ -249,7 +250,7 @@ private fun SetRow(title: String, value: String? = null, color: Color = TextHi, 
 }
 
 @Composable
-private fun SwitchRow(title: String, on: Boolean, subtitle: String? = null, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(title: String, on: Boolean, subtitle: String? = null, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = ROW_MIN).clickable { onChange(!on) }.padding(vertical = if (subtitle == null) 0.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 15.ds, lineHeight = 21.ds, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
