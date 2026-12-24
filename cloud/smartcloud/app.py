@@ -16,9 +16,9 @@ app = FastAPI(title="dore", version="0.9.4", docs_url=None, redoc_url=None, open
 light = limiter(RateLimiter(per_minute=30, burst=10))
 
 if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off until the project exists
-    from .communities import access, alarms, api, config, legal, ownpage, pages, people, sharepage, social, tagstore, ticks
+    from .communities import access, alarms, api, config, legal, numbers, ownpage, pages, people, sharepage, social, tagstore, ticks
     app.include_router(api.jobs)
-    for part in (api, alarms, access, social, people, pages, ownpage, tagstore, ticks):
+    for part in (api, alarms, access, social, people, pages, ownpage, tagstore, ticks, numbers):
         app.include_router(part.router, dependencies=[Depends(access.check)])
 
     app.include_router(sharepage.router, dependencies=[Depends(light)])  # a shared post in a browser: no sign-in

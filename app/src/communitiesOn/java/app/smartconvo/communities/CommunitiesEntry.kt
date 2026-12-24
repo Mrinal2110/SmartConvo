@@ -69,6 +69,7 @@ object CommunitiesEntry {
         PushTokens.init(app)
         Dore.init(app)
         Usage.init(app)
+        PostViews.init(app)
         analytics = app.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE).getBoolean("analytics", false)
         // The manifest turns Firebase Analytics off by default; switch it on again for people who opted in.
         runCatching { com.google.firebase.analytics.FirebaseAnalytics.getInstance(app).setAnalyticsCollectionEnabled(analytics) }

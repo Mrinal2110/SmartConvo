@@ -319,12 +319,16 @@ def view(pid: str, file: int = 0, c: Caller = Depends(caller)) -> dict:
     def run(txn):
         n = ((pref.get(transaction=txn).to_dict() or {}).get("file_views") or {}).get(key, 0)
         if _is_admin(d, c.uid) or c.unverified or vref.get(transaction=txn).exists:
-            return {"views": n}
+            return {"views": n}, False
         txn.set(vref, {"uid": c.uid, "publication_id": pid, "file": key, "created_at": _now()})
         txn.update(pref, {f"file_views.{key}": fs.Increment(1)})
-        return {"views": n + 1}
+        return {"views": n + 1}, True
 
-    return run(db.transaction())
+    out, new = run(db.transaction())
+    if new:  # whoever opened it has seen it, also when their phone doesn't send what it showed
+        from . import numbers
+        numbers.add_seen(db, c, [pid])
+    return out
 
 
 def _leaving(row: dict, p: dict) -> list[dict]:
@@ -663,6 +667,8 @@ def erase(db, uid: str) -> None:
         except Exception:  # noqa: BLE001
             pass
 
+    from . import numbers
+    numbers.erase(db, uid)
     db.collection("previews").document(uid).delete()
     for s in db.collection("own_hashtags").where(filter=fs.FieldFilter("uid", "==", uid)).limit(100).stream():
         s.reference.delete()

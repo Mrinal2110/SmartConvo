@@ -240,7 +240,7 @@ OPEN = {
     "DELETE /me", "GET /app/look", "GET /app/latest", "POST /me/push-token", "DELETE /me/push-token", "POST /me/usage",
     # What is already mine: saved files in My Space, my alerts and questions, my own numbers and people.
     "GET /me/saves", "GET /me/marks", "DELETE /publications/{pid}/save", "GET /me/inbox", "POST /me/inbox/{item_id}/read",
-    "GET /me/questions", "GET /me/analytics", "GET /me/totals", "PUT /me/space", "GET /me/people", "GET /me/following", "DELETE /me/followers/{username}",
+    "GET /me/questions", "GET /me/analytics", "GET /me/totals", "GET /me/numbers", "GET /me/numbers/posts", "PUT /me/space", "GET /me/people", "GET /me/following", "DELETE /me/followers/{username}",
     # Letting go and taking down always work, also after Community was taken away.
     "DELETE /communities/{cid}/follow", "DELETE /people/{username}/follow", "DELETE /people/{username}/friend",
     "DELETE /publications/{pid}", "DELETE /publications/{pid}/files/{file}", "DELETE /questions/{qid}", "DELETE /discussions/{did}", "DELETE /publications/{pid}/useful",
@@ -251,7 +251,7 @@ OPEN = {
 }
 # Before the details are given the person may only look at Home's first posts (Bru, 22 Dec; GET /posts keeps to the limit
 # itself) and the pictures on them. Opening a file, saving, the bulb, Repost and comments all ask for the details.
-PREVIEW = {"GET /posts", "GET /hashtags", "GET /hashtags/find", "GET /hashtags/numbers"}
+PREVIEW = {"GET /posts", "POST /me/seen", "GET /hashtags", "GET /hashtags/find", "GET /hashtags/numbers"}
 PREVIEW_POST = {"GET /publications/{pid}/cover"}
 HOME = {
     "GET /feed", "GET /me/activity", "GET /publications/{pid}", "GET /publications/{pid}/download", "GET /publications/{pid}/supplies",

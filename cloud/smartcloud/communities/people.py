@@ -41,8 +41,10 @@ def person_out(db, uid: str, me: str, d: dict | None = None) -> dict:
             "me": uid == me, "demo": bool(d.get("demo"))}
 
 
-def _set(db, follower: str, followee: str, on: bool) -> bool:
-    """Make follower follow (or stop following) followee. Returns whether anything changed."""
+def _set(db, follower: str, followee: str, on: bool, came: dict | None = None) -> bool:
+    """Make follower follow (or stop following) followee. Returns whether anything changed. [came]: what brought them
+    (numbers.source)."""
+    from . import numbers
     fs = _fs()
     ref = db.collection("people_follows").document(f"{follower}_{followee}")
     a = db.collection("users").document(follower)
@@ -50,14 +52,18 @@ def _set(db, follower: str, followee: str, on: bool) -> bool:
 
     @fs.transactional
     def run(txn):
-        there = ref.get(transaction=txn).exists
-        if on and not there:
-            txn.set(ref, {"follower": follower, "followee": followee, "created_at": _now()})
+        snap = ref.get(transaction=txn)
+        row = snap.to_dict() if snap.exists else {"follower": follower, "followee": followee, "created_at": _now(), **(came or {})}
+        post = numbers.post_there(txn, db, row)
+        if on and not snap.exists:
+            txn.set(ref, row)
+            numbers.arrived(txn, db, followee, row, +1, post)
             txn.set(a, {"following_people": fs.Increment(1)}, merge=True)
             txn.set(b, {"followers_people": fs.Increment(1)}, merge=True)
             return True
-        if not on and there:
+        if not on and snap.exists:
             txn.delete(ref)
+            numbers.arrived(txn, db, followee, row, -1, post)
             txn.set(a, {"following_people": fs.Increment(-1)}, merge=True)
             txn.set(b, {"followers_people": fs.Increment(-1)}, merge=True)
             return True
@@ -67,12 +73,15 @@ def _set(db, follower: str, followee: str, on: bool) -> bool:
 
 
 @router.put("/people/{username}/follow")
-def follow_person(username: str, c: Caller = Depends(full_account)) -> dict:
+def follow_person(username: str, c: Caller = Depends(full_account), post: str | None = None, hashtag: str | None = None) -> dict:
+    """[post], [hashtag]: what brought them here (numbers.py)."""
+    from . import numbers
+    from .ownpage import page_id
     db = backend.get().db
     uid = _uid_for(db, username)
     if uid == c.uid:
         raise HTTPException(422, "you can't follow yourself")
-    if _set(db, c.uid, uid, True):  # a new follow brings all their communities, also any stopped before
+    if _set(db, c.uid, uid, True, numbers.source(db, page_id(uid), post, hashtag)):  # a new follow brings all their communities, also any stopped before
         for s in db.collection("follow_skips").where(filter=_fs().FieldFilter("uid", "==", c.uid)).limit(500).stream():
             if s.to_dict().get("owner_uid") == uid:
                 s.reference.delete()
@@ -207,12 +216,14 @@ def followed_people_communities(db, uid: str) -> list[str]:
 
 def erase(db, uid: str) -> None:
     """Called by DELETE /me: every follow to or from this person, counters kept honest."""
+    from . import numbers
     fs = _fs()
     for s in db.collection("follow_skips").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
         s.reference.delete()
     col = db.collection("people_follows")
     for s in col.where(filter=fs.FieldFilter("follower", "==", uid)).limit(2000).stream():
         db.collection("users").document(s.to_dict()["followee"]).set({"followers_people": fs.Increment(-1)}, merge=True)
+        numbers.left(db, s.to_dict()["followee"], s.to_dict())
         s.reference.delete()
     for s in col.where(filter=fs.FieldFilter("followee", "==", uid)).limit(5000).stream():
         db.collection("users").document(s.to_dict()["follower"]).set({"following_people": fs.Increment(-1)}, merge=True)

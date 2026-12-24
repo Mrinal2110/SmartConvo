@@ -20,6 +20,7 @@ From Google we take your name and email. We don't use your Google photo. You giv
 
 # What else we keep
 What you add to your profile, who and what you follow, the files you save, and your phone's address for notifications.
+Which posts were on your screen, so the person who posted can see how many people saw a post, and which post brought you when you subscribe to somebody. They see numbers, never who.
 The hashtags you pick are sent to find posts for you. They are not stored with your account.
 If you report an answer in a chat, that question and answer are sent to us so we can check it. Nothing else from your chats is sent.
 If you turn on sharing usage, we count which features you use. Your files, questions and answers are never part of it.
