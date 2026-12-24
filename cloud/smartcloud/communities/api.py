@@ -512,8 +512,12 @@ class FollowIn(BaseModel):
 
 
 @router.put("/communities/{cid}/follow")
-def follow(cid: str, body: FollowIn | None = None, c: Caller = Depends(full_account)) -> dict:
+def follow(cid: str, body: FollowIn | None = None, c: Caller = Depends(full_account), post: str | None = None,
+           hashtag: str | None = None) -> dict:
+    """[post], [hashtag]: what brought them here (numbers.py)."""
+    from . import numbers
     db = backend.get().db
+    came = numbers.source(db, cid, post, hashtag)
     fs = _fs()
     cref = db.collection("communities").document(cid)
     fref = db.collection("follows").document(f"{c.uid}_{cid}")
@@ -527,12 +531,15 @@ def follow(cid: str, body: FollowIn | None = None, c: Caller = Depends(full_acco
         if csnap.to_dict().get("personal"):
             raise HTTPException(422, "this is a person's own page: follow the person")
         fsnap = fref.get(transaction=txn)
+        there = numbers.post_there(txn, db, came)
         txn.delete(db.collection("follow_skips").document(f"{c.uid}_{cid}"))
         if fsnap.exists:
             txn.update(fref, {"muted": muted})
         else:
-            txn.set(fref, {"uid": c.uid, "community_id": cid, "muted": muted, "created_at": _now()})
+            row = {"uid": c.uid, "community_id": cid, "muted": muted, "created_at": _now(), **came}
+            txn.set(fref, row)
             txn.update(cref, {"followers": fs.Increment(1)})
+            numbers.arrived(txn, db, cid, row, +1, there)
         return {"following": True, "muted": muted, "topic": f"c_{cid}"}
 
     return run(db.transaction())
@@ -543,6 +550,7 @@ def unfollow(cid: str, c: Caller = Depends(caller)) -> dict:
     """Stops this community's posts, also when they come because I follow its owner: I keep following the person and
     their other communities."""
     db = backend.get().db
+    from . import numbers
     from .people import skip_community
     skip_community(db, c.uid, cid)
     fs = _fs()
@@ -553,8 +561,10 @@ def unfollow(cid: str, c: Caller = Depends(caller)) -> dict:
     def run(txn):
         fsnap = fref.get(transaction=txn)
         csnap = cref.get(transaction=txn)
+        there = numbers.post_there(txn, db, fsnap.to_dict() or {})
         if fsnap.exists:
             txn.delete(fref)
+            numbers.arrived(txn, db, cid, fsnap.to_dict(), -1, there)
             if csnap.exists:
                 txn.update(cref, {"followers": fs.Increment(-1)})
             d = csnap.to_dict() or {}
@@ -1727,9 +1737,10 @@ def delete_me(c: Caller = Depends(caller)) -> dict:
     be = backend.get()
     db = be.db
     fs = _fs()
+    from . import numbers, pages
     for f in db.collection("follows").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream():
+        numbers.left(db, f.to_dict()["community_id"], f.to_dict())
         f.reference.delete()
-    from . import pages
     from .people import erase as erase_people
     erase_people(db, c.uid)
     pages.erase(be, c.uid)

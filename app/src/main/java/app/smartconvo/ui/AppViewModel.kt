@@ -367,6 +367,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Folders the person picked (Downloads, Documents, WhatsApp Documents…): dore imports new files from them. */
     var watchedFolders by mutableStateOf(prefs.getStringSet(key("watched_folders"), emptySet()).orEmpty().toList()); private set
+    /** The ones My Space shows. */
+    internal val shownFolders: List<String> get() = if (LinkedFolder.ON) watchedFolders else emptyList()
     private val seenFiles: MutableSet<String> = prefs.getStringSet(key("seen_files"), emptySet()).orEmpty().toMutableSet()
 
     /** Links a folder picked on the phone's own screen and brings in what is in it. */
@@ -419,7 +421,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * minute while it stays there. A changed file changes its own row. One the person deleted in dore stays deleted.
      */
     fun scanFolders() {
-        if (watchedFolders.isEmpty() || looking || library == null) return
+        if (!LinkedFolder.ON || watchedFolders.isEmpty() || looking || library == null) return
         looking = true
         val account = libraryId
         viewModelScope.launch {

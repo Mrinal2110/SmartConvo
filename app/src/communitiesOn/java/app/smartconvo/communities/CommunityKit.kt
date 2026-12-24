@@ -185,10 +185,13 @@ private fun GeneratedArt(category: String, modifier: Modifier) {
     }
 }
 
+/** No tick anywhere in the app for now (Master, 24 Dec). The server and the admin panel keep who has one. */
+private const val TICKS = false
+
 /** The small verified mark beside a name. */
 @Composable
 internal fun Verified(on: Boolean) {
-    if (!on) return
+    if (!on || !TICKS) return
     Box(
         Modifier.padding(start = 4.dp).size(15.dp).clip(RoundedCornerShape(5.dp)).background(app.smartconvo.ui.Gold).semantics { contentDescription = "Verified" },
         contentAlignment = Alignment.Center,

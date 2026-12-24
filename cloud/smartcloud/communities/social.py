@@ -319,12 +319,16 @@ def view(pid: str, file: int = 0, c: Caller = Depends(caller)) -> dict:
     def run(txn):
         n = ((pref.get(transaction=txn).to_dict() or {}).get("file_views") or {}).get(key, 0)
         if _is_admin(d, c.uid) or c.unverified or vref.get(transaction=txn).exists:
-            return {"views": n}
+            return {"views": n}, False
         txn.set(vref, {"uid": c.uid, "publication_id": pid, "file": key, "created_at": _now()})
         txn.update(pref, {f"file_views.{key}": fs.Increment(1)})
-        return {"views": n + 1}
+        return {"views": n + 1}, True
 
-    return run(db.transaction())
+    out, new = run(db.transaction())
+    if new:  # whoever opened it has seen it, also when their phone doesn't send what it showed
+        from . import numbers
+        numbers.add_seen(db, c, [pid])
+    return out
 
 
 def _leaving(row: dict, p: dict) -> list[dict]:
@@ -525,7 +529,9 @@ def _discussion_out(did: str, d: dict, me: str, username: str | None) -> dict:
 
 
 @router.get("/publications/{pid}/discussions")
-def discussions(pid: str, passage: str | None = Query(default=None, max_length=40), c: Caller = Depends(caller)) -> dict:
+def discussions(pid: str, passage: str | None = Query(default=None, max_length=40), chain: bool = False, c: Caller = Depends(caller)) -> dict:
+    """[chain]: also a place for every comment that is gone but was answered, so the answers keep their order: its id, what
+    it answered and "deleted", never its words or whose it was. Phones from before 24 Dec don't ask, and never see one."""
     db = backend.get().db
     fs = _fs()
     _open_to_all(db, pid, c)
@@ -533,9 +539,28 @@ def discussions(pid: str, passage: str | None = Query(default=None, max_length=4
     if passage:
         q = q.where(filter=fs.FieldFilter("passage", "==", passage))
     rows = [(s.id, s.to_dict()) for s in q.order_by("created_at").limit(300).stream()]
+    gone = {i: d for i, d in rows if d.get("status") != "visible"}
     rows = [(i, d) for i, d in rows if d.get("status") == "visible"]
     at = usernames(db, [d["uid"] for _, d in rows])
-    return {"items": [_discussion_out(i, d, c.uid, at.get(d["uid"])) for i, d in rows]}
+    items = [_discussion_out(i, d, c.uid, at.get(d["uid"])) for i, d in rows]
+    return {"items": _with_gone(items, gone) if chain else items}
+
+
+def _with_gone(items: list[dict], gone: dict[str, dict]) -> list[dict]:
+    """[items] with a place for each missing comment above one of them. One erased with its account left nothing behind, so
+    its place takes the time of its first answer."""
+    have = {x["id"] for x in items}
+    places: dict[str, dict] = {}
+    for x in items:
+        up, at = x["reply_to"], x["created_at"]
+        while up and up not in have and up not in places:
+            d = gone.get(up) or {}
+            at = _iso(d.get("created_at")) or at
+            places[up] = {"id": up, "passage": x["passage"], "deleted": True, "reply_to": d.get("reply_to"), "created_at": at,
+                          "quote": "", "label": "", "text": "", "name": "", "username": None, "publisher": False, "mine": False}
+            up = places[up]["reply_to"]
+    # A place stands before its answers also when both have the same time.
+    return sorted([*places.values(), *items], key=lambda x: (x["created_at"] or "", not x.get("deleted")))
 
 
 @router.delete("/discussions/{did}")
@@ -663,6 +688,8 @@ def erase(db, uid: str) -> None:
         except Exception:  # noqa: BLE001
             pass
 
+    from . import numbers
+    numbers.erase(db, uid)
     db.collection("previews").document(uid).delete()
     for s in db.collection("own_hashtags").where(filter=fs.FieldFilter("uid", "==", uid)).limit(100).stream():
         s.reference.delete()

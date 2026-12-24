@@ -76,7 +76,7 @@ private val ROLES = listOf("Staff", "Member", "Reader")
 
 /**
  * New community, in two short steps (design of 22 Dec). First its card, name, kind and what it is about. Then who the
- * person is in it, an official link for the verified tick, what readers can do, and one promise. Posts never ask these again.
+ * person is in it, what readers can do, and one promise. Posts never ask these again.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -146,9 +146,6 @@ internal fun CreatePage(host: CommunitiesHost) {
             } else {
                 Overline("Your role")
                 Choices(ROLES, ROLES.indexOf(role)) { role = ROLES[it]; error = null }
-                Overline("Official link")
-                KitField(link, { link = it.take(200); error = null }, "Official link", labelled = true)
-                Text("A website or an email. Only needed for the verified mark.", fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(14.dp))
                 Promise(promise) { promise = it; error = null }
             }

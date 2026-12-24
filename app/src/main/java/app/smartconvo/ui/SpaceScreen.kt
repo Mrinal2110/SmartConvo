@@ -173,7 +173,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
         items.filter { q.isEmpty() || it.name.contains(q, true) || it.what.contains(q, true) }.map { Own(it.id, it.at, item = it) }).sortedByDescending { it.at }
     val savedFound = if (q.isEmpty()) saved else saved.filter { it.name.contains(q, true) || it.community.contains(q, true) }
     // From 9 files on, the list is split into This week, Last week and months.
-    val inFolders = if (stack == null && q.isEmpty()) vm.watchedFolders.flatMap { vm.linkedFiles[it].orEmpty() }.toSet() else emptySet()
+    val inFolders = if (stack == null && q.isEmpty()) vm.shownFolders.flatMap { vm.linkedFiles[it].orEmpty() }.toSet() else emptySet()
     val rest = found.filter { it.id !in inFolders }
     val split = rest.size >= 9
     val haptics = LocalHapticFeedback.current
@@ -186,7 +186,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                 PlaceSearchBar("My Space", "Files", 18.dp, searching, query, { query = it.take(60) }, onOpen = { searching = true }, onClose = { searching = false; query = "" })
             }
             if (vm.imports.any { it.ok == false && !it.auto }) item { ImportList(vm) }
-            if (vm.documents.isEmpty() && saved.isEmpty() && items.isEmpty() && vm.watchedFolders.isEmpty()) item { EmptyLibrary { shell.onAdd() } } else {
+            if (vm.documents.isEmpty() && saved.isEmpty() && items.isEmpty() && vm.shownFolders.isEmpty()) item { EmptyLibrary { shell.onAdd() } } else {
                 // Tags are blocks in one row that swipes sideways; with no tags the row isn't there. Tap one to see only its
                 // files, tap it again for all of them; long-press for Rename and Untag. New tags are made from a file (Add tag).
                 if (vm.folders.isNotEmpty() && q.isEmpty()) item(key = "tags") {
@@ -232,7 +232,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                     }
                 }
                 // A linked folder keeps its files together under its own name (round 4). Searching looks through everything at once.
-                if (stack == null && q.isEmpty()) vm.watchedFolders.forEach { tree ->
+                if (stack == null && q.isEmpty()) vm.shownFolders.forEach { tree ->
                     val ids = vm.linkedFiles[tree].orEmpty().toSet()
                     val here = found.filter { it.id in ids }
                     item(key = "folder:$tree") { FolderHead(vm.folderLabel(tree), rowMotion().padding(top = 14.dp)) { vm.unwatchFolder(tree) } }

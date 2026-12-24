@@ -542,4 +542,6 @@ def erase_community(be, cid: str) -> None:
               .limit(ROWS_MAX).stream()):
         s.reference.delete()
     be.db.collection("community_checks").document(cid).delete()
+    from . import numbers
+    numbers.erase_arrivals(be.db, cid)
     be.delete_blob(poster_path(cid))

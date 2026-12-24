@@ -208,10 +208,10 @@ fun MainScreen(vm: AppViewModel) {
                                 if (HOME_DECK && place == TAB_HOME) newPosts("") { pinning = true }
                                 else if (place == communityTab) newPosts("|here") { pinning = true } + listOf(
                                     AddAction(app.smartconvo.R.drawable.nk_people, "New community") { host.open("create", "") },
-                                ) else listOf(
+                                ) else listOfNotNull(
                                     AddAction(app.smartconvo.R.drawable.nk_file, "Add file") { picker.launch(ADD_MIMES) },
                                     AddAction(PASTE_ICON, PASTE) { pasting = true },
-                                    AddAction(app.smartconvo.R.drawable.nk_folder, "Link folder") { folderPicker.launch(null) },
+                                    if (LinkedFolder.ON) AddAction(app.smartconvo.R.drawable.nk_folder, "Link folder") { folderPicker.launch(null) } else null,
                                 ),
                             )
                         }
@@ -249,7 +249,7 @@ fun MainScreen(vm: AppViewModel) {
                 Spacer(Modifier.height(6.dp))
                 AddChoice(app.smartconvo.R.drawable.nk_file, "Add file", if (HOME_DECK) "Documents, pictures, web pages, code" else "PDF, Word, Excel, CSV, slides or EPUB") { adding = false; picker.launch(ADD_MIMES) }
                 AddChoice(PASTE_ICON, PASTE, if (HOME_DECK) "Paste it, or add your files or folder" else "Turn what you copied into a file") { adding = false; pasting = true }
-                AddChoice(app.smartconvo.R.drawable.nk_folder, "Link folder", "Files you save in it show up here by themselves") { adding = false; folderPicker.launch(null) }
+                if (LinkedFolder.ON) AddChoice(app.smartconvo.R.drawable.nk_folder, "Link folder", "Files you save in it show up here by themselves") { adding = false; folderPicker.launch(null) }
             }
         }
     }

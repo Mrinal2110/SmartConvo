@@ -169,6 +169,7 @@ internal object HomeCache {
     fun clear(context: android.content.Context) {
         posts = null; more = null; unread = 0; hasActivity = false; look = null; username = null; keywords = emptyList(); every = false; locked = false; asked = false
         prefs(context).edit().clear().apply()
+        PostViews.clear()
         DockFilter.tag = null
         PlanGate.reset()
         PostActs.forget()
@@ -548,6 +549,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
     LaunchedEffect(motion, still) { motion.run(still) }
     val dial = remember { DialState() }
     androidx.compose.runtime.SideEffect { motion.top = headBottomPx; motion.foot = footPx + with(density) { 84.dp.toPx() } }
+    PostViews.Watch(list, top = { headBottomPx }, foot = { footPx }) { DockFilter.front && !stage.full && dial.tags == null && !roll.up }
     LaunchedEffect(dial.tags != null, stage.full) { DockFilter.covered = dial.tags != null || stage.full }
     LaunchedEffect(look.dialSpeed) { dial.speed = look.dialSpeed / 100f }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { DockFilter.covered = false } }

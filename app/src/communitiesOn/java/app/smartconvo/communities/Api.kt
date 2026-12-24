@@ -215,6 +215,20 @@ data class Doubt(
     val createdAt: String?, val answer: String?,
 )
 
+/**
+ * One of my hashtags: my posts under it that are up, how many people had them on screen and opened them, and the subscribers
+ * it brought, in all and in the last seven days.
+ */
+data class HashtagScore(val tag: String, val posts: Int, val seen: Int, val opened: Int, val subscribers: Int, val week: Int)
+
+/** My subscribers. [other]: the ones no post brought, or from before that was kept. [updatedAt]: when a view last came in. */
+data class MyNumbers(val subscribers: Int, val week: Int, val other: Int, val otherWeek: Int, val updatedAt: String?, val hashtags: List<HashtagScore>)
+
+/** How one of my posts does. [days]: new people who saw it on each of the last 14 days, today last. */
+data class PostNumbers(val seen: Int, val opened: Int, val useful: Int, val subscribers: Int, val comments: Int, val bookmarks: Int, val days: List<Int>)
+
+data class PostNumbersPage(val seen: Int, val opened: Int, val subscribers: Int, val updatedAt: String?, val items: List<Pair<Publication, PostNumbers>>)
+
 /** My own numbers as (this week, the week before), and my files most people found useful: id, name, how many. */
 data class MyWeek(
     val followers: Pair<Int, Int>, val joined: Pair<Int, Int>, val useful: Pair<Int, Int>, val saves: Pair<Int, Int>, val doubts: Pair<Int, Int>,
@@ -463,8 +477,12 @@ object Api {
 
 
     /** Returns the push topic; the caller subscribes or unsubscribes the phone. */
-    suspend fun follow(id: String, muted: Boolean = false): String =
-        call("PUT", "/communities/$id/follow", JSONObject().put("muted", muted)).getString("topic")
+    suspend fun follow(id: String, muted: Boolean = false, post: String? = null, hashtag: String? = null): String =
+        call("PUT", "/communities/$id/follow${came(post, hashtag)}", JSONObject().put("muted", muted)).getString("topic")
+
+    /** What brought somebody to subscribe: the [post] they were at, and the hashtag they were looking through. */
+    private fun came(post: String?, hashtag: String?): String =
+        if (post == null) "" else "?post=${enc(post)}" + hashtag?.let { "&hashtag=${enc(it)}" }.orEmpty()
 
     suspend fun unfollow(id: String): String = call("DELETE", "/communities/$id/follow").getString("topic")
 
@@ -704,7 +722,7 @@ object Api {
         return PersonView(person(o), o.optJSONArray("communities").map(::community), o.optJSONArray("posts").map(::publication), o.optJSONObject("totals")?.let(::totals))
     }
 
-    suspend fun followPerson(username: String) = person(call("PUT", "/people/${enc(username)}/follow"))
+    suspend fun followPerson(username: String, post: String? = null, hashtag: String? = null) = person(call("PUT", "/people/${enc(username)}/follow${came(post, hashtag)}"))
     suspend fun unfollowPerson(username: String) = person(call("DELETE", "/people/${enc(username)}/follow"))
     suspend fun removeFollower(username: String) = person(call("DELETE", "/me/followers/${enc(username)}"))
     suspend fun unfriend(username: String) = person(call("DELETE", "/people/${enc(username)}/friend"))
@@ -796,7 +814,7 @@ object Api {
     suspend fun cover(id: String): ByteArray? = runCatching { get(call("GET", "/publications/$id/cover").getString("url")) }.getOrNull()
 
     /** Bookmarks one file of a post, or takes the bookmark off. */
-    suspend fun save(id: String, on: Boolean, file: Int) { call(if (on) "PUT" else "DELETE", "/publications/$id/save?file=$file") }
+    suspend fun save(id: String, on: Boolean, file: Int) { call(if (on) "PUT" else "DELETE", "/publications/$id/save?file=$file"); PostViews.send() }
 
     /** I opened this file: each person counts once, and only the number is ever shown. */
     suspend fun view(id: String, file: Int) { call("PUT", "/publications/$id/view?file=$file") }
@@ -809,7 +827,27 @@ object Api {
     /** The bulb (Useful) or Repost, on or off; returns the upload's new count. */
     suspend fun mark(id: String, kind: String, on: Boolean): Int {
         require(kind == "useful" || kind == "repost")
-        return call(if (on) "PUT" else "DELETE", "/publications/$id/$kind").optInt("count")
+        return call(if (on) "PUT" else "DELETE", "/publications/$id/$kind").optInt("count").also { PostViews.send() }
+    }
+
+    /** The posts that were on this phone's screen (PostViews). */
+    internal suspend fun seen(ids: List<String>) { call("POST", "/me/seen", JSONObject().put("ids", JSONArray(ids))) }
+
+    /** My subscribers, what brought them, and how my posts do for each hashtag. Nobody else can ask for them. */
+    suspend fun myNumbers(): MyNumbers = call("GET", "/me/numbers").let { o ->
+        MyNumbers(o.optInt("subscribers"), o.optInt("week"), o.optInt("other"), o.optInt("other_week"), o.str("updated_at"), o.optJSONArray("hashtags").map { h ->
+            HashtagScore(h.getString("tag"), h.optInt("posts"), h.optInt("seen"), h.optInt("opened"), h.optInt("subscribers"), h.optInt("week"))
+        })
+    }
+
+    /** My posts under [hashtag] (null: all of them), newest first, each with its numbers. */
+    suspend fun myPostNumbers(hashtag: String? = null): PostNumbersPage {
+        val o = call("GET", "/me/numbers/posts" + hashtag?.let { "?hashtag=${enc(it)}" }.orEmpty())
+        return PostNumbersPage(o.optInt("seen"), o.optInt("opened"), o.optInt("subscribers"), o.str("updated_at"), o.optJSONArray("items").map { i ->
+            val n = i.getJSONObject("numbers")
+            publication(i) to PostNumbers(n.optInt("seen"), n.optInt("opened"), n.optInt("useful"), n.optInt("subscribers"), n.optInt("comments"), n.optInt("bookmarks"),
+                n.optJSONArray("days")?.let { d -> List(d.length()) { d.optInt(it) } }.orEmpty())
+        })
     }
 
     /** The dore sign-up behind the Premium gate: name, mobile and city. No OTP, no email check, no payment. */

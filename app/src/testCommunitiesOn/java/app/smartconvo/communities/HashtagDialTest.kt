@@ -146,8 +146,9 @@ class HashtagDialTest {
 
     @Test fun aPostShowsTwoOfItsHashtags() {
         show()
-        rule.onNodeWithContentDescription("Show only #Mini tools", substring = true, ignoreCase = true).assertExists()
-        rule.onNodeWithContentDescription("Show only #Small projects", substring = true, ignoreCase = true).assertDoesNotExist()
+        repeat(3) { rule.onRoot().performTouchInput { swipeUpBy(140f) }; wait(3) } // the post with eight is the third
+        assertTrue(rule.onAllNodesWithContentDescription("Show only #MiniTools").fetchSemanticsNodes().isNotEmpty())
+        rule.onNodeWithContentDescription("Show only #SmallProjects").assertDoesNotExist()
     }
 
     @Test fun theDockKeepsItsSize() {

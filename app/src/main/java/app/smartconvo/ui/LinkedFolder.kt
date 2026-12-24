@@ -22,6 +22,12 @@ internal class FolderPiece(val main: FolderFile, val parts: List<FolderFile> = l
 }
 
 internal object LinkedFolder {
+    /**
+     * Hidden for now (Master, 24 Dec: "park it, let users upload for now"): no Link folder in the app, and folders linked
+     * before bring in nothing new. What came in from them stays. True brings all of it back.
+     */
+    var ON = false
+
     const val MOST_FILES = 2_000
     const val MOST_NEW = 200
     const val DEEPEST = 8

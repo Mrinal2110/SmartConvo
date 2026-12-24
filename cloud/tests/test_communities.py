@@ -602,6 +602,31 @@ def test_discussions_reactions_saves_and_activity(world):
     assert f.get(f"/publications/{pid}/passages").json()["passages"]["p1-b2"]["discussions"] == 1
 
 
+def test_a_deleted_comment_keeps_its_place_when_it_was_answered(world):
+    o, f = world["owner"], world["follower"]
+    url = f"/publications/{world['pid']}/discussions"
+    body = {"passage": "p2-b1", "text": "First"}
+    first = f.post(url, body).json()["discussion"]["id"]
+    second = o.post(url, {**body, "text": "Second", "reply_to": first}).json()["discussion"]["id"]
+    third = f.post(url, {**body, "text": "Third", "reply_to": second}).json()["discussion"]["id"]
+    alone = f.post(url, {**body, "text": "Alone"}).json()["discussion"]["id"]
+
+    def chain():
+        return [(x["id"], x["text"], x["reply_to"], bool(x.get("deleted"))) for x in f.get(f"{url}?passage=p2-b1&chain=true").json()["items"]]
+
+    assert [x[0] for x in chain()] == [first, second, third, alone] and not any(x[3] for x in chain())
+    for did, who in ((first, f), (second, o), (alone, f)):
+        assert who.delete(f"/discussions/{did}").status_code == 200
+    assert chain() == [(first, "", None, True), (second, "", first, True), (third, "Third", second, False)]
+    gone = f.get(f"{url}?passage=p2-b1&chain=true").json()["items"][0]
+    assert gone["name"] == "" and gone["username"] is None and not gone["mine"]
+    # Phones from before this are never shown an empty comment.
+    assert [x["id"] for x in f.get(f"{url}?passage=p2-b1").json()["items"]] == [third]
+    # One erased together with its account left nothing: its place still holds.
+    world["be"].db.collection("discussions").document(second).delete()
+    assert chain() == [(second, "", None, True), (third, "Third", second, False)]
+
+
 def test_discover_lists_recent_and_communities(world):
     f = world["follower"]
     out = f.get("/discover").json()

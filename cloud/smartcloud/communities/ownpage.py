@@ -23,6 +23,7 @@ from .people import _uid_for
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 KIND = "person"  # not one of api.KINDS, so nobody can make a community of this kind
 PAGE = 30
+ABOUT = 60  # posts of one person under one hashtag, on their page
 # What a person sees of their own posts. "waiting": someone at dore looks at the file first. "private":
 # its hashtag was deleted; only they can open it, and they can post it again.
 MINE = ("draft", "waiting", "ready", "private", "hidden", "removed")
@@ -117,13 +118,30 @@ def mine(hashtag: str = Query(default="", max_length=60), before: str | None = Q
 
 @router.get("/people/{username}/publications")
 def theirs(username: str, hashtag: str = Query(default="", max_length=60), before: str | None = Query(default=None, max_length=40),
-           c: Caller = Depends(caller)) -> dict:
-    """What a person posted, newest first, all or in one of their hashtags. Live posts only."""
+           about: str = Query(default="", max_length=60), c: Caller = Depends(caller)) -> dict:
+    """What a person posted, newest first, all or in one of their hashtags. Live posts only. [about]: the latest ones that
+    carry this hashtag, whoever made it."""
     db = backend.get().db
     uid = _uid_for(db, username)
     if (db.collection("communities").document(page_id(uid)).get().to_dict() or {}).get("status") != "active":
         return {"items": [], "next_before": None}
+    if about.strip():
+        from . import numbers
+        tag = tagrules.main_name(tagrules.fold(about))
+        return {"items": [publication_out(i, p) for i, p in numbers.own_posts(db, uid) if tag in numbers.tags_of(p)][:ABOUT], "next_before": None}
     return _posts(db, uid, ("ready",), "published_at", hashtag, before)
+
+
+def work_of(db, uid: str) -> dict:
+    """What a person's live posts add up to, for their page: how many, how often they were found useful, and how many for
+    each hashtag, the most first."""
+    from collections import Counter
+
+    from . import numbers
+    posts = [p for _, p in numbers.own_posts(db, uid)]
+    tags = Counter(t for p in posts for t in numbers.tags_of(p))
+    return {"posts": len(posts), "useful": sum(max(0, p.get("useful", 0)) for p in posts),
+            "hashtags": [{"tag": t, "posts": n} for t, n in sorted(tags.items(), key=lambda x: (-x[1], x[0]))]}
 
 
 # ---------------------------------------------------------------- own hashtags

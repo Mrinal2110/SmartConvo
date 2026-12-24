@@ -7,15 +7,18 @@ following_people) change in the same transaction. Names and @usernames are shown
 Everything is erased with the account (api.delete_me calls erase()).
 """
 
+from concurrent.futures import ThreadPoolExecutor
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..auth import require_app
-from . import backend, rules
+from . import backend, config, rules
 from .api import (Caller, _dore_admin, _fs, _iso, _now, caller, community_out, full_account, publication_out, shown_name,
                   tally)
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 LIST_MAX = 500
+SUBS_MAX = 100
 
 
 def _uid_for(db, username: str) -> str:
@@ -41,8 +44,10 @@ def person_out(db, uid: str, me: str, d: dict | None = None) -> dict:
             "me": uid == me, "demo": bool(d.get("demo"))}
 
 
-def _set(db, follower: str, followee: str, on: bool) -> bool:
-    """Make follower follow (or stop following) followee. Returns whether anything changed."""
+def _set(db, follower: str, followee: str, on: bool, came: dict | None = None) -> bool:
+    """Make follower follow (or stop following) followee. Returns whether anything changed. [came]: what brought them
+    (numbers.source)."""
+    from . import numbers
     fs = _fs()
     ref = db.collection("people_follows").document(f"{follower}_{followee}")
     a = db.collection("users").document(follower)
@@ -50,14 +55,18 @@ def _set(db, follower: str, followee: str, on: bool) -> bool:
 
     @fs.transactional
     def run(txn):
-        there = ref.get(transaction=txn).exists
-        if on and not there:
-            txn.set(ref, {"follower": follower, "followee": followee, "created_at": _now()})
+        snap = ref.get(transaction=txn)
+        row = snap.to_dict() if snap.exists else {"follower": follower, "followee": followee, "created_at": _now(), **(came or {})}
+        post = numbers.post_there(txn, db, row)
+        if on and not snap.exists:
+            txn.set(ref, row)
+            numbers.arrived(txn, db, followee, row, +1, post)
             txn.set(a, {"following_people": fs.Increment(1)}, merge=True)
             txn.set(b, {"followers_people": fs.Increment(1)}, merge=True)
             return True
-        if not on and there:
+        if not on and snap.exists:
             txn.delete(ref)
+            numbers.arrived(txn, db, followee, row, -1, post)
             txn.set(a, {"following_people": fs.Increment(-1)}, merge=True)
             txn.set(b, {"followers_people": fs.Increment(-1)}, merge=True)
             return True
@@ -67,12 +76,15 @@ def _set(db, follower: str, followee: str, on: bool) -> bool:
 
 
 @router.put("/people/{username}/follow")
-def follow_person(username: str, c: Caller = Depends(full_account)) -> dict:
+def follow_person(username: str, c: Caller = Depends(full_account), post: str | None = None, hashtag: str | None = None) -> dict:
+    """[post], [hashtag]: what brought them here (numbers.py)."""
+    from . import numbers
+    from .ownpage import page_id
     db = backend.get().db
     uid = _uid_for(db, username)
     if uid == c.uid:
         raise HTTPException(422, "you can't follow yourself")
-    if _set(db, c.uid, uid, True):  # a new follow brings all their communities, also any stopped before
+    if _set(db, c.uid, uid, True, numbers.source(db, page_id(uid), post, hashtag)):  # a new follow brings all their communities, also any stopped before
         for s in db.collection("follow_skips").where(filter=_fs().FieldFilter("uid", "==", c.uid)).limit(500).stream():
             if s.to_dict().get("owner_uid") == uid:
                 s.reference.delete()
@@ -162,7 +174,43 @@ def person_profile(username: str, c: Caller = Depends(caller)) -> dict:
     out["files"] = out["totals"]["files"]
     posts.sort(key=lambda x: x[1].get("published_at") or 0, reverse=True)
     out["posts"] = [publication_out(pid, d) for pid, d in posts[:20]]
+    out["work"] = ownpage.work_of(db, uid)
     return out
+
+
+@router.get("/me/subs")
+def my_subs(c: Caller = Depends(caller)) -> dict:
+    """The people and communities I subscribe to and the communities I run, each with its newest post. The one with the
+    newest post comes first. The latest SUBS_MAX of each kind, because every one of them is asked for its post."""
+    from .ownpage import page_id
+    db = backend.get().db
+    fs = _fs()
+
+    def newest(col: str, field: str) -> list[dict]:
+        rows = [s.to_dict() for s in db.collection(col).where(filter=fs.FieldFilter(field, "==", c.uid)).limit(LIST_MAX).stream()]
+        return sorted(rows, key=lambda x: str(x.get("created_at") or ""), reverse=True)[:SUBS_MAX]
+
+    people = [r["followee"] for r in newest("people_follows", "follower")]
+    owned = {s.id: s.to_dict() for s in db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(50).stream()}
+    followed = [r["community_id"] for r in newest("follows", "uid") if r["community_id"] not in owned]
+    users = {s.id: s.to_dict() or {} for s in (db.get_all([db.collection("users").document(u) for u in people]) if people else [])}
+    pages = {**owned, **{s.id: s.to_dict() or {} for s in (db.get_all([db.collection("communities").document(x) for x in followed]) if followed else [])}}
+    rows = [{"kind": "person", "page": page_id(u), "person": {"username": users[u]["username"], "name": shown_name(users[u])}}
+            for u in people if users.get(u, {}).get("username")]
+    rows += [{"kind": "community", "page": i, "mine": i in owned, "community": community_out(i, pages[i], i not in owned)}
+             for i in [*owned, *followed] if pages.get(i, {}).get("status") == "active" and not pages[i].get("personal")]
+
+    def last(row: dict) -> dict:
+        q = (db.collection("publications").where(filter=fs.FieldFilter("community_id", "==", row["page"]))
+             .where(filter=fs.FieldFilter("status", "==", "ready")).order_by("published_at", direction=fs.Query.DESCENDING).limit(1))
+        got = [publication_out(s.id, s.to_dict()) for s in q.stream()]
+        return {**{k: v for k, v in row.items() if k != "page"}, "last": got[0] if got else None}
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        items = list(pool.map(last, rows))
+    made = sum(1 for d in owned.values() if not d.get("personal"))  # also ones that were taken down, as in GET /me/following
+    return {"items": sorted(items, key=lambda x: (x["last"] or {}).get("published_at") or "", reverse=True),
+            "made": made, "communities_total": config.get("moderation")["communities_total"]}
 
 
 @router.get("/people")
@@ -207,12 +255,14 @@ def followed_people_communities(db, uid: str) -> list[str]:
 
 def erase(db, uid: str) -> None:
     """Called by DELETE /me: every follow to or from this person, counters kept honest."""
+    from . import numbers
     fs = _fs()
     for s in db.collection("follow_skips").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
         s.reference.delete()
     col = db.collection("people_follows")
     for s in col.where(filter=fs.FieldFilter("follower", "==", uid)).limit(2000).stream():
         db.collection("users").document(s.to_dict()["followee"]).set({"followers_people": fs.Increment(-1)}, merge=True)
+        numbers.left(db, s.to_dict()["followee"], s.to_dict())
         s.reference.delete()
     for s in col.where(filter=fs.FieldFilter("followee", "==", uid)).limit(5000).stream():
         db.collection("users").document(s.to_dict()["follower"]).set({"following_people": fs.Increment(-1)}, merge=True)

@@ -120,7 +120,7 @@ def erase(uid: str) -> dict:
     the person's own notes and reports, push tokens, and the communities they own with all their
     publications and files. Communities they help run as an admin lose them as an admin. Counters and
     replay records expire by TTL within a week. The audit log keeps the uid only."""
-    from ..communities import pages, people, social
+    from ..communities import numbers, pages, people, social
     be = backend.get()
     db = be.db
     fs = _fs()
@@ -131,6 +131,7 @@ def erase(uid: str) -> dict:
         cid = (f.to_dict() or {}).get("community_id")
         f.reference.delete()
         if cid:
+            numbers.left(db, cid, f.to_dict())
             cref = db.collection("communities").document(cid)
             if cref.get().exists:
                 cref.update({"followers": fs.Increment(-1), "admins": fs.ArrayRemove([uid])})

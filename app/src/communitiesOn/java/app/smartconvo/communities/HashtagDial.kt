@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -193,8 +194,10 @@ internal fun PostTags(tags: List<String>, spot: TagMotion.Spot, dial: DialState,
         Column(Modifier.graphicsLayer { alpha = if (turning) 0f else 1f }, horizontalAlignment = Alignment.End) {
             shown.forEach { t ->
                 val name = Keywords.tag(t)
-                Text(name, Modifier.widthIn(max = WIDEST).clearAndSetSemantics { contentDescription = "Show only $name"; role = Role.Button; onClick { onTap(t); true } },
-                    color = TextHi, style = NAME, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Its own button for a screen reader, not a part of the post around it.
+                Box(Modifier.widthIn(max = WIDEST).semantics(mergeDescendants = true) { contentDescription = "Show only $name"; role = Role.Button; onClick { onTap(t); true } }) {
+                    Text(name, Modifier.clearAndSetSemantics {}, color = TextHi, style = NAME, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
         if (turning) Wheel(dial)
@@ -285,9 +288,13 @@ private fun Modifier.tagTouch(dial: DialState, spot: TagMotion.Spot, shown: List
     val haptic = LocalHapticFeedback.current
     val onOpen by rememberUpdatedState(open)
     val list by rememberUpdatedState(all)
-    pointerInput(dial, spot, shown) {
+    // Where the hashtags are: they grow to the left while they turn, so the finger is measured on the page and not on them.
+    val place = androidx.compose.runtime.remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    onGloballyPositioned { place[0] = it }.pointerInput(dial, spot, shown) {
         awaitEachGesture {
             val down = awaitFirstDown()
+            fun onPage(at: Offset) = place[0]?.takeIf { it.isAttached }?.localToRoot(at) ?: at
+            val from = onPage(down.position)
             if (dial.tags != null || shown.isEmpty()) return@awaitEachGesture
             down.consume() // the post itself doesn't open
             val tag = shown[(down.position.y * shown.size / size.height).toInt().coerceIn(0, shown.lastIndex)]
@@ -306,7 +313,7 @@ private fun Modifier.tagTouch(dial: DialState, spot: TagMotion.Spot, shown: List
                     val taken = c.isConsumed // the phone took the touch away, for its own gesture or a call
                     c.consume()
                     if (!c.pressed) { if (!taken && moved && !dial.cancelling) picked = dial.current; break }
-                    val gone = c.position - down.position
+                    val gone = onPage(c.position) - from
                     dial.cancelling = abs(gone.x) > 150.dp.toPx()
                     if (abs(gone.y) > 5.dp.toPx()) moved = true
                     if (!dial.cancelling) dial.move(gone.y.toDp().value)
