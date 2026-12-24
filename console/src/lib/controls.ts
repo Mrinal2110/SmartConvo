@@ -24,7 +24,7 @@ export const GROUPS: { name: string; sub: string; controls: Control[] }[] = [
     t("home.file_dots", "Dotted line", "Between a post and its files."),
     t("home.show_pinned", "Pinned label", "On posts a community pinned.", fine),
     t("home.show_type_tag", "File type tile", "The PDF, Word or Excel tile.", fine),
-    t("home.show_reason", "Why it’s here", "“Following” above a post.", fine),
+    t("home.show_reason", "Why it’s here", "“Subscribed” above a post.", fine),
     t("home.mark_keywords", "Bold keywords", "The reader’s keywords in bold.", fine),
     t("home.focus_border", "Stronger edge", "On the posts on screen.", fine),
     n("home.desc_lines", "Headline lines", "Lines before a headline is cut, at least 4. 0 shows the post’s name instead.", fine),

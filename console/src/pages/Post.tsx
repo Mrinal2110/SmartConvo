@@ -132,7 +132,7 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
               {own.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}{me && <option value={ME}>{me.name || (me.username ? `@${me.username}` : "Me")}, admin</option>}</select>
               <button type="button" className="b" onClick={create}>New dore page</button></div>
             {as === ME && me && !me.username && <p className="meta">Open dore on your phone once and choose a username. Then you can post as yourself here.</p>}
-            <div className="wbar" style={{ margin: 0 }}><label style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 40 }}><input type="checkbox" className="check" checked={w.tell} onChange={(e) => set({ tell: e.target.checked })} />Tell followers</label>
+            <div className="wbar" style={{ margin: 0 }}><label style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 40 }}><input type="checkbox" className="check" checked={w.tell} onChange={(e) => set({ tell: e.target.checked })} />Tell subscribers</label>
               <span className="sp" /><span className="meta">{need.length > 0 && `Still needs ${need.join(", ")}`}</span><button className="b k" id="c-go" disabled={!!need.length || busy}>{busy ? "Posting" : "Post"}</button></div>
           </div>
           <aside className="prev"><span className="meta">How it looks on Home</span>
