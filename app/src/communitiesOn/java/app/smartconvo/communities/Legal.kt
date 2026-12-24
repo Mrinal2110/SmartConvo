@@ -1,5 +1,6 @@
 package app.smartconvo.communities
 
+import app.smartconvo.ui.ds
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -39,8 +40,8 @@ internal fun LegalPage(name: String, back: () -> Unit) {
             if (text == null && error == null) Spinner()
             error?.let { Status(it, true); PillButton("Try again") { tries++ } }
             text?.lines()?.map(String::trim)?.filter(String::isNotEmpty)?.forEach { line ->
-                if (line.startsWith("# ")) Text(line.drop(2), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 25.sp, color = TextHi, modifier = Modifier.padding(top = 22.dp, bottom = 4.dp))
-                else Text(line, fontSize = 16.sp, lineHeight = 24.sp, color = TextHi, modifier = Modifier.padding(top = 4.dp))
+                if (line.startsWith("# ")) Text(line.drop(2), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 20.ds, color = TextHi, modifier = Modifier.padding(top = 22.dp, bottom = 4.dp))
+                else Text(line, fontSize = 14.ds, lineHeight = 21.ds, color = TextHi, modifier = Modifier.padding(top = 4.dp))
             }
         }
     }

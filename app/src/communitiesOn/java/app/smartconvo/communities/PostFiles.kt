@@ -1,5 +1,6 @@
 package app.smartconvo.communities
 
+import app.smartconvo.ui.ds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -106,9 +107,9 @@ internal fun DeleteFile(p: Publication, f: PostFile) {
     var error by remember(p.id, f.index) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     Box(Modifier.height(48.dp).pressable(label = "Delete this file", enabled = !busy) { asking = true }, contentAlignment = Alignment.CenterStart) {
-        Text(if (busy) "Deleting" else "Delete this file", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Danger)
+        Text(if (busy) "Deleting" else "Delete this file", fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = Danger)
     }
-    error?.let { Text(it, fontSize = 13.sp, color = Danger) }
+    error?.let { Text(it, fontSize = 12.ds, color = Danger) }
     if (asking) app.smartconvo.ui.AskPanel(
         "Delete ${f.name}?", "The post and its comments stay. The file leaves everyone's My Space, and nobody can open or download it. Copies already on someone's phone stay there.",
         "Delete", onClose = { asking = false },
@@ -143,21 +144,21 @@ internal fun PostFiles(host: CommunitiesHost, p: Publication, modifier: Modifier
                     Modifier.width(150.dp).heightIn(min = 72.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Pill else Card2)
                         .pressable(label = "Details of ${x.name}") { at = x.index }.semantics { selected = on }.padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
-                    Text(extOf(p.kind, x.mime), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (on) OnPill.copy(alpha = 0.7f) else Muted)
-                    Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp, color = if (on) OnPill else TextHi, modifier = Modifier.padding(top = 3.dp))
+                    Text(extOf(p.kind, x.mime), fontSize = 12.ds, fontWeight = FontWeight.SemiBold, color = if (on) OnPill.copy(alpha = 0.7f) else Muted)
+                    Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 12.ds, lineHeight = 16.ds, color = if (on) OnPill else TextHi, modifier = Modifier.padding(top = 3.dp))
                 }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             app.smartconvo.ui.TypeSquare(extOf(p.kind, f.mime), width = 40.dp, height = 47.dp)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(f.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp, color = TextHi)
-                Text(if (f.gone) GONE else homeSize(f.size), fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
+                Text(f.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 18.ds, color = TextHi)
+                Text(if (f.gone) GONE else homeSize(f.size), fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 2.dp))
             }
         }
         val admin = Seen.communities[p.communityId]?.isAdmin == true
         if (f.gone) {
-            Text("The person who posted this file deleted it. The post and its comments stay.", fontSize = 14.sp, lineHeight = 20.sp, color = Muted, modifier = Modifier.padding(top = 14.dp))
+            Text("The person who posted this file deleted it. The post and its comments stay.", fontSize = 12.ds, lineHeight = 17.ds, color = Muted, modifier = Modifier.padding(top = 14.dp))
             return@Column
         }
         val look = HomeCache.look ?: HomeLook()
@@ -174,19 +175,19 @@ internal fun PostFiles(host: CommunitiesHost, p: Publication, modifier: Modifier
         )
         small.chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { (label, value) -> Column(Modifier.weight(1f)) { Text(label, fontSize = 12.sp, color = Muted); Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextHi) } }
+                row.forEach { (label, value) -> Column(Modifier.weight(1f)) { Text(label, fontSize = 12.ds, color = Muted); Text(value, fontSize = 12.ds, fontWeight = FontWeight.SemiBold, color = TextHi) } }
                 repeat(4 - row.size) { Box(Modifier.weight(1f)) }
             }
         }
         if (look.showFileKeywords && f.keywords.isNotEmpty()) FlowRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            f.keywords.take(5).forEach { Text(it, fontSize = 13.sp, color = TextHi, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Card2).padding(horizontal = 10.dp, vertical = 6.dp)) }
+            f.keywords.take(5).forEach { Text(it, fontSize = 12.ds, color = TextHi, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Card2).padding(horizontal = 10.dp, vertical = 6.dp)) }
         }
         val key = "${p.id}|${f.index}"
         val running = key in Downloads.running
         val onPhone = Links.forFile(p.id, f.index)?.let { host.vm.document(it.docId) } != null
         val saved = Saves.has(p.id, f.index)
         if (running) LinearProgressIndicator(Modifier.padding(top = 12.dp).fillMaxWidth().height(3.dp).clip(CircleShape), color = Pill, trackColor = Card2)
-        Downloads.problems[key]?.let { Text(it, fontSize = 13.sp, color = Danger, modifier = Modifier.padding(top = 8.dp)) }
+        Downloads.problems[key]?.let { Text(it, fontSize = 12.ds, color = Danger, modifier = Modifier.padding(top = 8.dp)) }
         Row(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SheetButton("Read", primary = false, modifier = Modifier.weight(1f)) { onRead(f.index) }
             SheetButton(if (saved) "Saved" else "Save", primary = !saved, modifier = Modifier.weight(1f)) { Saves.toggle(p, f) }

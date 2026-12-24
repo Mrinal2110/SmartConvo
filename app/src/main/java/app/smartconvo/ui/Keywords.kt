@@ -123,7 +123,7 @@ internal fun PostHashtags(suggested: List<String>, picked: List<String>, onChang
         }
     }
     Overline("Hashtags")
-    Text("People find your post by these. Tap up to ${Hashtags.MAX_ON_POST}.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 10.dp))
+    Text("People find your post by these. Tap up to ${Hashtags.MAX_ON_POST}.", color = Muted, fontSize = 12.ds, modifier = Modifier.padding(bottom = 10.dp))
     Chips((picked + suggested).distinct())
     if (all) {
         KitField(find, { find = it.take(40) }, "Find a hashtag", Modifier.padding(top = 12.dp))

@@ -131,7 +131,7 @@ internal fun ArticlePoster(p: Publication, modifier: Modifier = Modifier, onOpen
     val high = if (p.hasCover) 340.dp else 0.dp
     Box(modifier.clip(RoundedCornerShape(20.dp)).pressable(label = "Read ${p.title}", onClick = onOpen)) {
         Block(kindOf(p), minutesOf(p), p.title, rememberPicture(p, high), p.hasCover, top = 22.dp, high = high) { ink ->
-            if (p.description.isNotBlank()) Text(p.description, fontFamily = BookSerif, fontSize = 16.ds, lineHeight = 23.ds, color = ink.copy(alpha = 0.94f), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
+            if (p.description.isNotBlank()) Text(p.description, fontFamily = BookSerif, fontSize = 15.ds, lineHeight = 22.ds, color = ink.copy(alpha = 0.94f), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
         }
     }
 }
@@ -141,8 +141,8 @@ internal fun minutesOf(p: Publication): Int = ArticleText.minutes((p.size / 6).t
 
 /** The paragraphs and headings, on the page or in the preview. */
 private fun LazyListScope.words(parts: List<Para>) = itemsIndexed(parts) { i, part ->
-    if (part.heading) Text(part.text, fontFamily = Headline, fontWeight = FontWeight.Bold, fontSize = 25.ds, lineHeight = 28.ds, color = TextHi, modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = if (i == 0) 0.dp else 18.dp, bottom = 10.dp).semantics { heading() })
-    else Text(part.text, fontFamily = BookSerif, fontSize = 18.ds, lineHeight = 28.ds, color = TextHi, modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp))
+    if (part.heading) Text(part.text, fontFamily = Headline, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 25.ds, color = TextHi, modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = if (i == 0) 0.dp else 18.dp, bottom = 10.dp).semantics { heading() })
+    else Text(part.text, fontFamily = BookSerif, fontSize = 15.ds, lineHeight = 23.ds, color = TextHi, modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp))
 }
 
 /** An article as readers see it, before it is posted. */
@@ -197,7 +197,7 @@ internal fun ArticleView(post: Publication, open: (route: String, arg: String) -
             item(key = "top") {
                 Block(kindOf(p), parts?.let { ArticleText.minutes(ArticleText.words(it)) } ?: minutesOf(p), p.title, rememberPicture(p, 460.dp), p.hasCover, top = status + BAR_HEIGHT + 34.dp, high = if (p.hasCover) 460.dp else 0.dp) { ink ->
                     Row(Modifier.padding(top = 10.dp).pressable(label = "Open ${p.byline}") { if (p.personal) open("person", p.communityHandle) else open("community", p.communityId) }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(p.byline, fontSize = 14.5.ds, fontWeight = FontWeight.SemiBold, color = ink)
+                        Text(p.byline, fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = ink)
                         Verified(p.verified)
                     }
                 }
@@ -220,7 +220,7 @@ internal fun ArticleView(post: Publication, open: (route: String, arg: String) -
                         rail.forEach { i ->
                             val on = i == now
                             Box(Modifier.height(44.dp).pressable(label = "Go to ${text[i].text}") { scope.launch { if (still) list.scrollToItem(i + LEAD, -barPx.toInt()) else list.animateScrollToItem(i + LEAD, -barPx.toInt()) } }.semantics { selected = on }, contentAlignment = Alignment.Center) {
-                                Text(text[i].text.let { if (it.length > 28) it.take(27).trimEnd() + "…" else it }, fontSize = 14.5.ds, fontWeight = FontWeight.SemiBold, color = if (on) TextHi else Muted, maxLines = 1)
+                                Text(text[i].text.let { if (it.length > 28) it.take(27).trimEnd() + "…" else it }, fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = if (on) TextHi else Muted, maxLines = 1)
                             }
                         }
                     }
@@ -246,7 +246,7 @@ internal fun CommentsLine(p: Publication, modifier: Modifier = Modifier, onOpen:
         Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).pressable(label = "Open the comments", onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.nk_chat), null, Modifier.size(20.dp), tint = TextHi)
-            Text(if (n == 0) "Comments" else count(n, "comment"), fontSize = 15.ds, fontWeight = FontWeight.Medium, color = TextHi, modifier = Modifier.weight(1f).padding(start = 12.dp))
+            Text(if (n == 0) "Comments" else count(n, "comment"), fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi, modifier = Modifier.weight(1f).padding(start = 12.dp))
             Icon(painterResource(R.drawable.nk_next), null, Modifier.size(18.dp), tint = Muted)
         }
     }

@@ -1,5 +1,6 @@
 package app.smartconvo.communities
 
+import app.smartconvo.ui.ds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,8 +93,8 @@ internal fun ActivityPage(host: CommunitiesHost) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(noticeText(n), fontSize = 16.sp, lineHeight = 22.sp, fontWeight = if (n.read) FontWeight.Normal else FontWeight.SemiBold, color = TextHi)
-                        Text(ago(n.createdAt), fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
+                        Text(noticeText(n), fontSize = 14.ds, lineHeight = 19.ds, fontWeight = if (n.read) FontWeight.Normal else FontWeight.SemiBold, color = TextHi)
+                        Text(ago(n.createdAt), fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 2.dp))
                     }
                     if (!n.read) { Spacer(Modifier.width(12.dp)); Box(Modifier.size(8.dp).clip(CircleShape).background(Pill)) }
                 }

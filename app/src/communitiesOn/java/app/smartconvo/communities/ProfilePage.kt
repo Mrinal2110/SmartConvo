@@ -1,5 +1,6 @@
 package app.smartconvo.communities
 
+import app.smartconvo.ui.ds
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
@@ -141,7 +142,7 @@ internal fun ProfilePage(host: CommunitiesHost) {
                             }
                         })
                         ProfileLines(me?.bio.orEmpty(), me?.place.orEmpty(), me?.since)
-                        if (me != null) Text("Edit profile", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(top = 2.dp).pressable(label = "Edit profile") { editing = true }.padding(vertical = 14.dp))
+                        if (me != null) Text("Edit profile", fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(top = 2.dp).pressable(label = "Edit profile") { editing = true }.padding(vertical = 14.dp))
                         ConfirmEmailBanner()
                         if (me == null && error == null) Spinner()
                         Status(error, true)
@@ -156,19 +157,19 @@ internal fun ProfilePage(host: CommunitiesHost) {
                     item(key = "posts") {
                         Column {
                             Head("Your posts")
-                            if (posts.none { it.status != "draft" && it.id !in PostActs.deleted }) Text("Nothing posted yet.", fontSize = 14.sp, color = Muted)
+                            if (posts.none { it.status != "draft" && it.id !in PostActs.deleted }) Text("Nothing posted yet.", fontSize = 12.ds, color = Muted)
                         }
                     }
                     items(posts.filter { it.status != "draft" && it.id !in PostActs.deleted }.take(if (allPosts) 30 else 5), key = { "o" + it.id }) { p ->
                         PublicationRow(p, note = when (p.status) { "waiting" -> "We look at this before it goes up"; "private" -> "Only you see this"; "hidden", "removed" -> "Taken down"; else -> null }) { host.open("publication", p.id) }
                     }
                     if (!allPosts && posts.size > 5) item(key = "moreposts") {
-                        Text("Show more", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.pressable(label = "Show more of your posts") { allPosts = true }.padding(vertical = 13.dp))
+                        Text("Show more", fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.pressable(label = "Show more of your posts") { allPosts = true }.padding(vertical = 13.dp))
                     }
                 }
                 if (me != null && open) {
                     item(key = "com") { Head("Communities") }
-                    if (me.communities.isEmpty()) item(key = "nocom") { Text("You don't run any communities yet.", fontSize = 14.sp, color = Muted) }
+                    if (me.communities.isEmpty()) item(key = "nocom") { Text("You don't run any communities yet.", fontSize = 12.ds, color = Muted) }
                     items(me.communities, key = { "c" + it.id }) { c -> CommunityRow(c) { host.open("community", c.id) } }
                 }
                 if (drafts > 0) item(key = "drafts") {
@@ -182,8 +183,8 @@ internal fun ProfilePage(host: CommunitiesHost) {
                             }.padding(horizontal = 16.dp, vertical = 15.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(if (drafts == 1) "1 unfinished upload" else "$drafts unfinished uploads", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = TextHi, modifier = Modifier.weight(1f))
-                        Text("Finish", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi)
+                        Text(if (drafts == 1) "1 unfinished upload" else "$drafts unfinished uploads", fontWeight = FontWeight.SemiBold, fontSize = 14.ds, color = TextHi, modifier = Modifier.weight(1f))
+                        Text("Finish", fontWeight = FontWeight.Bold, fontSize = 14.ds, color = TextHi)
                     }
                 }
                 week?.let { w -> item(key = "week") { ThisWeek(w) { host.open("publication", it) } } }
@@ -204,7 +205,7 @@ internal fun ProfilePage(host: CommunitiesHost) {
 /** A heading on a profile: the same space above each one. */
 @Composable
 internal fun Head(text: String) {
-    Text(text, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi, modifier = Modifier.padding(top = 28.dp, bottom = 8.dp))
+    Text(text, fontWeight = FontWeight.Bold, fontSize = 14.ds, color = TextHi, modifier = Modifier.padding(top = 28.dp, bottom = 8.dp))
 }
 
 private val TYPE_NAMES = listOf("pdf" to "PDF", "word" to "Word", "sheet" to "Sheets", "slides" to "Slides", "book" to "Books", "text" to "Text", "picture" to "Pictures", "other" to "Other")
@@ -246,8 +247,8 @@ private fun Grid(rows: List<Pair<String, String>>) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 three.forEach { (n, label) ->
                     Column(Modifier.weight(1f)) {
-                        Text(n, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = TextHi)
-                        Text(label, fontSize = 13.sp, lineHeight = 17.sp, color = Muted)
+                        Text(n, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds, color = TextHi)
+                        Text(label, fontSize = 12.ds, lineHeight = 16.ds, color = Muted)
                     }
                 }
             }
@@ -261,13 +262,13 @@ private fun Grid(rows: List<Pair<String, String>>) {
 private fun ThisWeek(w: MyWeek, open: (String) -> Unit) {
     Column {
         Head("This week")
-        Text("Only you can see this.", fontSize = 14.sp, color = Muted)
+        Text("Only you can see this.", fontSize = 12.ds, color = Muted)
         androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), maxItemsInEachRow = 2, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             listOf("new followers" to w.followers, "joined your communities" to w.joined, "found useful" to w.useful, "saved" to w.saves, "doubts" to w.doubts).forEach { (label, n) ->
                 Column(Modifier.weight(1f)) {
-                    Text("${n.first}", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 21.sp, color = TextHi)
-                    Text(label, fontSize = 14.sp, color = TextHi)
-                    Text("${n.second} last week", fontSize = 13.sp, color = Muted)
+                    Text("${n.first}", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds, color = TextHi)
+                    Text(label, fontSize = 13.ds, color = TextHi)
+                    Text("${n.second} last week", fontSize = 12.ds, color = Muted)
                 }
             }
             Spacer(Modifier.weight(1f)) // five numbers: the last one keeps its half
@@ -276,8 +277,8 @@ private fun ThisWeek(w: MyWeek, open: (String) -> Unit) {
             Head("Most useful")
             w.top.forEach { (id, title, n) ->
                 Row(Modifier.fillMaxWidth().pressable { open(id) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, fontSize = 15.sp, color = TextHi, modifier = Modifier.weight(1f))
-                    Text("$n", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextHi, modifier = Modifier.padding(start = 12.dp))
+                    Text(title, fontSize = 14.ds, color = TextHi, modifier = Modifier.weight(1f))
+                    Text("$n", fontSize = 14.ds, fontWeight = FontWeight.Bold, color = TextHi, modifier = Modifier.padding(start = 12.dp))
                 }
             }
         }
@@ -303,12 +304,12 @@ private fun EditProfile(host: CommunitiesHost, me: Profile?, done: () -> Unit) {
         check = runCatching { Api.usernameAvailable(username) }.getOrNull()
     }
     Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-        Text("Edit profile", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+        Text("Edit profile", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds)
         Overline("Name")
         KitField(name, { name = it.take(60) }, "Your name")
         Overline("Username")
         KitField(username, { username = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' }.take(30) }, "username", prefix = "@",
-            trailing = { check?.let { (ok, why) -> Text(if (ok) "✓ available" else (why ?: "taken"), fontSize = 13.sp, color = if (ok) app.smartconvo.ui.Ok else app.smartconvo.ui.Danger) } })
+            trailing = { check?.let { (ok, why) -> Text(if (ok) "✓ available" else (why ?: "taken"), fontSize = 12.ds, color = if (ok) app.smartconvo.ui.Ok else app.smartconvo.ui.Danger) } })
         Overline("Bio")
         KitField(bio, { bio = it.take(160) }, "One line about you", minLines = 2)
         Overline("Place")
@@ -333,8 +334,8 @@ private fun MenuRow(icon: Int, label: String, note: String? = null, strong: Bool
         Row(Modifier.fillMaxWidth().pressable(label = label, onClick = onClick).padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(icon), null, Modifier.size(20.dp), tint = TextHi)
             Spacer(Modifier.width(14.dp))
-            Text(label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = TextHi, modifier = Modifier.weight(1f))
-            if (note != null) Text(note, fontSize = 13.sp, fontWeight = if (strong) FontWeight.Bold else FontWeight.Normal, color = if (strong) GoldText else Muted)
+            Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, color = TextHi, modifier = Modifier.weight(1f))
+            if (note != null) Text(note, fontSize = 12.ds, fontWeight = if (strong) FontWeight.Bold else FontWeight.Normal, color = if (strong) GoldText else Muted)
             Icon(painterResource(R.drawable.nk_next), null, Modifier.padding(start = 6.dp).size(16.dp), tint = Muted)
         }
         Hairline()

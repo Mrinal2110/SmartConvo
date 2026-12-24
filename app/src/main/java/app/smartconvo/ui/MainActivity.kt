@@ -146,8 +146,8 @@ internal fun AddChoice(icon: Int, title: String, subtitle: String, onClick: () -
         Icon(androidx.compose.ui.res.painterResource(icon), null, Modifier.size(24.dp), tint = GoldText)
         Spacer(Modifier.width(18.dp))
         Column {
-            Text(title, fontSize = 17.sp, fontFamily = Serif, fontWeight = FontWeight.Bold)
-            Text(subtitle, fontSize = 14.sp, color = Muted)
+            Text(title, fontSize = 15.ds, fontFamily = Serif, fontWeight = FontWeight.Bold)
+            Text(subtitle, fontSize = 12.ds, color = Muted)
         }
     }
     Hairline()

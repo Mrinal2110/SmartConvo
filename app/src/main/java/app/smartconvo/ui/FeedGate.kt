@@ -138,8 +138,8 @@ internal fun FeedSheet(onClose: () -> Unit, onOpened: () -> Unit) {
     Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                Text("Open your feed", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 27.sp)
-                Text("We need a few details first. You do this only once.", fontSize = 15.sp, lineHeight = 21.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+                Text("Open your feed", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 26.ds)
+                Text("We need a few details first. You do this only once.", fontSize = 14.ds, lineHeight = 20.ds, color = Muted, modifier = Modifier.padding(top = 4.dp))
             }
             KitIconButton(app.smartconvo.R.drawable.nk_close, "Close", onClick = onClose)
         }
@@ -148,10 +148,10 @@ internal fun FeedSheet(onClose: () -> Unit, onOpened: () -> Unit) {
             val email = v["email"].orEmpty()
             if (!editName && (name.isNotEmpty() || email.isNotEmpty())) Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    if (name.isNotEmpty()) Text(name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    if (email.isNotEmpty()) Text(email, fontSize = 14.sp, color = Muted)
+                    if (name.isNotEmpty()) Text(name, fontWeight = FontWeight.SemiBold, fontSize = 14.ds)
+                    if (email.isNotEmpty()) Text(email, fontSize = 12.ds, color = Muted)
                 }
-                if ("first_name" !in shown) Text("Change", fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                if ("first_name" !in shown) Text("Change", fontWeight = FontWeight.SemiBold, fontSize = 14.ds,
                     modifier = Modifier.pressable(label = "Change your name") { editName = true }.padding(vertical = 12.dp, horizontal = 8.dp))
             }
             Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -163,14 +163,14 @@ internal fun FeedSheet(onClose: () -> Unit, onOpened: () -> Unit) {
                             else -> KitField(v[k].orEmpty(), { set(k, it.take(if (k == "mobile") 20 else 40)) }, label,
                                 keyboard = if (k == "mobile") KeyboardOptions(keyboardType = KeyboardType.Phone) else KeyboardOptions(capitalization = KeyboardCapitalization.Words))
                         }
-                        wrong[k]?.let { Text(it, fontSize = 13.sp, color = Danger, modifier = Modifier.padding(start = 4.dp, top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
+                        wrong[k]?.let { Text(it, fontSize = 12.ds, color = Danger, modifier = Modifier.padding(start = 4.dp, top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
                     }
                 }
             }
         } else if (problem == null) Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), color = Muted, strokeWidth = 2.dp)
         }
-        problem?.let { Text(it, fontSize = 14.sp, color = Danger, modifier = Modifier.padding(top = 12.dp)) }
+        problem?.let { Text(it, fontSize = 13.ds, color = Danger, modifier = Modifier.padding(top = 12.dp)) }
         Spacer(Modifier.heightIn(min = 16.dp))
         if (d == null) { if (problem != null) PillButton("Try again", modifier = Modifier.fillMaxWidth()) { again++ } }
         else PillButton("Open feed", modifier = Modifier.fillMaxWidth(), visual = 50.dp, enabled = !busy, busy = busy) {
@@ -202,7 +202,7 @@ internal fun Choice(label: String, value: String, options: List<String>, labelle
             KitField(value, {}, label, enabled = false, labelled = labelled, trailing = { Icon(painterResource(app.smartconvo.R.drawable.nk_down), null, Modifier.size(18.dp), tint = Muted) })
         }
         DropdownMenu(open, { open = false }, Modifier.heightIn(max = 320.dp), containerColor = Card) {
-            options.forEach { o -> DropdownMenuItem({ Text(o, fontSize = 16.sp, color = TextHi) }, onClick = { open = false; onPick(o) }) }
+            options.forEach { o -> DropdownMenuItem({ Text(o, fontSize = 14.ds, color = TextHi) }, onClick = { open = false; onPick(o) }) }
         }
     }
 }

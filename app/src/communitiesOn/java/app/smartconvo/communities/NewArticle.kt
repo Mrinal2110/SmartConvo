@@ -124,7 +124,7 @@ private class HeadingLook(val ink: Color, val quiet: Color) : VisualTransformati
         var at = 0
         text.text.split('\n').forEach { line ->
             if (line.startsWith(NewArticle.MARK)) {
-                addStyle(SpanStyle(fontFamily = Headline, fontWeight = FontWeight.Bold, fontSize = 23.ds, color = ink), at, at + line.length)
+                addStyle(SpanStyle(fontFamily = Headline, fontWeight = FontWeight.Bold, fontSize = 22.ds, color = ink), at, at + line.length)
                 addStyle(SpanStyle(color = quiet), at, at + NewArticle.MARK.length)
             }
             at += line.length + 1
@@ -172,7 +172,7 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
                     if (t != null && t !in a.tags && a.tags.size < Hashtags.MAX_ON_POST) { a.tags += t; a.own += t; a.cut -= t }
                     t != null
                 }
-                Text("By posting you say this is yours to share.", fontSize = 13.ds, lineHeight = 18.ds, color = Muted, modifier = Modifier.padding(top = 18.dp, bottom = 14.dp))
+                Text("By posting you say this is yours to share.", fontSize = 12.ds, lineHeight = 17.ds, color = Muted, modifier = Modifier.padding(top = 18.dp, bottom = 14.dp))
             }
             PillButton(if (busy) "Posting" else "Post", modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp), visual = 52.dp, busy = busy, enabled = !busy && Dore.verified.value) {
                 focus.clearFocus()
@@ -193,7 +193,7 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
         KitTop("New article", { host.back() }, edge = 18.dp)
         Column(Modifier.weight(1f).verticalScroll(writing)) {
             ConfirmEmailBanner()
-            val big = TextStyle(fontFamily = Headline, fontWeight = FontWeight.Bold, fontSize = 32.ds, lineHeight = 35.ds, color = TextHi)
+            val big = TextStyle(fontFamily = Headline, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 24.ds, color = TextHi)
             BasicTextField(
                 a.title, { a.title = it.replace("\n", " ").take(120) }, Modifier.fillMaxWidth().padding(top = 8.dp).semantics { contentDescription = "Title" }, textStyle = big, cursorBrush = SolidColor(TextHi),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = androidx.compose.ui.text.input.ImeAction.Next),
@@ -205,7 +205,7 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
                     CircleButton(R.drawable.nk_close, "Take out the picture", Modifier.align(Alignment.TopEnd).padding(10.dp), fill = ON_PICTURE, ink = Color.White) { a.picture = null }
                 }
             }
-            val book = TextStyle(fontFamily = BookSerif, fontSize = 18.ds, lineHeight = 27.ds, color = TextHi)
+            val book = TextStyle(fontFamily = BookSerif, fontSize = 15.ds, lineHeight = 22.ds, color = TextHi)
             BasicTextField(
                 a.body, { a.body = it }, Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 20.dp).semantics { contentDescription = "Your text" }, textStyle = book, minLines = 8, cursorBrush = SolidColor(TextHi),
                 visualTransformation = HeadingLook(TextHi, Muted), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -245,8 +245,8 @@ internal val ON_PICTURE = Color(0xB8141619)
 private fun Tool(icon: Int?, name: String, onClick: () -> Unit) = Row(
     Modifier.height(48.dp).pressable(label = name, onClick = onClick), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
 ) {
-    if (icon == null) Text("H", fontSize = 16.ds, fontWeight = FontWeight.Bold, color = TextHi) else Icon(painterResource(icon), null, Modifier.size(18.dp), tint = TextHi)
-    Text(name, fontSize = 14.5.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
+    if (icon == null) Text("H", fontSize = 14.ds, fontWeight = FontWeight.Bold, color = TextHi) else Icon(painterResource(icon), null, Modifier.size(18.dp), tint = TextHi)
+    Text(name, fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
 }
 
 /** Under whose name it goes out: the person's own, or a community they run. */

@@ -1,5 +1,6 @@
 package app.smartconvo.communities
 
+import app.smartconvo.ui.ds
 import android.app.Application
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -33,7 +34,7 @@ object CommunitiesEntry {
     fun saveEdit(id: String, name: String, body: String?) {}
     /** Only text can be pasted here, so it is shown as it is. */
     @Composable fun Preview(ending: String, body: String, onProblem: (String) -> Unit) = androidx.compose.material3.Text(
-        body, fontSize = 14.sp, color = app.smartconvo.ui.TextHi, modifier = Modifier.padding(16.dp),
+        body, fontSize = 13.ds, color = app.smartconvo.ui.TextHi, modifier = Modifier.padding(16.dp),
     )
     fun unsave(id: String) {}
     fun dropBookmark(docId: String): (() -> Unit)? = null

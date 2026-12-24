@@ -216,7 +216,7 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, testing: Boolean = fal
                 Spacer(Modifier.width(BAR_GAP))
                 Column(Modifier.weight(1f)) {
                     // Testing view (kit 05): the page is "What dore read", with the document under it.
-                    Text(if (testing) "What dore read" else displayTitle(doc.name), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 19.ds, color = tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (testing) "What dore read" else displayTitle(doc.name), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 18.ds, color = tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val left = app.smartconvo.engine.voice.ListenScript.minutesLeft(parts, 0, 1f)
                     Text(listOfNotNull(if (testing) displayTitle(doc.name) else null, pageNow?.let { "${partLabel(doc.format, it)} of ${doc.pageCount}" } ?: partCount(doc.format, doc.pageCount ?: 1), if (testing) null else app.smartconvo.communities.CommunitiesEntry.sourceOf(doc.docId) ?: "My Space", if (parts.isNotEmpty()) app.smartconvo.engine.voice.ListenScript.durationLabel(left) + " listen" else null).joinToString(" · "), fontSize = 12.ds, lineHeight = 16.ds, color = tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -228,7 +228,7 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, testing: Boolean = fal
                 Box(
                     Modifier.size(BAR_BUTTON).clip(androidx.compose.foundation.shape.CircleShape).background(Pill).clickable(onClickLabel = "Reading appearance") { sheet = "look" },
                     contentAlignment = Alignment.Center,
-                ) { Text("Aa", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = OnPill) }
+                ) { Text("Aa", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.ds, color = OnPill) }
             }
             // How far through the file you are.
             val progress = if (items.isEmpty()) 0f else ((state.firstVisibleItemIndex - head).coerceAtLeast(0) + 1f) / items.size
@@ -264,7 +264,7 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, testing: Boolean = fal
                 if (p != null) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                     if (!follow && p.playing) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Text(
-                            "Back to the voice", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = OnPill,
+                            "Back to the voice", fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = OnPill,
                             modifier = Modifier.padding(bottom = 8.dp).clip(RoundedCornerShape(50)).background(Pill).clickable { follow = true }.padding(horizontal = 16.dp, vertical = 9.dp),
                         )
                     }
@@ -276,7 +276,7 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, testing: Boolean = fal
                 ) {
                     Icon(kit(app.smartconvo.R.drawable.nk_listen), null, Modifier.size(18.dp), tint = OnPill)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (vm.listenPlace(doc.docId) > 0) "Resume listening" else "Listen", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = OnPill)
+                    Text(if (vm.listenPlace(doc.docId) > 0) "Resume listening" else "Listen", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.ds, color = OnPill)
                 }
             }
         }
@@ -284,7 +284,7 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, testing: Boolean = fal
         menuFor?.let { b ->
             app.smartconvo.ui.Panel(onDismissRequest = { menuFor = null }, containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
                 Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-                    Text(b.text, fontSize = 14.sp, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 10.dp))
+                    Text(b.text, fontSize = 12.ds, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 10.dp))
                     SheetAction(app.smartconvo.R.drawable.nk_listen, "Listen from here") { menuFor = null; listen(b.ordinal) }
                     SheetAction(app.smartconvo.R.drawable.nk_flag, if (b.ordinal in marks) "Remove bookmark" else "Bookmark this passage") { vm.toggleBookmark(doc.docId, b.ordinal); menuFor = null }
                     SheetAction(app.smartconvo.R.drawable.nk_copy, "Copy text") {
@@ -301,16 +301,16 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, testing: Boolean = fal
             }
             "marks" -> app.smartconvo.ui.Panel(onDismissRequest = { sheet = null }, containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
                 Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-                    Text("Bookmarks", style = Type.title.copy(fontSize = 20.sp))
+                    Text("Bookmarks", style = Type.panel)
                     val list = doc.blocks.filter { it.ordinal in marks }
-                    if (list.isEmpty()) Text("Long-press a passage and choose Bookmark to keep your place in it.", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
+                    if (list.isEmpty()) Text("Long-press a passage and choose Bookmark to keep your place in it.", fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 8.dp))
                     for (b in list) Column(
                         Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(Card2)
                             .clickable { sheet = null; val idx = itemOf(b.ordinal); if (idx >= 0) scope.launch { state.animateScrollToItem((idx + head - 1).coerceAtLeast(0)) } }
                             .padding(12.dp),
                     ) {
-                        b.locator.page?.let { Text(partLabel(doc.format, it), fontSize = 12.sp, color = Muted) }
-                        Text(b.text, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        b.locator.page?.let { Text(partLabel(doc.format, it), fontSize = 12.ds, color = Muted) }
+                        Text(b.text, fontSize = 13.ds, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -323,7 +323,7 @@ private fun SheetAction(icon: Int, label: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(kit(icon), null, Modifier.size(20.dp), tint = GoldText)
         Spacer(Modifier.width(14.dp))
-        Text(label, fontSize = 16.sp, fontFamily = Serif, fontWeight = FontWeight.SemiBold)
+        Text(label, fontSize = 14.ds, fontFamily = Serif, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -335,16 +335,16 @@ private fun FindBar(query: String, onQuery: (String) -> Unit, count: Int?, at: I
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.foundation.text.BasicTextField(
             query, onQuery, singleLine = true,
-            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = TextHi),
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.ds, color = TextHi),
             cursorBrush = androidx.compose.ui.graphics.SolidColor(Pill),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onNext() }),
             modifier = Modifier.weight(1f).focusRequester(focus).clip(RoundedCornerShape(50)).background(Card).padding(horizontal = 16.dp, vertical = 12.dp),
-            decorationBox = { inner -> Box { if (query.isEmpty()) Text("Find in this file", color = Muted, fontSize = 16.sp); inner() } },
+            decorationBox = { inner -> Box { if (query.isEmpty()) Text("Find in this file", color = Muted, fontSize = 14.ds); inner() } },
         )
         Text(
             when (count) { null -> ""; 0 -> "None"; else -> "${at + 1} of $count" },
-            fontSize = 13.sp, color = Muted, modifier = Modifier.padding(horizontal = 8.dp),
+            fontSize = 12.ds, color = Muted, modifier = Modifier.padding(horizontal = 8.dp),
         )
         KitIconButton(app.smartconvo.R.drawable.nk_up, "Previous match", onClick = onPrev)
         KitIconButton(app.smartconvo.R.drawable.nk_down, "Next match", onClick = onNext)
@@ -356,16 +356,16 @@ private fun FindBar(query: String, onQuery: (String) -> Unit, count: Int?, at: I
 @Composable
 private fun LookSheet(vm: AppViewModel) {
     Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-        Text("Reading appearance", style = Type.title.copy(fontSize = 20.sp))
+        Text("Reading appearance", style = Type.panel)
         Overline("Text size")
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("A", fontSize = 14.sp, color = Muted)
+            Text("A", fontSize = 12.ds, color = Muted)
             androidx.compose.material3.Slider(
                 value = vm.readerTextSize, onValueChange = { vm.updateReaderLook(size = it) }, valueRange = 13f..26f, steps = 12,
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                 colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = Pill, activeTrackColor = Pill, inactiveTrackColor = Card2),
             )
-            Text("A", fontSize = 24.sp, color = Muted)
+            Text("A", fontSize = 22.ds, color = Muted)
         }
         Overline("Line spacing")
         val spacings = listOf(1.35f to "Compact", 1.6f to "Normal", 1.9f to "Airy")
@@ -375,7 +375,7 @@ private fun LookSheet(vm: AppViewModel) {
         KitChips(tones.map { it.second }, tones.indexOfFirst { it.first == vm.readerTone }) { vm.updateReaderLook(tone = tones[it].first) }
         val t = readerTone(vm.readerTone)
         Text(
-            "The tenant will pay the rent on or before the 5th of each month.", fontSize = vm.readerTextSize.sp, lineHeight = (vm.readerTextSize * vm.readerSpacing).sp, color = t.text,
+            "The tenant will pay the rent on or before the 5th of each month.", fontSize = vm.readerTextSize.ds, lineHeight = (vm.readerTextSize * vm.readerSpacing).ds, color = t.text,
             modifier = Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.bg).padding(16.dp),
         )
     }
@@ -404,14 +404,14 @@ internal fun ListenBar(p: app.smartconvo.voice.ReadAloud, onSpeed: (Float) -> Un
                     p.sleepAt != null -> " · sleep on"
                     else -> ""
                 },
-                fontSize = 12.sp, color = Muted, maxLines = 1,
+                fontSize = 12.ds, color = Muted, maxLines = 1,
             )
         }
-        if (p.failed) Text("No voice is installed on this phone. Add one in Settings → Voice.", fontSize = 13.sp, color = Danger, modifier = Modifier.padding(top = 6.dp))
+        if (p.failed) Text("No voice is installed on this phone. Add one in Settings → Voice.", fontSize = 12.ds, color = Danger, modifier = Modifier.padding(top = 6.dp))
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Box {
                 Text(
-                    app.smartconvo.voice.ReadAloud.speedLabel(p.rate), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextHi,
+                    app.smartconvo.voice.ReadAloud.speedLabel(p.rate), fontSize = 13.ds, fontWeight = FontWeight.Bold, color = TextHi,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(Card2).clickable(onClickLabel = "Speed") { speedMenu = true }.padding(horizontal = 12.dp, vertical = 9.dp),
                 )
                 androidx.compose.material3.DropdownMenu(speedMenu, { speedMenu = false }, containerColor = Card) {
@@ -466,8 +466,8 @@ private fun Passage(
     }
     Box {
         when (b.kind) {
-            BlockKind.HEADING -> Text(shown, mod.padding(top = 14.dp), style = Type.title.copy(fontSize = (textSize + 8).sp, lineHeight = ((textSize + 8) * 1.25f).sp), color = text)
-            else -> Text(shown, mod, fontSize = textSize.sp, lineHeight = (textSize * spacing).sp, color = text.copy(alpha = 0.92f))
+            BlockKind.HEADING -> Text(shown, mod.padding(top = 14.dp), style = Type.title.copy(fontSize = (textSize + 7).ds, lineHeight = ((textSize + 7) * 1.25f).ds), color = text)
+            else -> Text(shown, mod, fontSize = textSize.ds, lineHeight = (textSize * spacing).ds, color = text.copy(alpha = 0.92f))
         }
         if (bookmarked) Icon(kit(app.smartconvo.R.drawable.nk_flag), "Bookmarked", Modifier.align(Alignment.TopEnd).padding(top = 6.dp).size(14.dp), tint = GoldText)
     }
@@ -477,8 +477,8 @@ private fun Passage(
 @Composable
 private fun PictureNote(kind: app.smartconvo.engine.structure.PageKinds.Kind) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(16.dp)).background(Card).padding(16.dp)) {
-        Text(kind.word.replaceFirstChar { it.uppercase() } + " page", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextHi)
-        Text("This page is a picture. Open the original to see it.", fontSize = 13.sp, color = Muted, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
+        Text(kind.word.replaceFirstChar { it.uppercase() } + " page", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
+        Text("This page is a picture. Open the original to see it.", fontSize = 12.ds, color = Muted, lineHeight = 18.ds, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -496,7 +496,7 @@ private fun TableView(rows: List<List<String>>, marked: Boolean) {
                     for (c in 0 until cols) {
                         Text(
                             row.getOrElse(c) { "" }, Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 6.dp),
-                            fontSize = 13.sp, fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal,
+                            fontSize = 12.ds, fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (r == 0) TextHi else TextHi.copy(alpha = 0.85f),
                         )
                     }
@@ -516,7 +516,7 @@ private fun TableView(rows: List<List<String>>, marked: Boolean) {
                     for (c in 0 until cols) {
                         Text(
                             row.getOrElse(c) { "" }, Modifier.widthIn(min = 72.dp, max = 220.dp).padding(horizontal = 8.dp, vertical = 6.dp),
-                            fontSize = 13.sp, fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal,
+                            fontSize = 12.ds, fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (r == 0) TextHi else TextHi.copy(alpha = 0.85f),
                         )
                     }
@@ -537,7 +537,7 @@ private fun TestingHead(doc: DocumentRevision, items: List<ReadItem>) {
     ) {
         Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(Gold))
         Spacer(Modifier.width(10.dp))
-        Text("Testing view · turn off in Settings", fontSize = 13.sp, color = TextHi)
+        Text("Testing view · turn off in Settings", fontSize = 12.ds, color = TextHi)
     }
     val pages = (doc.pageCount ?: doc.blocks.mapNotNull { it.locator.page }.distinct().size).coerceAtLeast(if (doc.blocks.isEmpty()) 0 else 1)
     val fields = doc.blocks.count { it.kind == BlockKind.FIELD }
@@ -549,7 +549,7 @@ private fun TestingHead(doc: DocumentRevision, items: List<ReadItem>) {
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
     ) {
-        for (t in stats) Text(t, Modifier.clip(RoundedCornerShape(50)).background(Card).padding(horizontal = 12.dp, vertical = 7.dp), fontSize = 12.sp, color = TextHi)
+        for (t in stats) Text(t, Modifier.clip(RoundedCornerShape(50)).background(Card).padding(horizontal = 12.dp, vertical = 7.dp), fontSize = 12.ds, color = TextHi)
     }
 }
 

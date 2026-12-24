@@ -67,8 +67,8 @@ private fun SlidePage(s: Slide, iconDp: Int = 96, modifier: Modifier = Modifier)
             Icon(painterResource(s.icon), null, Modifier.size((iconDp * 0.42f).dp), tint = TextHi)
         }
         Spacer(Modifier.height(if (iconDp >= 96) 32.dp else 16.dp))
-        Text(s.title, style = if (iconDp >= 96) Type.title else Type.title.copy(fontSize = 20.sp, lineHeight = 26.sp), color = TextHi, textAlign = TextAlign.Center)
-        Text(s.body, fontSize = if (iconDp >= 96) 16.sp else 14.sp, lineHeight = if (iconDp >= 96) 23.sp else 20.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+        Text(s.title, style = if (iconDp >= 96) Type.title else Type.panel, color = TextHi, textAlign = TextAlign.Center)
+        Text(s.body, fontSize = 14.ds, lineHeight = 20.ds, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
@@ -148,20 +148,20 @@ internal fun FirstHashtags(picked: List<String>, onChange: (List<String>) -> Uni
     }
 
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        Text("What do you want to see?", style = Type.title.copy(fontSize = 27.ds, lineHeight = 33.ds), color = TextHi, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 40.dp))
+        Text("What do you want to see?", style = Type.title.copy(fontSize = 22.ds, lineHeight = 27.ds), color = TextHi, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 40.dp))
         KitField(find, { find = it.take(40) }, "Find a hashtag", Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
         if (want.isNotEmpty()) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
             val found = (topics.flatMap { it.second } + cloud).distinct().filter { it.replace(" ", "").contains(want) }.sortedByDescending { it.replace(" ", "").startsWith(want) }.take(24)
-            if (found.isEmpty()) Text("No posts with a hashtag like that yet.", fontSize = 15.ds, color = Muted) else Chips(found)
+            if (found.isEmpty()) Text("No posts with a hashtag like that yet.", fontSize = 14.ds, color = Muted) else Chips(found)
         } else if (none) Column(Modifier.weight(1f).padding(horizontal = 20.dp, vertical = 8.dp)) {
-            Text(if (!asked) "Getting the hashtags" else if (Keywords.cloud == null) "The hashtags need a connection. You can pick them later with # at the top of Home." else "There are no posts yet, so there is nothing to pick. Hashtags show here as soon as somebody posts.", fontSize = 15.ds, lineHeight = 22.ds, color = Muted)
+            Text(if (!asked) "Getting the hashtags" else if (Keywords.cloud == null) "The hashtags need a connection. You can pick them later with # at the top of Home." else "There are no posts yet, so there is nothing to pick. Hashtags show here as soon as somebody posts.", fontSize = 14.ds, lineHeight = 21.ds, color = Muted)
         } else {
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i ->
                 val (name, list) = pages[i]
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
                     Row(Modifier.padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(name, fontSize = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.weight(1f))
-                        list.count { it in picked }.let { if (it > 0) Text("$it picked", fontSize = 13.ds, color = Muted) }
+                        Text(name, fontSize = 15.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.weight(1f))
+                        list.count { it in picked }.let { if (it > 0) Text("$it picked", fontSize = 12.ds, color = Muted) }
                     }
                     val show = more[name] ?: STEP
                     Chips(list.take(show), tail = if (list.size <= show) null else ({
@@ -172,7 +172,7 @@ internal fun FirstHashtags(picked: List<String>, onChange: (List<String>) -> Uni
             if (pages.size > 1) Dots(pages.size, pager.currentPage) { scope.launch { pager.animateScrollToPage(it) } }
         }
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (none) "" else "${picked.size} picked", fontSize = 15.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.width(92.dp).semantics { liveRegion = LiveRegionMode.Polite })
+            Text(if (none) "" else "${picked.size} picked", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.width(92.dp).semantics { liveRegion = LiveRegionMode.Polite })
             PillButton(if (ready || none) "Open Home" else "Pick at least one", modifier = Modifier.weight(1f), visual = 52.dp, enabled = ready, onClick = onDone)
         }
     }

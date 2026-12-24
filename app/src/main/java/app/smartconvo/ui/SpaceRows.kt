@@ -70,7 +70,7 @@ internal fun SpaceRow(name: String, type: String, line: String, bookmark: Boolea
     ) {
         TypeSquare(type, Modifier.alpha(if (leaving) 0.55f else 1f))
         Column(Modifier.weight(1f).padding(start = 12.dp, top = 8.dp, bottom = 8.dp)) {
-            Text(name, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 14.5.ds, lineHeight = 19.ds, color = if (leaving) TextHi.copy(alpha = 0.55f) else TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(name, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, lineHeight = 18.ds, color = if (leaving) TextHi.copy(alpha = 0.55f) else TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (bookmark) Icon(painterResource(R.drawable.nk_save_on), null, Modifier.padding(end = 4.dp).size(12.dp), tint = Muted)
                 Text(line, fontSize = 12.ds, lineHeight = 16.ds, fontWeight = if (leaving) FontWeight.Medium else FontWeight.Normal, color = if (leaving) Leaving else Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -88,8 +88,8 @@ internal fun RowMenu(open: Boolean, onClose: () -> Unit, name: String, what: Str
     DropdownMenu(open, onClose, containerColor = Card, shape = RoundedCornerShape(18.dp), modifier = Modifier.widthIn(min = 220.dp, max = 290.dp)) {
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp).semantics(mergeDescendants = true) {}) {
             Text(name, fontSize = 14.ds, lineHeight = 20.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(what, fontSize = 12.5.ds, lineHeight = 18.ds, color = Muted, modifier = Modifier.padding(top = 2.dp))
-            if (seen != null) Text(seen, fontSize = 12.5.ds, lineHeight = 18.ds, color = Muted)
+            Text(what, fontSize = 12.ds, lineHeight = 17.ds, color = Muted, modifier = Modifier.padding(top = 2.dp))
+            if (seen != null) Text(seen, fontSize = 12.ds, lineHeight = 17.ds, color = Muted)
         }
         HorizontalDivider(thickness = 0.5.dp, color = Line)
         actions.forEach { a ->
@@ -102,7 +102,7 @@ internal fun RowMenu(open: Boolean, onClose: () -> Unit, name: String, what: Str
     }
 }
 
-/** Fills with red while it is held and acts when it is full. Letting go early only says to hold longer. A screen reader taps it. */
+/** Fills with grey while it is held and acts when it is full. Letting go early only says to hold longer. A screen reader taps it. */
 @Composable
 private fun HoldRow(label: String, name: String, onHeld: () -> Unit) {
     val fill = remember { Animatable(0f) }
@@ -110,9 +110,9 @@ private fun HoldRow(label: String, name: String, onHeld: () -> Unit) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val act by rememberUpdatedState(onHeld)
-    val ink = if (fill.value > 0.5f) Color.White else TextHi
+    val ink = TextHi
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).drawBehind { drawRect(HOLD_RED, size = Size(size.width * fill.value, size.height)) }
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).drawBehind { drawRect(HOLD_FILL, size = Size(size.width * fill.value, size.height)) }
             .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "Hold to ${label.lowercase()} $name"; onClick(label) { act(); true } }
             .pointerInput(Unit) {
                 awaitEachGesture {

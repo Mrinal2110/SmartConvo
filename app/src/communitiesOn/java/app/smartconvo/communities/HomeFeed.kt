@@ -666,7 +666,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
                         else "Give a few details to see the rest.", ink, boxed = true) { PlanGate.ask = true }
                 } }
                 else if (shown.isNotEmpty() && look.showEnd) item(key = "end") { FeedRow {
-                    Text(applied?.let { "That's all in ${Keywords.tag(it)}" } ?: "You're all caught up", Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 4.dp), color = ink.muted, fontSize = 13.ds, textAlign = TextAlign.Center)
+                    Text(applied?.let { "That's all in ${Keywords.tag(it)}" } ?: "You're all caught up", Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 4.dp), color = ink.muted, fontSize = 12.ds, textAlign = TextAlign.Center)
                 } }
                 error?.let { e -> item(key = "err") { FeedRow { Status(e, true) } } }
             }
@@ -773,16 +773,16 @@ private fun FeedCard(
                 if (look.showSource) PostFace(p)
                 Column(Modifier.padding(start = if (look.showSource) 10.dp else 0.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (look.showSource) Text(p.communityName, fontSize = 16.ds, lineHeight = 20.ds, fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (look.showSource) Text(p.communityName, fontSize = 14.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (look.showVerified) Verified(p.verified)
                     }
-                    p.place?.let { Text(it, fontSize = 12.5.ds, lineHeight = 16.ds, color = ink.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    p.place?.let { Text(it, fontSize = 12.ds, lineHeight = 15.ds, color = ink.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
-            if (look.showDate) Text(ago(p.publishedAt) + if (look.showPinned && p.pinnedUntil != null) " · Pinned" else "", fontSize = 12.5.ds, lineHeight = 16.ds, color = ink.muted, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+            if (look.showDate) Text(ago(p.publishedAt) + if (look.showPinned && p.pinnedUntil != null) " · Pinned" else "", fontSize = 12.ds, lineHeight = 15.ds, color = ink.muted, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
             PostDots(p, onReport)
         }
-        if (look.showReason) Text(h.reason, fontSize = 11.ds, color = ink.muted, modifier = Modifier.padding(top = 6.dp))
+        if (look.showReason) Text(h.reason, fontSize = 12.ds, color = ink.muted, modifier = Modifier.padding(top = 6.dp))
         if (p.kind == "text") ArticlePoster(p, Modifier.padding(top = 12.dp).fillMaxWidth(), onOpen) // something written shows as a poster
         else {
         // The headline (22 Dec design): what the person wrote about the post, or its name when they wrote nothing. The
@@ -801,10 +801,10 @@ private fun FeedCard(
             ) {
                 MiniPicture(p, f)
                 Spacer(Modifier.width(12.dp))
-                Text("${files.size}", fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 46.ds, lineHeight = 46.ds, color = ink.text)
+                Text("${files.size}", fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 22.ds, color = ink.text)
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                    Text("files", fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 18.ds, lineHeight = 20.ds, color = ink.text)
-                    Text(if (files.size == 2) "${files[0].name}, ${files[1].name}" else "${f.name} and ${files.size - 1} more", fontSize = 13.ds, lineHeight = 17.ds, color = ink.muted, modifier = Modifier.padding(top = 2.dp))
+                    Text("files", fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 17.ds, color = ink.text)
+                    Text(if (files.size == 2) "${files[0].name}, ${files[1].name}" else "${f.name} and ${files.size - 1} more", fontSize = 12.ds, lineHeight = 16.ds, color = ink.muted, modifier = Modifier.padding(top = 2.dp))
                 }
                 Icon(painterResource(R.drawable.nk_next), null, Modifier.size(20.dp), tint = ink.muted)
             }
@@ -814,7 +814,7 @@ private fun FeedCard(
         }
         }
         // No hashtag chips on the post (Master, 20 Dec); the post sheet shows them.
-        if (look.showCharCount) Text("${p.title.length + p.description.length}/300", fontSize = 11.ds, color = ink.muted, modifier = Modifier.padding(top = 8.dp))
+        if (look.showCharCount) Text("${p.title.length + p.description.length}/300", fontSize = 12.ds, color = ink.muted, modifier = Modifier.padding(top = 8.dp))
         PostActions(p, look, ink, marks, acts, Modifier.padding(top = 4.dp))
     }
 }
@@ -851,7 +851,7 @@ internal fun MiniPicture(p: Publication, f: PostFile, wide: androidx.compose.ui.
     Box(Modifier.size(wide, high).clip(shape).background(Card2).border(1.dp, Line, shape), contentAlignment = Alignment.Center) {
         val pic = picture
         if (pic != null) androidx.compose.foundation.Image(pic, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-        else Text(extOf(p.kind, f.mime), fontSize = 10.ds, fontWeight = FontWeight.Bold, color = Muted, maxLines = 1)
+        else Text(extOf(p.kind, f.mime), fontSize = 12.ds, fontWeight = FontWeight.Bold, color = Muted, maxLines = 1)
     }
 }
 
@@ -873,9 +873,9 @@ private fun FileRow(kind: String, f: PostFile, look: HomeLook, ink: FeedInk, nam
         lead()
         Column(Modifier.weight(1f)) {
             // The headline is the file's name when nothing was written about it: then it isn't said twice.
-            if (named) Text(f.name, fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 18.ds, lineHeight = 20.ds, color = ink.text)
+            if (named) Text(f.name, fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 17.ds, color = ink.text)
             val facts = if (f.gone) GONE else factsOf(kind, f, look.showTypeTag)
-            if (f.gone || look.showFileSize) Text(facts, fontSize = 13.ds, lineHeight = 19.ds, color = ink.muted, modifier = Modifier.padding(top = 2.dp))
+            if (f.gone || look.showFileSize) Text(facts, fontSize = 12.ds, lineHeight = 18.ds, color = ink.muted, modifier = Modifier.padding(top = 2.dp))
         }
         trailing()
     }
@@ -995,7 +995,7 @@ private fun FxAction(kind: Fx, on: Boolean, count: Int?, look: HomeLook, ink: Fe
                 tint = if (kind == Fx.USEFUL && on && look.fxTint != "colour") app.smartconvo.ui.Lit else ink.text,
             )
         }
-        if (count != null) Text("$count", fontSize = 12.5.ds, color = ink.muted, modifier = Modifier.padding(start = 3.dp))
+        if (count != null) Text("$count", fontSize = 12.ds, color = ink.muted, modifier = Modifier.padding(start = 3.dp))
     }
 }
 
@@ -1029,7 +1029,7 @@ private fun EndText(title: String, body: String, ink: FeedInk, boxed: Boolean = 
             .then(if (onTap != null) Modifier.pressable(label = title, onClick = onTap) else Modifier).padding(horizontal = 22.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(title, color = Muted, fontWeight = FontWeight.Bold, fontSize = 15.ds, fontFamily = Serif, textAlign = TextAlign.Center)
+        Text(title, color = Muted, fontWeight = FontWeight.Bold, fontSize = 14.ds, fontFamily = Serif, textAlign = TextAlign.Center)
         Text(body, color = Muted, fontSize = 12.ds, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
     }
 }

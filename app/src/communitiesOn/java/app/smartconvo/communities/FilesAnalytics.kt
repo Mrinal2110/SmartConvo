@@ -1,5 +1,6 @@
 package app.smartconvo.communities
 
+import app.smartconvo.ui.ds
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -38,7 +39,7 @@ internal fun FilesAnalyticsPage(host: CommunitiesHost) {
             if (t == null) { if (error == null) Spinner() else Status(error, true) }
             else if (t.space.files + t.community.files == 0) Status("Nothing to count yet. Add a file to My Space or post one, and its pages, words and pictures show up here.")
             else {
-                Text("Only you can see these numbers.", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+                Text("Only you can see these numbers.", fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 4.dp))
                 TotalsSoFar(t)
             }
         }

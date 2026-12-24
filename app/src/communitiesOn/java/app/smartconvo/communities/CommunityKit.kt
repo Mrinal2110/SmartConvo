@@ -1,5 +1,6 @@
 package app.smartconvo.communities
 
+import app.smartconvo.ui.ds
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -138,7 +139,7 @@ internal fun Cover(p: Publication, modifier: Modifier = Modifier, showTitle: Boo
                 Image(painterResource(R.drawable.cover_night), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 ink = Color.White
             }
-            else -> { GeneratedArt(p.category, Modifier.fillMaxSize()); ink = Color(0xFF25232B) }
+            else -> { GeneratedArt(p.category, Modifier.fillMaxSize()); ink = MarkInk }
         }
         if (pic != null || p.category == "book") Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))))
         if (showTitle) {
@@ -157,13 +158,13 @@ internal fun Cover(p: Publication, modifier: Modifier = Modifier, showTitle: Boo
 
 @Composable
 private fun GeneratedArt(category: String, modifier: Modifier) {
-    val bg = when (category) { "notes" -> Color(0xFFEBCDB4); "notice" -> Color(0xFFE9DCC0); "form" -> Color(0xFFBFDAD6); else -> Color(0xFFDDE4EE) }
-    Canvas(modifier.background(bg)) {
+    val ink = MarkInk
+    Canvas(modifier.background(MarkPaper)) {
         val s = size.minDimension
         when (category) {
             "notes" -> {
-                drawCircle(Color(0xFFB8432C), s * 0.22f, Offset(size.width * 0.38f, size.height * 0.42f))
-                drawCircle(Color(0xFFF6DCA6), s * 0.22f, Offset(size.width * 0.62f, size.height * 0.42f))
+                drawCircle(ink.copy(alpha = 0.32f), s * 0.22f, Offset(size.width * 0.38f, size.height * 0.42f))
+                drawCircle(ink.copy(alpha = 0.16f), s * 0.22f, Offset(size.width * 0.62f, size.height * 0.42f))
             }
             "notice" -> {
                 val bar = size.width * 0.1f
@@ -173,13 +174,13 @@ private fun GeneratedArt(category: String, modifier: Modifier) {
                         moveTo(x + bar * 0.8f, size.height * 0.28f); lineTo(x + bar * 1.8f, size.height * 0.28f)
                         lineTo(x + bar, size.height * 0.56f); lineTo(x, size.height * 0.56f); close()
                     }
-                    drawPath(p, Color(0xFF2A2520))
+                    drawPath(p, ink.copy(alpha = 0.32f))
                 }
             }
             "form" -> for (i in 1..4) drawCircle(
-                Color(0xFF2A3B3A), s * 0.16f * i, Offset(-s * 0.05f, size.height * 0.42f), style = Stroke(width = s * 0.05f),
+                ink.copy(alpha = 0.22f), s * 0.16f * i, Offset(-s * 0.05f, size.height * 0.42f), style = Stroke(width = s * 0.05f),
             )
-            else -> drawCircle(Color(0xFF6B7FA3), s * 0.24f, Offset(size.width * 0.5f, size.height * 0.4f))
+            else -> drawCircle(ink.copy(alpha = 0.22f), s * 0.24f, Offset(size.width * 0.5f, size.height * 0.4f))
         }
     }
 }
@@ -215,10 +216,10 @@ internal fun CommunityRow(c: Community, note: String? = null, onClick: () -> Uni
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(c.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f, fill = false))
+                Text(c.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.ds, lineHeight = 18.ds, modifier = Modifier.weight(1f, fill = false))
                 Verified(c.verified)
             }
-            Text(note ?: count(c.followers, "follower"), fontSize = 14.sp, color = Muted, maxLines = 1)
+            Text(note ?: count(c.followers, "follower"), fontSize = 12.ds, color = Muted, maxLines = 1)
         }
     }
 }
@@ -230,8 +231,8 @@ internal fun FileLine(p: Publication, f: PostFile, note: String, onClick: () -> 
         Row(Modifier.weight(1f).pressable(label = "Open ${f.name}", onClick = onClick).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             app.smartconvo.ui.TypeSquare(extOf(p.kind, f.mime))
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(f.name, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp, color = TextHi)
-                Text(if (f.gone) GONE else note, fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 1.dp))
+                Text(f.name, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, lineHeight = 18.ds, color = TextHi)
+                Text(if (f.gone) GONE else note, fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 1.dp))
             }
         }
         if (!f.gone) {
@@ -248,10 +249,10 @@ internal fun PublicationRow(p: Publication, note: String? = null, onClick: () ->
         Cover(p, Modifier.width(76.dp).height(104.dp), showTitle = true, corner = 10)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            if (p.pinnedUntil != null) Text("PINNED", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GoldText, letterSpacing = 1.sp)
-            Text(p.title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (p.pinnedUntil != null) Text("PINNED", fontSize = 12.ds, fontWeight = FontWeight.Bold, color = GoldText, letterSpacing = 1.sp)
+            Text(p.title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val line = note ?: p.description.ifEmpty { "${p.byline} · ${ago(p.publishedAt)}" }
-            Text(line, fontSize = 14.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            Text(line, fontSize = 12.ds, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }

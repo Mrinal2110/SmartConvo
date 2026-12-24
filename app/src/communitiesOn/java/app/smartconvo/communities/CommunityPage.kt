@@ -1,5 +1,6 @@
 package app.smartconvo.communities
 
+import app.smartconvo.ui.ds
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -200,11 +201,11 @@ private fun Header(c: Community, onCard: () -> Unit) {
     CommunityCard(c.card, c.name, c.verified, 150.dp, big = true) { paper, ink ->
         if (c.isAdmin) app.smartconvo.ui.CircleButton(R.drawable.nk_rename, "Change the card", Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp), fill = ink, ink = paper, onClick = onCard)
     }
-    Text(listOfNotNull("@${c.handle}", c.owner?.let { "by @$it" }).joinToString(" "), fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 12.dp))
-    if (c.description.isNotEmpty()) Text(c.description, fontSize = 15.sp, lineHeight = 21.sp, color = TextHi, modifier = Modifier.padding(top = 6.dp))
+    Text(listOfNotNull("@${c.handle}", c.owner?.let { "by @$it" }).joinToString(" "), fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 12.dp))
+    if (c.description.isNotEmpty()) Text(c.description, fontSize = 14.ds, lineHeight = 20.ds, color = TextHi, modifier = Modifier.padding(top = 6.dp))
 }
 
-/** Colour and background for a card that is already there, kept when the panel closes. */
+/** The drawing on a card that is already there, kept when the panel closes. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun CardSheet(c: Community, onClose: (CardLook) -> Unit) {
@@ -214,7 +215,7 @@ private fun CardSheet(c: Community, onClose: (CardLook) -> Unit) {
         containerColor = Card, contentColor = TextHi, shape = app.smartconvo.ui.SHEET_SHAPE,
     ) {
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 28.dp)) {
-            Text("Change the card", style = Type.title, modifier = Modifier.padding(bottom = 12.dp))
+            Text("Change the card", style = Type.panel, modifier = Modifier.padding(bottom = 12.dp))
             CommunityCard(look, c.name, c.verified, 104.dp, big = true)
             CardPicker(look) { look = it }
             Box(Modifier.padding(top = 20.dp)) { PillButton("Done", modifier = Modifier.fillMaxWidth(), visual = 48.dp) { onClose(look) } }
@@ -228,8 +229,8 @@ private fun Numbers(s: CommunityStats) {
     Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf((if (s.documents == 1) "file" else "files") to s.documents, (if (s.followers == 1) "follower" else "followers") to s.followers, "useful" to s.useful).filter { it.second >= 0 }.forEach { (label, n) ->
             Column(Modifier.weight(1f)) {
-                Text("%,d".format(n), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = TextHi)
-                Text(label, fontSize = 13.sp, color = Muted)
+                Text("%,d".format(n), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds, color = TextHi)
+                Text(label, fontSize = 12.ds, color = Muted)
             }
         }
     }
@@ -243,17 +244,17 @@ internal fun Asked(
 ) {
     var answering by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-        if (!about.isNullOrBlank()) Text(about, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Muted, modifier = Modifier.pressable(label = "Read $about", onClick = onAbout).padding(bottom = 4.dp))
-        Text(text, fontSize = 16.sp, lineHeight = 23.sp, color = TextHi)
+        if (!about.isNullOrBlank()) Text(about, fontSize = 12.ds, fontWeight = FontWeight.SemiBold, color = Muted, modifier = Modifier.pressable(label = "Read $about", onClick = onAbout).padding(bottom = 4.dp))
+        Text(text, fontSize = 14.ds, lineHeight = 20.ds, color = TextHi)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("$name · ${ago(at)}", fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
-            if (canAnswer && !answering) Text("Answer", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.pressable(label = "Answer") { answering = true }.padding(12.dp))
-            if (onDelete != null) Text("Delete", fontSize = 14.sp, color = Muted, modifier = Modifier.pressable(label = "Delete", onClick = onDelete).padding(12.dp))
+            Text("$name · ${ago(at)}", fontSize = 12.ds, color = Muted, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
+            if (canAnswer && !answering) Text("Answer", fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.pressable(label = "Answer") { answering = true }.padding(12.dp))
+            if (onDelete != null) Text("Delete", fontSize = 12.ds, color = Muted, modifier = Modifier.pressable(label = "Delete", onClick = onDelete).padding(12.dp))
         }
-        if (answer != null) Text(answer, fontSize = 15.sp, lineHeight = 22.sp, color = TextHi,
+        if (answer != null) Text(answer, fontSize = 14.ds, lineHeight = 21.ds, color = TextHi,
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(12.dp)).background(Card2).padding(12.dp))
         else if (answering) Composer("Your answer", "Send") { send(it); answering = false }
-        else if (!canAnswer) Text("Waiting for an answer", fontSize = 14.sp, color = Muted)
+        else if (!canAnswer) Text("Waiting for an answer", fontSize = 12.ds, color = Muted)
         Hairline(Modifier.padding(top = 14.dp))
     }
 }

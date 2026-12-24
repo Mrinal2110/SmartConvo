@@ -1,5 +1,6 @@
 package app.smartconvo.communities
 
+import app.smartconvo.ui.ds
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -315,10 +316,10 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
         if (published != null) {
             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Cover(published, Modifier.width(150.dp).height(214.dp))
-                Text("Uploaded to ${published.byline.ifEmpty { current?.name.orEmpty() }}", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp), textAlign = TextAlign.Center)
+                Text("Uploaded to ${published.byline.ifEmpty { current?.name.orEmpty() }}", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, modifier = Modifier.padding(top = 18.dp), textAlign = TextAlign.Center)
                 Text(if (notify) "Followers see it under Community > Following and get a notification. Home shows it to people whose hashtags match."
                     else "Followers see it under Community > Following. Home shows it to people whose hashtags match.", color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
-                if (published.hashtags.isNotEmpty()) Text(hashtagLine(published.hashtags), fontSize = 13.sp, color = GoldText, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
+                if (published.hashtags.isNotEmpty()) Text(hashtagLine(published.hashtags), fontSize = 12.ds, color = GoldText, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
                 Row(Modifier.padding(top = 18.dp)) {
                     QuietButton("Done") { host.back() }
                     Spacer(Modifier.width(10.dp))
@@ -332,7 +333,7 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
             if (fromDraft != null) Text(
                 "Finishing \u201c${fromDraft.title}\u201d, which didn't finish uploading. Its details are filled in. " +
                     if (fromDraft.kind == "text") "Paste the text again, then upload." else "Choose the file again, then upload.",
-                fontSize = 14.sp, color = Muted, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+                fontSize = 12.ds, color = Muted, lineHeight = 17.ds, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
             )
             if (communities.size > 1) {
                 Overline("Upload to")
@@ -354,13 +355,13 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
                         if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(painterResource(R.drawable.nk_plus), null, Modifier.size(18.dp), tint = GoldText)
-                        Text("Add cover\n(optional)", fontSize = 11.sp, color = GoldText, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, lineHeight = 13.sp)
+                        Text("Add cover\n(optional)", fontSize = 12.ds, color = GoldText, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, lineHeight = 14.ds)
                     }
                 }
                 Spacer(Modifier.width(14.dp))
                 Text(
                     if (cover == null) "Optional cover. Skip it and dore makes one from the title and category." else "Tap the cover to change it.",
-                    fontSize = 14.sp, color = Muted, lineHeight = 20.sp,
+                    fontSize = 12.ds, color = Muted, lineHeight = 17.ds,
                 )
             }
             Overline("Category")
@@ -381,13 +382,13 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(Card2), contentAlignment = Alignment.Center) {
-                            Text(f.name.substringAfterLast('.', "file").uppercase().take(4), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextHi)
+                            Text(f.name.substringAfterLast('.', "file").uppercase().take(4), fontSize = 12.ds, fontWeight = FontWeight.Bold, color = TextHi)
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(f.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(f.name, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(listOfNotNull(if (i == 0 && files.size > 1) "main file" else null, f.pages?.let { "$it pages" }, sizeLabel(f.bytes.size.toLong()), "checked")
-                                .joinToString(" · "), fontSize = 13.sp, color = Muted)
+                                .joinToString(" · "), fontSize = 12.ds, color = Muted)
                         }
                         Text("Remove", color = GoldText, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.pressable(label = "Remove ${f.name}") { files = files.filterIndexed { j, _ -> j != i } }.padding(8.dp))
@@ -402,11 +403,11 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
             if (notice) {
                 Text(
                     "Sending as ${current?.name ?: "your community"}. No rights checkbox for notices.",
-                    fontSize = 14.sp, color = Muted, modifier = Modifier.padding(bottom = 6.dp),
+                    fontSize = 12.ds, color = Muted, modifier = Modifier.padding(bottom = 6.dp),
                 )
             } else Row(Modifier.fillMaxWidth().pressable { rights = !rights }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(rights, { rights = it }, colors = CheckboxDefaults.colors(checkedColor = Pill, checkmarkColor = OnPill, uncheckedColor = Muted))
-                Text(if (CATEGORIES[category].first == "book") "I wrote this book, or I have permission to share it" else "I made this, or I have permission to share it", fontSize = 15.sp)
+                Text(if (CATEGORIES[category].first == "book") "I wrote this book, or I have permission to share it" else "I made this, or I have permission to share it", fontSize = 14.ds)
             }
             KitToggle("Notify all followers now", notify) { notify = it }
             if (notice) KitToggle("Pin to the top until ${pinUntil.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))}", pin) { pin = it }

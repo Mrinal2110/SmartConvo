@@ -1,5 +1,6 @@
 package app.smartconvo.communities
 
+import app.smartconvo.ui.ds
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -83,7 +84,6 @@ internal fun CreatePage(host: CommunitiesHost) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var step by rememberSaveable { mutableIntStateOf(0) }
-    var colour by rememberSaveable { mutableStateOf("sky") }
     var art by rememberSaveable { mutableStateOf("leaves") }
     var name by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf("") }
@@ -114,7 +114,7 @@ internal fun CreatePage(host: CommunitiesHost) {
         }
         if (error != null || busy) return
         scope.work({ busy = it }, { error = it }) {
-            val c = Seen.keep(Api.create(name.trim(), about.trim(), kind, role, link.trim(), allowAsk = true, allowSaving = false, requestId, CardLook(colour, art)))
+            val c = Seen.keep(Api.create(name.trim(), about.trim(), kind, role, link.trim(), allowAsk = true, allowSaving = false, requestId, CardLook(art = art)))
             PushTokens.enable(); CommunitiesEntry.event(Event.COMMUNITY_CREATE)
             host.back(); host.open("community", c.id)
         }
@@ -122,10 +122,10 @@ internal fun CreatePage(host: CommunitiesHost) {
 
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal = 20.dp)) {
         KitTop("New community", { if (step == 1 && !busy) { step = 0; error = null } else host.back() }) {
-            if (!full) Text("${step + 1} of 2", fontSize = 15.sp, color = Muted, modifier = Modifier.padding(end = 12.dp))
+            if (!full) Text("${step + 1} of 2", fontSize = 14.ds, color = Muted, modifier = Modifier.padding(end = 12.dp))
         }
         if (full) {
-            Text("You have made ${count?.first} of ${count?.second} communities. That is the most for one account for now.", fontSize = 16.sp, lineHeight = 23.sp, modifier = Modifier.padding(top = 12.dp))
+            Text("You have made ${count?.first} of ${count?.second} communities. That is the most for one account for now.", fontSize = 14.ds, lineHeight = 20.ds, modifier = Modifier.padding(top = 12.dp))
             return@Column
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -135,20 +135,20 @@ internal fun CreatePage(host: CommunitiesHost) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             ConfirmEmailBanner()
             if (at == 0) {
-                CommunityCard(CardLook(colour, art), name.trim().ifEmpty { "Your community" }, false, 150.dp, Modifier.padding(top = 18.dp), big = true)
+                CommunityCard(CardLook(art = art), name.trim().ifEmpty { "Your community" }, false, 150.dp, Modifier.padding(top = 18.dp), big = true)
                 Overline("Name")
                 KitField(name, { name = it.take(80); error = null }, "Name", labelled = true)
                 Overline("Kind")
                 Choices(COMMUNITY_KINDS.map { it.second }, COMMUNITY_KINDS.indexOfFirst { it.first == kind }) { kind = COMMUNITY_KINDS[it].first; error = null }
                 Overline("About")
                 KitField(about, { about = it.take(500) }, "About", minLines = 2, labelled = true)
-                CardPicker(CardLook(colour, art)) { colour = it.colour; art = it.art }
+                CardPicker(CardLook(art = art)) { art = it.art }
             } else {
                 Overline("Your role")
                 Choices(ROLES, ROLES.indexOf(role)) { role = ROLES[it]; error = null }
                 Overline("Official link")
                 KitField(link, { link = it.take(200); error = null }, "Official link", labelled = true)
-                Text("A website or an email. Only needed for the verified mark.", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
+                Text("A website or an email. Only needed for the verified mark.", fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(14.dp))
                 Promise(promise) { promise = it; error = null }
             }
@@ -178,7 +178,7 @@ internal fun Promise(on: Boolean, onChange: (Boolean) -> Unit) {
         Modifier.fillMaxWidth().pressable { onChange(!on) }.semantics(mergeDescendants = true) { role = Role.Checkbox; stateDescription = if (on) "Ticked" else "Not ticked" }.padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("I'll post only documents I wrote or may share. People will rely on them.", fontSize = 16.sp, lineHeight = 22.sp, modifier = Modifier.weight(1f))
+        Text("I'll post only documents I wrote or may share. People will rely on them.", fontSize = 14.ds, lineHeight = 19.ds, modifier = Modifier.weight(1f))
         Checkbox(on, null, Modifier.padding(start = 12.dp), colors = CheckboxDefaults.colors(checkedColor = Pill, checkmarkColor = OnPill, uncheckedColor = Muted))
     }
 }

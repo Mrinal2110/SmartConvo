@@ -204,7 +204,7 @@ internal fun FileStage(f: OpenedFile, grown: Float, fullWide: Dp, fullHigh: Dp, 
         when (val s = f.shown) {
             null -> f.problem.let { why ->
                 Box(Modifier.fillMaxSize().padding(horizontal = 34.dp), contentAlignment = Alignment.Center) {
-                    if (why == null) Spinner() else Text(why, fontSize = 15.ds, lineHeight = 21.ds, color = Muted, textAlign = TextAlign.Center)
+                    if (why == null) Spinner() else Text(why, fontSize = 14.ds, lineHeight = 20.ds, color = Muted, textAlign = TextAlign.Center)
                 }
             }
             is Shown.Live -> Live(f, s, grown, fullWide, fullHigh, name)
@@ -347,7 +347,7 @@ internal fun FileThumb(f: OpenedFile, wide: Dp, high: Dp, name: String, type: St
                 )
             }
             null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(type, fontSize = 20.ds, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = Muted, maxLines = 1)
+                Text(type, fontSize = 22.ds, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = Muted, maxLines = 1)
             }
         }
     }

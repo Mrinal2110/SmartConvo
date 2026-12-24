@@ -83,8 +83,8 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onHashtags:
                     }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(name.ifEmpty { "Add your name" }, fontSize = 15.ds, lineHeight = 21.ds, fontWeight = FontWeight.SemiBold, fontFamily = Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(CommunitiesEntry.accountKind + if (CommunitiesEntry.ENABLED) " · signed in" else "", fontSize = 12.5.ds, lineHeight = 17.ds, color = Muted, maxLines = 1)
+                        Text(name.ifEmpty { "Add your name" }, fontSize = 14.ds, lineHeight = 20.ds, fontWeight = FontWeight.SemiBold, fontFamily = Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(CommunitiesEntry.accountKind + if (CommunitiesEntry.ENABLED) " · signed in" else "", fontSize = 12.ds, lineHeight = 16.ds, color = Muted, maxLines = 1)
                     }
                     Chevron()
                 }
@@ -147,7 +147,7 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onHashtags:
                         }
                         Column(Modifier.padding(start = 12.dp)) {
                             Text("dore", fontSize = 14.ds, lineHeight = 20.ds, fontWeight = FontWeight.Bold)
-                            Text("Version ${BuildConfig.VERSION_NAME}" + if (BuildConfig.BUILD_NUMBER > 0) ", build ${BuildConfig.BUILD_NUMBER}" else "", fontSize = 13.ds, lineHeight = 19.ds, color = Muted)
+                            Text("Version ${BuildConfig.VERSION_NAME}" + if (BuildConfig.BUILD_NUMBER > 0) ", build ${BuildConfig.BUILD_NUMBER}" else "", fontSize = 12.ds, lineHeight = 18.ds, color = Muted)
                         }
                     }
                     if (CommunitiesEntry.ENABLED) SetRow("Welcome guide", "Show again") { vm.replayWelcome() }
@@ -177,11 +177,11 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onHashtags:
                         }.semantics { role = Role.RadioButton; selected = key == current },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(label, fontSize = 15.ds, fontWeight = FontWeight.Medium, color = TextHi, modifier = Modifier.weight(1f))
+                        Text(label, fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi, modifier = Modifier.weight(1f))
                         if (key == current) Icon(androidx.compose.ui.res.painterResource(app.smartconvo.R.drawable.nk_check), null, Modifier.size(20.dp), tint = TextHi)
                     }
                 }
-                if (what == "size") Text("Text looks like this.", fontSize = (16 * vm.textScale).sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
+                if (what == "size") Text("Text looks like this.", fontSize = (14 * vm.textScale).ds, color = Muted, modifier = Modifier.padding(top = 8.dp))
             }
         }
     }
@@ -241,7 +241,7 @@ private val ROW_MIN = 48.dp
 @Composable
 private fun SetRow(title: String, value: String? = null, color: Color = TextHi, valueColor: Color = Muted, chevron: Boolean = true, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = ROW_MIN).clickable(onClick = onClick).semantics { role = Role.Button }, verticalAlignment = Alignment.CenterVertically) {
-        Text(title, fontSize = 15.ds, lineHeight = 21.ds, fontWeight = FontWeight.Medium, color = color, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, fontSize = 14.ds, lineHeight = 20.ds, fontWeight = FontWeight.Medium, color = color, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         // A long value shortens with … instead of pushing the row out (handoff 19 Dec).
         if (value != null) Text(value, fontSize = 14.ds, lineHeight = 20.ds, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
             textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.widthIn(max = 170.dp).padding(start = 10.dp, end = if (chevron) 12.dp else 0.dp))
@@ -253,8 +253,8 @@ private fun SetRow(title: String, value: String? = null, color: Color = TextHi, 
 internal fun SwitchRow(title: String, on: Boolean, subtitle: String? = null, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = ROW_MIN).clickable { onChange(!on) }.padding(vertical = if (subtitle == null) 0.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 15.ds, lineHeight = 21.ds, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, fontSize = 13.ds, lineHeight = 18.ds, color = Muted)
+            Text(title, fontSize = 14.ds, lineHeight = 20.ds, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, fontSize = 12.ds, lineHeight = 17.ds, color = Muted)
         }
         Spacer(Modifier.width(12.dp))
         KitSwitch(on, onChange = onChange)
@@ -271,9 +271,9 @@ private fun TextPrompt(title: String, hint: String?, initial: String, action: St
         title = { Text(title) },
         text = {
             Column {
-                hint?.let { Text(it, fontSize = 13.sp, color = Muted, modifier = Modifier.padding(bottom = 8.dp)) }
+                hint?.let { Text(it, fontSize = 12.ds, color = Muted, modifier = Modifier.padding(bottom = 8.dp)) }
                 androidx.compose.material3.OutlinedTextField(text, { text = it.take(80); error = null }, singleLine = true, isError = error != null)
-                error?.let { Text(it, color = Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
+                error?.let { Text(it, color = Danger, fontSize = 12.ds, modifier = Modifier.padding(top = 4.dp)) }
             }
         },
         confirmButton = { TextButton(onClick = { error = onSave(text) }) { Text(action) } },

@@ -249,16 +249,16 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                 }
                 if (docs.isEmpty() && stack != null) item {
                     Column(Modifier.padding(vertical = 28.dp)) {
-                        Text("No files with this tag yet.", color = Muted, fontSize = 15.sp)
+                        Text("No files with this tag yet.", color = Muted, fontSize = 14.ds)
                         Spacer(Modifier.height(14.dp))
                         PillButton("Add a file", kit(R.drawable.nk_plus), onClick = shell.onAdd)
                     }
                 }
                 if (q.isNotEmpty() && found.isEmpty() && savedFound.isEmpty()) item(key = "nothing") {
-                    Text("Nothing here matches \u201C$q\u201D.", color = Muted, fontSize = 15.sp, modifier = rowMotion().padding(vertical = 14.dp))
+                    Text("Nothing here matches \u201C$q\u201D.", color = Muted, fontSize = 14.ds, modifier = rowMotion().padding(vertical = 14.dp))
                 }
                 if (q.isEmpty() && rest.isEmpty() && stack == null) item(key = "none") {
-                    Text("Tap + to add any file. Only you can see it until you post it.", color = Muted, fontSize = 15.sp, lineHeight = 21.sp, modifier = rowMotion().padding(vertical = 10.dp))
+                    Text("Tap + to add any file. Only you can see it until you post it.", color = Muted, fontSize = 14.ds, lineHeight = 20.ds, modifier = rowMotion().padding(vertical = 10.dp))
                 }
                 rest.forEachIndexed { i, own ->
                     val group = if (split) sayGroup(own.at) else ""
@@ -378,8 +378,8 @@ private fun TagBlock(f: Folder, on: Boolean, onLongClick: () -> Unit, onClick: (
             .combinedClickable(onClick = onClick, onLongClick = onLongClick, onClickLabel = if (on) "Show all files" else "Show files with this tag", onLongClickLabel = "Options")
             .semantics { role = Role.Button; selected = on }.padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        Text("#" + f.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi, maxLines = 1)
-        Text(countLabel(f.docIds.size), fontSize = 13.sp, color = Muted, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+        Text("#" + f.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.ds, color = TextHi, maxLines = 1)
+        Text(countLabel(f.docIds.size), fontSize = 12.ds, color = Muted, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
     }
 }
 
@@ -437,8 +437,8 @@ internal fun PlaceSearchBar(
                 if (open) {
                     BasicTextField(
                         query, onQuery, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Search $title" }, singleLine = true,
-                        textStyle = TextStyle(color = TextHi, fontSize = 16.sp, fontFamily = Sans), cursorBrush = SolidColor(TextHi),
-                        decorationBox = { field -> Box { if (query.isEmpty()) Text(hint, fontSize = 16.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis); field() } },
+                        textStyle = TextStyle(color = TextHi, fontSize = 14.ds, fontFamily = Sans), cursorBrush = SolidColor(TextHi),
+                        decorationBox = { field -> Box { if (query.isEmpty()) Text(hint, fontSize = 14.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis); field() } },
                     )
                     KitIconButton(R.drawable.nk_close, "Close search", size = 18, onClick = onClose)
                 }
@@ -593,7 +593,7 @@ private const val ROW_DP = 60
 /** A place's name at the top left (round 1: the dock shows icons only). */
 @Composable
 internal fun PlaceTitle(name: String) {
-    Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 23.ds, lineHeight = 31.ds, letterSpacing = (-0.46f).ds, color = TextHi, maxLines = 1, modifier = Modifier.semantics { heading() })
+    Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 30.ds, letterSpacing = (-0.46f).ds, color = TextHi, maxLines = 1, modifier = Modifier.semantics { heading() })
 }
 
 /** A file's type on a small page with a folded corner, as big as its row needs. */
@@ -611,7 +611,7 @@ internal fun TypeSquare(type: String, modifier: Modifier = Modifier, width: Dp =
             drawPath(page, fill); drawPath(page, edge, style = Stroke(1.dp.toPx()))
         },
         contentAlignment = Alignment.Center,
-    ) { Text(type, fontSize = 10.ds, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1, softWrap = false) }
+    ) { Text(type, fontSize = 12.ds, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1, softWrap = false) }
 }
 
 /** A button behind a swiped row: Tag (outline) or Delete (filled ink). */
@@ -621,7 +621,7 @@ private fun SwipeAction(label: String, filled: Boolean, onClick: () -> Unit) {
         Modifier.height(40.dp).widthIn(min = 64.dp).clip(CircleShape).background(if (filled) Pill else Card)
             .border(1.dp, if (filled) Pill else Line, CircleShape).pressable(label = label, onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = if (filled) OnPill else TextHi, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1) }
+    ) { Text(label, color = if (filled) OnPill else TextHi, fontWeight = FontWeight.SemiBold, fontSize = 13.ds, maxLines = 1) }
 }
 
 // ---------------------------------------------------------------------------------------------- pieces
@@ -645,7 +645,7 @@ internal fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> U
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (i == selected) OnPill else Muted)
+                    Text(label, fontSize = 12.ds, fontWeight = FontWeight.SemiBold, color = if (i == selected) OnPill else Muted)
                 }
             }
         }
@@ -660,9 +660,9 @@ private fun ImportList(vm: AppViewModel) {
             Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(Danger))
                 Spacer(Modifier.width(8.dp))
-                Text("${s.name}: ${s.state}", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${s.name}: ${s.state}", fontSize = 12.ds, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            s.detail?.let { Text(it, fontSize = 12.sp, color = Muted, modifier = Modifier.padding(start = 16.dp)) }
+            s.detail?.let { Text(it, fontSize = 12.ds, color = Muted, modifier = Modifier.padding(start = 16.dp)) }
         }
     }
 }
@@ -696,13 +696,13 @@ internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modif
             when {
                 done != null -> {
                     Icon(kit(app.smartconvo.R.drawable.nk_check), null, Modifier.size(18.dp), tint = OnPill); Spacer(Modifier.width(8.dp))
-                    Text(done, color = OnPill, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(done, color = OnPill, fontWeight = FontWeight.SemiBold, fontSize = 13.ds, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 busy -> androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = OnPill, strokeWidth = 2.dp)
                 else -> {
                     if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = ink); Spacer(Modifier.width(8.dp)) }
                     // One line always: a long label shortens with an ellipsis instead of breaking the button in two.
-                    Text(text, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(text, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 13.ds, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -738,15 +738,15 @@ private fun SheetAction(icon: ImageVector, text: String, color: Color = TextHi, 
             Icon(icon, null, Modifier.size(18.dp), tint = if (color == TextHi) TextHi else color)
         }
         Spacer(Modifier.width(14.dp))
-        Text(text, fontSize = 16.sp, color = color)
+        Text(text, fontSize = 14.ds, color = color)
     }
 }
 
 @Composable
 private fun SheetTitle(title: String, subtitle: String? = null) {
     Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp)) {
-        Text(title, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        subtitle?.let { Text(it, fontSize = 13.sp, color = Muted) }
+        Text(title, style = Type.panel, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        subtitle?.let { Text(it, fontSize = 12.ds, color = Muted) }
     }
 }
 
@@ -773,7 +773,7 @@ private fun DocumentActions(vm: AppViewModel, d: DocumentRevision, onRead: () ->
 private fun RenameSheet(initial: String, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(initial) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
-        Text("Rename", style = Type.title)
+        Text("Rename", style = Type.panel)
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(value = name, onValueChange = { name = it.take(80) }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp))
         Spacer(Modifier.height(16.dp))
@@ -787,8 +787,8 @@ private fun NicknameSheet(fileTitle: String, initial: String, onSave: (String) -
     var name by remember { mutableStateOf(initial) }
     var error by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
-        Text("Nickname", style = Type.title)
-        Text("For $fileTitle. My Space shows it instead of the file name, and Search finds it. The file itself stays the same.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+        Text("Nickname", style = Type.panel)
+        Text("For $fileTitle. My Space shows it instead of the file name, and Search finds it. The file itself stays the same.", fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 4.dp))
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(
             value = name, onValueChange = { name = it.take(app.smartconvo.engine.library.Nicknames.MAX); error = null },
@@ -818,7 +818,7 @@ private fun FolderMenu(f: Folder, inside: Boolean, onView: () -> Unit, onRename:
 private fun NameFolderSheet(title: String, initial: String, action: String, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(initial) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
-        Text(title, style = Type.title)
+        Text(title, style = Type.panel)
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(
             value = name, onValueChange = { name = it.take(40) }, label = { Text("Tag name") }, prefix = { Text("#", color = GoldText) }, singleLine = true,
@@ -872,7 +872,7 @@ private fun EmptyLibrary(onImport: () -> Unit) {
             }
         }
         Spacer(Modifier.height(18.dp))
-        Text("Nothing here yet", style = Type.title)
+        Text("Nothing here yet", style = Type.panel)
         Spacer(Modifier.height(16.dp))
         PillButton("Import files", kit(app.smartconvo.R.drawable.nk_file), onClick = onImport)
     }

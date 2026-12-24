@@ -171,8 +171,8 @@ internal fun HashtagPage(vm: AppViewModel, hash: Modifier = Modifier, onSee: ((S
         Hairline()
         HorizontalPager(pager, Modifier.weight(1f)) { page ->
             if (page == 1) Column(Modifier.fillMaxSize().padding(bottom = 40.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-                Text("Coming soon", fontSize = 17.ds, fontWeight = FontWeight.Bold, color = TextHi)
-                Text("See how people use and respond to each hashtag.", fontSize = 13.5.ds, lineHeight = 19.ds, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp).padding(horizontal = 60.dp))
+                Text("Coming soon", fontSize = 15.ds, fontWeight = FontWeight.Bold, color = TextHi)
+                Text("See how people use and respond to each hashtag.", fontSize = 12.ds, lineHeight = 17.ds, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp).padding(horizontal = 60.dp))
             }
             else Column(Modifier.fillMaxSize().imePadding()) {
                 KitField(find, { find = it.take(40) }, "Find a hashtag", Modifier.padding(horizontal = BAR_INSET).padding(top = 12.dp))
@@ -197,8 +197,8 @@ internal fun HashtagPage(vm: AppViewModel, hash: Modifier = Modifier, onSee: ((S
         }
         Hairline()
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = BAR_INSET, vertical = 11.dp)) {
-            Text("${picked.size} of ${Keywords.MAX} on your Home", fontSize = 12.5.ds, color = Muted, modifier = Modifier.weight(1f))
-            Text("Tap # to close", fontSize = 12.5.ds, color = Muted)
+            Text("${picked.size} of ${Keywords.MAX} on your Home", fontSize = 12.ds, color = Muted, modifier = Modifier.weight(1f))
+            Text("Tap # to close", fontSize = 12.ds, color = Muted)
         }
     }
 }
@@ -210,7 +210,7 @@ private fun TagRow(t: String, n: TagNumbers?, known: Boolean, on: Boolean, open:
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).heightIn(min = 50.dp).pressable(label = if (open) "Close $name" else "More about $name", onClick = onOpen).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(name, fontSize = 15.ds, lineHeight = 19.5.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(name, fontSize = 14.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (known) Text(tagLine(n), fontSize = 12.ds, lineHeight = 16.ds, color = Muted, maxLines = 1)
                 }
                 if (known) WeekGraph(n?.week ?: List(7) { 0 }, Modifier.padding(start = 12.dp))
@@ -226,7 +226,7 @@ private fun TagRow(t: String, n: TagNumbers?, known: Boolean, on: Boolean, open:
             Text(
                 if (!known) "The numbers need a connection." else if (n == null || n.posts == 0) "Nobody has posted here yet."
                 else "${shortCount(week)} new ${if (week == 1) "post" else "posts"} this week · ${shortCount(n.people)} ${if (n.people == 1) "person" else "people"} posting",
-                fontSize = 12.5.ds, lineHeight = 18.ds, color = Muted,
+                fontSize = 12.ds, lineHeight = 17.ds, color = Muted,
             )
             if (onSee != null) Box(
                 Modifier.padding(top = 6.dp).heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(Card2).pressable(label = "See its posts on Home") { onSee(t) }.padding(horizontal = 14.dp),

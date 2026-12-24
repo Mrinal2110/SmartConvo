@@ -121,10 +121,10 @@ fun OriginalViewer(
                 BackButton(onClose)
                 Spacer(Modifier.width(BAR_GAP))
                 Column(Modifier.weight(1f)) {
-                    Text(displayTitle(doc.name), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(displayTitle(doc.name), fontSize = 15.ds, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val pdf = loaded as? Loaded.Pdf
                     val sub = if (pdf != null) "Page $shownPage of ${pdf.pages.count}" + " · pinch to zoom" else formatTag(doc.format)
-                    Text(sub, fontSize = 12.sp, color = Muted, modifier = if (pdf != null && pdf.pages.count > 1) Modifier.clickable { jump = true } else Modifier)
+                    Text(sub, fontSize = 12.ds, color = Muted, modifier = if (pdf != null && pdf.pages.count > 1) Modifier.clickable { jump = true } else Modifier)
                 }
                 Spacer(Modifier.width(BAR_GAP))
                 CircleButton(app.smartconvo.R.drawable.nk_listen, "Text view and Listen", onClick = onTextView)
@@ -291,7 +291,7 @@ private fun PdfPages(pages: PdfPages, state: androidx.compose.foundation.lazy.La
 @Composable
 private fun PlainText(paragraphs: List<String>) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
-        items(paragraphs.size) { i -> Text(paragraphs[i], fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(vertical = 5.dp)) }
+        items(paragraphs.size) { i -> Text(paragraphs[i], fontSize = 14.ds, lineHeight = 21.ds, modifier = Modifier.padding(vertical = 5.dp)) }
     }
 }
 
@@ -305,7 +305,7 @@ private fun CsvGrid(rows: List<List<String>>) {
                 Row(Modifier.background(if (r == 0) Card2 else if (r % 2 == 0) Card else Bg)) {
                     for (c in 0 until cols) Text(
                         rows[r].getOrNull(c).orEmpty(), Modifier.width(widths[c].dp).padding(horizontal = 8.dp, vertical = 6.dp),
-                        fontSize = 13.sp, fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal, fontFamily = FontFamily.Default,
+                        fontSize = 12.ds, fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal, fontFamily = FontFamily.Default,
                         maxLines = 3, overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -317,9 +317,9 @@ private fun CsvGrid(rows: List<List<String>>) {
 @Composable
 private fun Note(text: String, onTextView: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text, fontSize = 15.sp, color = Muted)
+        Text(text, fontSize = 14.ds, color = Muted)
         Spacer(Modifier.height(14.dp))
-        Text("Open text view", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Card2).clickable(onClick = onTextView).padding(horizontal = 18.dp, vertical = 10.dp))
+        Text("Open text view", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Card2).clickable(onClick = onTextView).padding(horizontal = 18.dp, vertical = 10.dp))
     }
 }
 
@@ -375,6 +375,6 @@ private const val TAG = "OriginalViewer"
 private fun Opening(text: String) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp), color = Pill, strokeWidth = 2.5.dp)
-        Text(text, fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 14.dp))
+        Text(text, fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 14.dp))
     }
 }

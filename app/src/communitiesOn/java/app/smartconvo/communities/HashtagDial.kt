@@ -420,7 +420,7 @@ internal fun Dial(dial: DialState, onPick: (String) -> Unit) {
                     alpha = if (dial.cancelling) 0.12f else (1 - far * 0.17f).coerceAtLeast(0.12f)
                 }.clearAndSetSemantics { contentDescription = name; role = Role.Button; onClick { dial.close(); pick(tags[i]); true } },
                 contentAlignment = Alignment.Center,
-            ) { Text(name, color = TextHi, fontSize = 20.ds, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).ds, maxLines = 1, softWrap = false) }
+            ) { Text(name, color = TextHi, fontSize = 22.ds, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).ds, maxLines = 1, softWrap = false) }
         }
     }
 }

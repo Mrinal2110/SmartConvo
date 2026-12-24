@@ -1,5 +1,6 @@
 package app.smartconvo.communities
 
+import app.smartconvo.ui.ds
 import android.Manifest
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -188,7 +189,7 @@ internal fun CommunityHome(host: CommunitiesHost) {
                         line {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Overline("Yours", Modifier.weight(1f))
-                                made?.let { Text("${it.first} of ${it.second}", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 28.dp, bottom = 8.dp)) }
+                                made?.let { Text("${it.first} of ${it.second}", fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 28.dp, bottom = 8.dp)) }
                             }
                         }
                         if (mine.isEmpty()) line { Quiet("You haven't made a community yet.") }
@@ -217,7 +218,7 @@ internal fun CommunityHome(host: CommunitiesHost) {
 private fun followWord(x: Person) = if (x.youFollow) "Following" else if (x.followsYou) "Follow back" else "Follow"
 
 @Composable
-private fun Quiet(text: String) = Text(text, fontSize = 14.sp, color = Muted, modifier = Modifier.padding(vertical = 4.dp))
+private fun Quiet(text: String) = Text(text, fontSize = 12.ds, color = Muted, modifier = Modifier.padding(vertical = 4.dp))
 
 /** A community on Discover: its card, all of them one size, with Follow on it. */
 @Composable
@@ -229,7 +230,7 @@ private fun CommunityTile(c: Community, onOpen: () -> Unit, onFollow: () -> Unit
                 .then(if (c.following) Modifier.border(1.5.dp, ink.copy(alpha = 0.45f), shape) else Modifier.background(ink))
                 .pressable(label = (if (c.following) "Stop following " else "Follow ") + c.name, onClick = onFollow).padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,
-        ) { Text(if (c.following) "Following" else "Follow", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (c.following) ink else paper) }
+        ) { Text(if (c.following) "Following" else "Follow", fontSize = 12.ds, fontWeight = FontWeight.SemiBold, color = if (c.following) ink else paper) }
     }
 }
 
@@ -250,8 +251,8 @@ internal fun ConfirmEmailBanner() {
     var note by remember { mutableStateOf<String?>(null) }
     KitCard(Modifier.padding(top = 14.dp)) {
         Column {
-            Text("Confirm your email to upload and discuss", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text("We sent a link to ${Dore.email.orEmpty()}. You can read and follow meanwhile.", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+            Text("Confirm your email to upload and discuss", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.ds)
+            Text("We sent a link to ${Dore.email.orEmpty()}. You can read and follow meanwhile.", fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 4.dp))
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuietButton("I've confirmed") {
                     scope.work({}, { note = it }) { note = if (Dore.refreshVerified()) null else "Not confirmed yet. Open the link in the email first." }
@@ -302,7 +303,7 @@ internal fun CommunitySearchResults(host: CommunitiesHost, query: String, withPe
                 val tag = app.smartconvo.ui.Keywords.tag(t)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     // Its posts, on Home.
-                    Text(tag, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.weight(1f).pressable(label = "See posts with $tag") {
+                    Text(tag, fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.weight(1f).pressable(label = "See posts with $tag") {
                         app.smartconvo.ui.DockFilter.tag = t; host.vm.pendingPlace = app.smartconvo.ui.TAB_HOME
                     }.padding(vertical = 14.dp))
                     SmallButton(if (on) "Following" else "Follow", primary = !on) { host.vm.updateKeywords(if (on) host.vm.keywords - t else (host.vm.keywords + t).distinct()) }

@@ -75,7 +75,7 @@ internal fun SharePanel(p: Publication, onClose: () -> Unit) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 26.dp)) {
             PanelTitle("Share this post")
             Text(
-                link.substringAfter("://"), fontSize = 14.5.ds, fontWeight = FontWeight.SemiBold, color = TextHi,
+                link.substringAfter("://"), fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi,
                 modifier = Modifier.padding(top = 8.dp, bottom = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card2).padding(horizontal = 14.dp, vertical = 13.dp),
             )
             Text("Anyone can open it, even without the app.", fontSize = 14.ds, color = Muted)
@@ -96,7 +96,7 @@ internal fun SharePanel(p: Publication, onClose: () -> Unit) {
                 }.semantics { role = Role.Button },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("See the page it opens", fontSize = 15.ds, fontWeight = FontWeight.Medium, color = TextHi, modifier = Modifier.weight(1f))
+                Text("See the page it opens", fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi, modifier = Modifier.weight(1f))
                 Icon(painterResource(R.drawable.nk_next), null, Modifier.size(20.dp), tint = Muted)
             }
         }

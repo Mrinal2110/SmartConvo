@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Delete filling up while it is held: the one red in the app, as drawn in the design. */
-internal val HOLD_RED = Color(0xFFB4473F)
+internal val HOLD_FILL get() = Muted.copy(alpha = 0.35f)
 
 /** Counted once for each file and kept while the app runs, so a card opens with its numbers in place. */
 private val counted = java.util.concurrent.ConcurrentHashMap<String, FileNumbers>()
@@ -83,7 +83,7 @@ internal fun FileDetails(vm: AppViewModel, d: DocumentRevision, onRead: () -> Un
                 Modifier.fillMaxWidth().padding(top = 14.dp).height(46.dp).semantics(mergeDescendants = true) { contentDescription = "Words on each part of the file" },
                 horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom,
             ) { bars.forEach { b -> Box(Modifier.weight(1f).fillMaxHeight((b.toFloat() / most).coerceIn(0.05f, 1f)).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(TextHi)) } }
-            Text(if ((d.pageCount ?: 1) in 2..bars.size) (if (sheet) "Words on each sheet" else "Words on each page") else "Words on each part", fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
+            Text(if ((d.pageCount ?: 1) in 2..bars.size) (if (sheet) "Words on each sheet" else "Words on each page") else "Words on each part", fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 6.dp))
         }
         val tag = vm.stacksOf(d.docId).firstOrNull()?.name
         listOf(
@@ -104,8 +104,8 @@ internal fun FileDetails(vm: AppViewModel, d: DocumentRevision, onRead: () -> Un
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { (label, value) ->
                     Column(Modifier.weight(1f)) {
-                        Text(label, fontSize = 12.sp, color = Muted)
-                        Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextHi)
+                        Text(label, fontSize = 12.ds, color = Muted)
+                        Text(value, fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
                     }
                 }
                 repeat(3 - row.size) { Box(Modifier.weight(1f)) } // the last row keeps the same three columns
@@ -122,8 +122,8 @@ internal fun FileDetails(vm: AppViewModel, d: DocumentRevision, onRead: () -> Un
 @Composable
 private fun RowScope.Big(value: String, label: String) {
     Column(Modifier.weight(1f)) {
-        Text(value, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = TextHi, maxLines = 1)
-        Text(label, fontSize = 12.sp, color = Muted)
+        Text(value, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds, color = TextHi, maxLines = 1)
+        Text(label, fontSize = 12.ds, color = Muted)
     }
 }
 
@@ -147,7 +147,7 @@ internal fun RowScope.HoldButton(icon: Int, label: String, onHeld: () -> Unit) {
     val act by rememberUpdatedState(onHeld)
     Box(
         Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(15.dp)).background(Card2)
-            .drawBehind { drawRect(HOLD_RED, size = Size(size.width * fill.value, size.height)) }
+            .drawBehind { drawRect(HOLD_FILL, size = Size(size.width * fill.value, size.height)) }
             .semantics { role = Role.Button; contentDescription = "Hold to ${label.lowercase()}"; onClick(label) { act(); true } }
             .pointerInput(Unit) {
                 awaitEachGesture {

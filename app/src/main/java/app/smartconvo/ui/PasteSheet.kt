@@ -97,7 +97,7 @@ internal fun PasteSheet(edit: Editing? = null, onClose: () -> Unit, onSave: (Pas
                     }
                 }
                 problem?.let {
-                    Text("The code has a problem: ${it.take(160)}", fontSize = 13.5.ds, lineHeight = 19.ds, color = Danger, modifier = Modifier.padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                    Text("The code has a problem: ${it.take(160)}", fontSize = 13.ds, lineHeight = 18.ds, color = Danger, modifier = Modifier.padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite })
                 }
             }
             if (edit != null || ran != null) PanelButton(if (edit != null) "Save" else "Add to My Space", main = true, Modifier.fillMaxWidth().padding(top = 10.dp)) {
@@ -115,7 +115,7 @@ private fun FieldName(text: String) = Text(text, fontSize = 13.ds, lineHeight = 
 @Composable
 private fun Field(value: String, onChange: (String) -> Unit, label: String, single: Boolean, code: Boolean = false) = BasicTextField(
     value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = label }, singleLine = single,
-    textStyle = TextStyle(color = TextHi, fontSize = 16.ds, lineHeight = 23.ds, fontFamily = if (single) Sans else FontFamily.Monospace),
+    textStyle = TextStyle(color = TextHi, fontSize = 14.ds, lineHeight = 20.ds, fontFamily = if (single) Sans else FontFamily.Monospace),
     keyboardOptions = if (code) KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false) else KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
     cursorBrush = SolidColor(TextHi),
     decorationBox = { inner -> Box(Modifier.heightIn(min = if (single) 46.dp else 163.dp, max = if (single) 46.dp else 260.dp).clip(RoundedCornerShape(14.dp)).background(Bg).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 11.dp), contentAlignment = if (single) Alignment.CenterStart else Alignment.TopStart) { inner() } },

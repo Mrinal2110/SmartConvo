@@ -360,7 +360,7 @@ object Api {
         o.getString("id"), o.getString("handle"), o.getString("name"), o.str("description").orEmpty(),
         o.optBoolean("verified"), o.optInt("followers"), o.optInt("publications"), o.optBoolean("following"),
         o.optBoolean("muted"), o.optString("role", "reader"), o.optString("kind", "other"),
-        card(o) ?: CardLook(colourOf(o.getString("name"))), o.str("owner"), o.optBoolean("through_person"),
+        card(o) ?: CardLook(), o.str("owner"), o.optBoolean("through_person"),
         o.optBoolean("allow_ask", true), o.optBoolean("allow_saving"), o.optBoolean("rights_confirmed"),
     )
 

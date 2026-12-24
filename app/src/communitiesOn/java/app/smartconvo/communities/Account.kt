@@ -94,10 +94,10 @@ internal fun SignInScreen() {
         Column {
             app.smartconvo.ui.BrandMark(40f)
             Text(
-                "Your files can\nhave fun too.", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 32.ds, lineHeight = 35.ds, letterSpacing = (-0.03).em, color = TextHi,
+                "Your files can\nhave fun too.", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 24.ds, letterSpacing = (-0.03).em, color = TextHi,
                 modifier = Modifier.padding(top = 18.dp),
             )
-            Text("Keep your files in one place. Post the ones you want to share.", fontSize = 16.ds, lineHeight = 23.ds, color = app.smartconvo.ui.Muted, modifier = Modifier.padding(top = 14.dp, end = 24.dp))
+            Text("Keep your files in one place. Post the ones you want to share.", fontSize = 14.ds, lineHeight = 20.ds, color = app.smartconvo.ui.Muted, modifier = Modifier.padding(top = 14.dp, end = 24.dp))
         }
         Column(Modifier.padding(top = 32.dp, bottom = 12.dp)) {
             val line = app.smartconvo.ui.Line
@@ -114,12 +114,12 @@ internal fun SignInScreen() {
             ) {
                 androidx.compose.foundation.Image(painterResource(R.drawable.google_g), null, Modifier.size(19.dp))
                 Spacer(Modifier.width(10.dp))
-                Text("Continue with Google", color = Color(0xFF0A0A0A), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.ds)
+                Text("Continue with Google", color = Color(0xFF0A0A0A), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.ds)
             }
             if (busy) androidx.compose.material3.LinearProgressIndicator(
                 Modifier.fillMaxWidth().padding(top = 16.dp).height(3.dp).clip(CircleShape), color = app.smartconvo.ui.Pill, trackColor = app.smartconvo.ui.Card2,
             )
-            error?.let { Text(it, color = app.smartconvo.ui.Danger, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp)) }
+            error?.let { Text(it, color = app.smartconvo.ui.Danger, fontSize = 13.ds, modifier = Modifier.padding(top = 10.dp)) }
             Text(
                 androidx.compose.ui.text.buildAnnotatedString {
                     fun link(label: String, name: String) {
@@ -129,12 +129,12 @@ internal fun SignInScreen() {
                     append("By continuing you agree to the "); link("Terms", "terms"); append(" and "); link("Privacy policy", "privacy")
                     append(".")
                 },
-                color = app.smartconvo.ui.Muted, fontSize = 13.ds, lineHeight = 19.ds,
+                color = app.smartconvo.ui.Muted, fontSize = 12.ds, lineHeight = 18.ds,
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             )
             // New people come in with Google only. Someone who made an email account earlier still gets to their things.
             Text(
-                "I signed up with email before", color = app.smartconvo.ui.Muted, fontSize = 13.ds,
+                "I signed up with email before", color = app.smartconvo.ui.Muted, fontSize = 12.ds,
                 modifier = Modifier.fillMaxWidth().pressable(enabled = !busy) { email = true }.padding(vertical = 12.dp),
             )
         }
@@ -164,12 +164,12 @@ private fun EmailScreen(onBack: () -> Unit) {
                 password, { password = it; error = null }, "Your password",
                 keyboard = KeyboardOptions(keyboardType = KeyboardType.Password),
                 visual = if (show) VisualTransformation.None else PasswordVisualTransformation(),
-                trailing = { Text(if (show) "Hide" else "Show", color = GoldText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.pressable { show = !show }) },
+                trailing = { Text(if (show) "Hide" else "Show", color = GoldText, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, modifier = Modifier.pressable { show = !show }) },
             )
             Box(Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(16.dp)).background(Tint).padding(16.dp)) {
                 Text(
                     "This is for accounts made with an email earlier. New here? Go back and continue with Google.",
-                    fontSize = 15.sp, lineHeight = 21.sp, color = TextHi,
+                    fontSize = 14.ds, lineHeight = 20.ds, color = TextHi,
                 )
             }
             Status(note)
@@ -182,7 +182,7 @@ private fun EmailScreen(onBack: () -> Unit) {
             scope.work({ busy = it }, { error = it }) { Dore.signInWithEmail(address, password) }
         }
         Text(
-            "Forgot password?", color = GoldText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, textAlign = TextAlign.Center,
+            "Forgot password?", color = GoldText, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).pressable(enabled = !busy) {
                 if (!validEmail) error = "Type your email above first."
                 else scope.work({ busy = it }, { error = it }) { Dore.sendPasswordReset(address); note = "A reset link is on its way to ${address.trim()}." }
@@ -238,19 +238,19 @@ internal fun SetupScreen(vm: AppViewModel) {
         }, fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(bottom = 6.dp))
         field()
         wrong[k]?.let { Text(it, fontSize = 13.ds, color = Danger, modifier = Modifier.padding(top = 5.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) }
-            ?: note?.let { Text(it, fontSize = 13.ds, color = Muted, modifier = Modifier.padding(top = 5.dp)) }
+            ?: note?.let { Text(it, fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 5.dp)) }
     }
     val words = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words)
     @Composable fun text(k: String, hint: String, most: Int = 40, keyboard: KeyboardOptions = words) = KitField(values[k].orEmpty(), { set(k, it.take(most)) }, hint, keyboard = keyboard, labelled = true)
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 20.dp)) {
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
-            Text("Check your details", style = Type.title.copy(fontSize = 27.ds, lineHeight = 33.ds), modifier = Modifier.padding(top = 40.dp))
-            Text("You do this once. Then you pick your hashtags.", fontSize = 15.ds, lineHeight = 21.ds, color = Muted, modifier = Modifier.padding(top = 6.dp))
+            Text("Check your details", style = Type.title.copy(fontSize = 22.ds, lineHeight = 27.ds), modifier = Modifier.padding(top = 40.dp))
+            Text("You do this once. Then you pick your hashtags.", fontSize = 14.ds, lineHeight = 20.ds, color = Muted, modifier = Modifier.padding(top = 6.dp))
             if (d == null) { if (error == null) Spinner() }
             else {
                 Row(Modifier.padding(top = 24.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (Dore.isGoogle) { androidx.compose.foundation.Image(painterResource(R.drawable.google_g), null, Modifier.size(18.dp)); Spacer(Modifier.width(10.dp)) }
-                    Text(if (Dore.isGoogle) "From Google" else "Your name", fontSize = 16.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
+                    Text(if (Dore.isGoogle) "From Google" else "Your name", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     box("first_name", "First name", Modifier.weight(1f)) { text("first_name", "First name") }
@@ -258,11 +258,11 @@ internal fun SetupScreen(vm: AppViewModel) {
                 }
                 values["email"].orEmpty().ifEmpty { Dore.email.orEmpty() }.takeIf { it.isNotEmpty() }?.let { mail ->
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(mail, fontSize = 14.5.ds, fontWeight = FontWeight.Medium, color = TextHi, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text("Not shown to others", fontSize = 13.ds, color = Muted, modifier = Modifier.padding(start = 10.dp))
+                        Text(mail, fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text("Not shown to others", fontSize = 12.ds, color = Muted, modifier = Modifier.padding(start = 10.dp))
                     }
                 }
-                Text("Add the rest", fontSize = 16.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(top = 26.dp, bottom = 14.dp))
+                Text("Add the rest", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(top = 26.dp, bottom = 14.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     val taken = if (username.isNotEmpty() && !handleOk) "Use 3 to 30 small letters, numbers or _" else free?.takeIf { !it.first }?.let { it.second?.replaceFirstChar(Char::uppercase) ?: "This one is taken" }
                     box("username", "Username", note = taken ?: if (free?.first == true) "This one is free. Others see it." else "Others see this one.") {

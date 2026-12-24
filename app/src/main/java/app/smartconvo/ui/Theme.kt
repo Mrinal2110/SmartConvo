@@ -42,29 +42,20 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 /* Values mirror design/tokens.json (the shared source for iOS and Windows). */
-/**
- * The app's colours: ink on ivory. Warm neutrals, one ink main button, hairline borders instead of shadows,
- * and quiet, desaturated accents (sand, sage, mist, clay) so nothing shouts. [gold] is the one jewel tone,
- * kept for small marks only (the current place, a live state). Light is the default; dark is a deep ink.
- * Accent tiles (stacks, file types) carry dark text in both.
- */
+/** The app's colours: ink on a light ground, or light words on charcoal, with greys between. */
 class Palette(
     val bg: Color, val card: Color, val card2: Color, val textHi: Color, val muted: Color, val bar: Color,
     val line: Color, val pill: Color, val onPill: Color, val yellow: Color, val green: Color, val blue: Color, val pink: Color,
     val danger: Color, val gold: Color, val goldText: Color, val dark: Boolean,
 )
 
-// Monochrome (0.9.5 experiment, Bru 18 Dec 2026): ink on white in light, white on black in dark, following the
-// phone. One accent = the ink itself (black button in light, white in dark). Colour is kept only where it carries
-// meaning: file-type tags and the Spotlight highlighter ([gold], the blue from Morning Glacier), so a lit passage
-// still reads as "the source" at a glance. Values mirror the HTML experiment (experiments/whole-app/app.src.html).
-// Handoff 19 Dec (no colours anywhere): accent tiles are greys, links and "gold" text are ink, danger is ink. Colour
-// stays only on the Spotlight highlighter ([gold]), the logo's ice tip and the Google "G" on Sign in.
+// Black, white and grey only (Mrinal, 24 Dec), following the phone's light or dark. Colour comes from what people post, the logo's ice
+// tip and the Google "G" on Sign in. [gold] marks what is chosen or live; it is the ink too, kept apart so one line can change it.
 val LightPalette = Palette(
     bg = Color(0xFFFAFAFA), card = Color(0xFFFFFFFF), card2 = Color(0xFFF0F0F1), textHi = Color(0xFF0A0A0A),
     muted = Color(0xFF646A74), bar = Color(0xFFFAFAFA), line = Color(0xFFE0E0E2), pill = Color(0xFF0A0A0A), onPill = Color(0xFFFFFFFF),
     yellow = Color(0xFFE4E4E7), green = Color(0xFFD4D4D8), blue = Color(0xFFE5E5E5), pink = Color(0xFFF4F4F5),
-    danger = Color(0xFF0A0A0A), gold = Color(0xFF005EA8), goldText = Color(0xFF0A0A0A), dark = false,
+    danger = Color(0xFF0A0A0A), gold = Color(0xFF0A0A0A), goldText = Color(0xFF0A0A0A), dark = false,
 )
 
 /** Matte charcoal (Bru, 22 Dec, in place of pure black): warm greys with nothing at full black or full white. Values: DESIGN-HANDOFF.md. */
@@ -72,7 +63,7 @@ val DarkPalette = Palette(
     bg = Color(0xFF1C1B1A), card = Color(0xFF262523), card2 = Color(0xFF302E2C), textHi = Color(0xFFE6E1D8),
     muted = Color(0xFFAAA49B), bar = Color(0xFF1C1B1A), line = Color(0xFF3B3935), pill = Color(0xFFE6E1D8), onPill = Color(0xFF1C1B1A),
     yellow = Color(0xFFE4E4E7), green = Color(0xFFD4D4D8), blue = Color(0xFFE5E5E5), pink = Color(0xFFF4F4F5),
-    danger = Color(0xFFE6E1D8), gold = Color(0xFF8AC6EE), goldText = Color(0xFFE6E1D8), dark = true,
+    danger = Color(0xFFE6E1D8), gold = Color(0xFFE6E1D8), goldText = Color(0xFFE6E1D8), dark = true,
 )
 
 /** Selection background: the active chip, the current place. Neutral grey in the monochrome look. */
@@ -104,16 +95,15 @@ val Yellow get() = Colors.p.yellow
 val Green get() = Colors.p.green
 val Blue get() = Colors.p.blue
 val Danger get() = Colors.p.danger
-/** The one jewel tone: small marks only (the current place, a live state). Never a fill behind text. */
+/** Small marks: the current place, a live state. Ink, like the rest. */
 val Gold get() = Colors.p.gold
 /** The paper in the reader and the words on it. */
 val ReaderPaper get() = if (Colors.p.dark) Color(0xFF242321) else Color(0xFFFFFFFF)
 val ReaderText get() = if (Colors.p.dark) Color(0xFFDDD8CF) else Colors.p.textHi
-/** A lit bulb (Useful): the one warm color in the app. */
-val Lit get() = if (Colors.p.dark) Color(0xFFE2AB4A) else Color(0xFFF5B83D)
+/** A lit bulb (Useful). */
+val Lit get() = Colors.p.textHi
 /** The words on a bookmark whose file its maker removed. */
-val Leaving get() = if (Colors.p.dark) Color(0xFFFFC27A) else Color(0xFF8A4B00)
-/** Gold that may carry words (passes WCAG AA on the canvas). Keep gold to 5% of a screen or less. */
+val Leaving get() = Colors.p.textHi
 val GoldText get() = Colors.p.goldText
 
 /** Fast start, soft landing: the easing used for screen and row entrances. */
@@ -262,26 +252,31 @@ fun Wordmark(sizeSp: Float, modifier: androidx.compose.ui.Modifier = androidx.co
     BrandMark(sizeSp * 0.95f, modifier, color)
 }
 
-/** The few text sizes the app uses, by role. */
+/**
+ * The text sizes, the same on every page (Mrinal, 24 Dec): 22 page and article titles and big numbers; 15 what you read, and the title
+ * of a panel; 14 names, buttons, rows and fields; 13 counts, small buttons and chips; 12 details, times, places and hashtags. There
+ * is no other size: SizesTest reads the code for one. Not text: the logo, letters in a round picture, small pictures of pages.
+ */
 object Type {
-    // Scale (sp): 12 · 14 · 16 · 20 · 28 · 40 · 56. Body leading 1.5, display 1.1 to 1.2.
-    /** Sheet and page titles. */
-    val title = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = (-0.2).sp)
-    /** Small caps labels over groups ("RECENT", "STACKS"): tracked out (+0.08 em). */
-    val overline = TextStyle(fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp)
+    /** Page titles. */
+    val title = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 27.ds, letterSpacing = (-0.2).ds)
+    /** The title of a panel that opens over a page. */
+    val panel = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 20.ds)
+    /** Labels over groups. */
+    val overline = TextStyle(fontFamily = Sans, fontSize = 12.ds, lineHeight = 16.ds, fontWeight = FontWeight.Medium, letterSpacing = 1.ds)
 }
 
-private val typography = Typography().let { t ->
+private val typography = run {
     // Tabular figures, so amounts and dates line up.
-    fun TextStyle.sans() = copy(fontFamily = Sans, fontFeatureSettings = "tnum", letterSpacing = 0.sp)
+    fun text(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
+        TextStyle(fontFamily = Sans, fontWeight = weight, fontSize = size.ds, lineHeight = line.ds, fontFeatureSettings = "tnum")
+    val big = text(22, 27, FontWeight.Bold)
     Typography(
-        displayLarge = t.displayLarge.copy(fontFamily = Serif), displayMedium = t.displayMedium.copy(fontFamily = Serif),
-        displaySmall = t.displaySmall.copy(fontFamily = Serif), headlineLarge = t.headlineLarge.copy(fontFamily = Serif),
-        headlineMedium = t.headlineMedium.copy(fontFamily = Serif), headlineSmall = t.headlineSmall.copy(fontFamily = Serif),
-        titleLarge = t.titleLarge.copy(fontFamily = Serif, fontWeight = FontWeight.Bold), titleMedium = t.titleMedium.copy(fontFamily = Serif, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp), titleSmall = t.titleSmall.sans(),
-        bodyLarge = t.bodyLarge.sans(), bodyMedium = t.bodyMedium.sans(), bodySmall = t.bodySmall.sans(),
+        displayLarge = big, displayMedium = big, displaySmall = big, headlineLarge = big, headlineMedium = big, headlineSmall = big,
+        titleLarge = big, titleMedium = text(15, 20, FontWeight.SemiBold), titleSmall = text(14, 19, FontWeight.SemiBold),
+        bodyLarge = text(14, 20), bodyMedium = text(14, 20), bodySmall = text(12, 16),
         // Buttons read their label from labelLarge.
-        labelLarge = t.labelLarge.copy(fontFamily = Serif, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp), labelMedium = t.labelMedium.sans(), labelSmall = t.labelSmall.sans(),
+        labelLarge = text(14, 19, FontWeight.SemiBold), labelMedium = text(13, 18, FontWeight.Medium), labelSmall = text(12, 16, FontWeight.Medium),
     )
 }
 

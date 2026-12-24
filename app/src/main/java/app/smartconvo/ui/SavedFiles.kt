@@ -65,10 +65,10 @@ internal fun UndoBar() {
                 .semantics { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(note.text, color = OnPill, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
+            Text(note.text, color = OnPill, fontSize = 13.ds, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
             note.undo?.let { undo ->
                 Box(Modifier.height(48.dp).pressable(label = "Undo") { UndoNote.clear(); undo() }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-                    Text("Undo", color = OnPill, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Undo", color = OnPill, fontWeight = FontWeight.Bold, fontSize = 13.ds)
                 }
             }
         }
@@ -84,8 +84,8 @@ internal fun SavedFileRow(f: SavedFile, at: String, modifier: Modifier = Modifie
     ) {
         TypeSquare(f.type)
         Column(Modifier.weight(1f).padding(start = 11.dp, top = 8.dp, bottom = 8.dp)) {
-            Text(f.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOf(f.community, at).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(f.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOf(f.community, at).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 12.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp))
         }
         KitIconButton(R.drawable.nk_save_on, "Remove the bookmark on ${f.name}", size = 18, onClick = onRemove)

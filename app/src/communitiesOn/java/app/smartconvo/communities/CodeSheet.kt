@@ -137,17 +137,17 @@ internal fun CodeSheet(onClose: () -> Unit, onKeep: ((MadeCode) -> Unit)?, onPos
             Box(Modifier.fillMaxWidth().padding(top = 4.dp).weight(1f).clip(edge).background(if (shown == null) Bg else Card2).border(1.dp, Line, edge)) {
                 when {
                     shown != null -> CodePreview(shown, onProblem = { problem = it }, onBrought = { brought = it }, onRefused = { if (it !in refused) refused += it })
-                    busy -> Text("Reading your code", Modifier.align(Alignment.Center), fontSize = 15.ds, color = Muted)
+                    busy -> Text("Reading your code", Modifier.align(Alignment.Center), fontSize = 14.ds, color = Muted)
                     added.isNotEmpty() -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 68.dp, top = 16.dp, bottom = 16.dp)) {
-                        added.take(12).forEach { Text(it.path, fontSize = 15.ds, lineHeight = 25.ds, fontWeight = FontWeight.Medium, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        if (added.size > 12) Text("and ${added.size - 12} more", fontSize = 15.ds, lineHeight = 25.ds, color = Muted)
+                        added.take(12).forEach { Text(it.path, fontSize = 14.ds, lineHeight = 23.ds, fontWeight = FontWeight.Medium, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        if (added.size > 12) Text("and ${added.size - 12} more", fontSize = 14.ds, lineHeight = 23.ds, color = Muted)
                     }
                     else -> BasicTextField(
                         body, { body = it; changed() }, Modifier.fillMaxSize().semantics { contentDescription = "Your code" },
-                        textStyle = TextStyle(color = TextHi, fontSize = 13.5.ds, lineHeight = 21.ds, fontFamily = FontFamily.Monospace), cursorBrush = SolidColor(TextHi),
+                        textStyle = TextStyle(color = TextHi, fontSize = 13.ds, lineHeight = 20.ds, fontFamily = FontFamily.Monospace), cursorBrush = SolidColor(TextHi),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
                         decorationBox = { field -> Box(Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 70.dp)) {
-                            if (body.isEmpty()) Text("Paste your code here, or add your files or folder", fontSize = 13.5.ds, lineHeight = 21.ds, fontFamily = FontFamily.Monospace, color = Muted)
+                            if (body.isEmpty()) Text("Paste your code here, or add your files or folder", fontSize = 13.ds, lineHeight = 20.ds, fontFamily = FontFamily.Monospace, color = Muted)
                             field()
                         } },
                     )
@@ -161,7 +161,7 @@ internal fun CodeSheet(onClose: () -> Unit, onKeep: ((MadeCode) -> Unit)?, onPos
                     // Android has one screen for choosing files and another for choosing a folder.
                     DropdownMenu(menu, { menu = false }, containerColor = Card, shape = RoundedCornerShape(18.dp)) {
                         @Composable fun row(text: String, icon: Int, go: () -> Unit) = DropdownMenuItem(
-                            { Text(text, fontSize = 15.ds, fontWeight = FontWeight.Medium, color = TextHi) }, { menu = false; go() }, leadingIcon = { Icon(painterResource(icon), null, Modifier.size(20.dp), tint = TextHi) })
+                            { Text(text, fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi) }, { menu = false; go() }, leadingIcon = { Icon(painterResource(icon), null, Modifier.size(20.dp), tint = TextHi) })
                         row("Files", R.drawable.nk_file) { files.launch(arrayOf("*/*")) }
                         row("Folder", R.drawable.nk_folder) { folder.launch(null) }
                     }
@@ -170,13 +170,13 @@ internal fun CodeSheet(onClose: () -> Unit, onKeep: ((MadeCode) -> Unit)?, onPos
             if (shown != null) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                 BasicTextField(
                     name, { name = it.take(60) }, Modifier.weight(1f).semantics { contentDescription = "Name" }, singleLine = true,
-                    textStyle = TextStyle(color = TextHi, fontSize = 17.ds, fontWeight = FontWeight.SemiBold, fontFamily = app.smartconvo.ui.Sans), cursorBrush = SolidColor(TextHi),
-                    decorationBox = { field -> Box { if (name.isEmpty()) Text("Name", fontSize = 17.ds, color = Muted); field() } },
+                    textStyle = TextStyle(color = TextHi, fontSize = 15.ds, fontWeight = FontWeight.SemiBold, fontFamily = app.smartconvo.ui.Sans), cursorBrush = SolidColor(TextHi),
+                    decorationBox = { field -> Box { if (name.isEmpty()) Text("Name", fontSize = 15.ds, color = Muted); field() } },
                 )
-                Text(if (added.size > 1) "${added.size} files, one piece" else if (shown.ending == "txt") "Text" else "Running", fontSize = 13.ds, color = Muted, modifier = Modifier.padding(start = 12.dp))
+                Text(if (added.size > 1) "${added.size} files, one piece" else if (shown.ending == "txt") "Text" else "Running", fontSize = 12.ds, color = Muted, modifier = Modifier.padding(start = 12.dp))
             }
             @Composable fun say(text: String, bad: Boolean) =
-                Text(text, fontSize = 13.ds, lineHeight = 18.ds, color = if (bad) Danger else Muted, modifier = Modifier.padding(top = if (shown == null) 10.dp else 0.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                Text(text, fontSize = 12.ds, lineHeight = 17.ds, color = if (bad) Danger else Muted, modifier = Modifier.padding(top = if (shown == null) 10.dp else 0.dp).semantics { liveRegion = LiveRegionMode.Polite })
             why?.let { say(it, true) }
             if (shown != null) {
                 val gap = wontWork(brought, refused)

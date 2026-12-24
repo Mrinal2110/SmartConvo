@@ -1,5 +1,6 @@
 package app.smartconvo.communities
 
+import app.smartconvo.ui.ds
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -88,13 +89,13 @@ internal fun ProfileTop(name: String, username: String?, portrait: ImageBitmap?,
                 ) { portrait?.let { Image(it, "Photo of $name", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
                 pencil?.let { Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) { it() } }
             }
-            Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.7).sp, color = TextHi, modifier = Modifier.padding(top = 14.dp))
-            username?.let { Text("@$it", fontSize = 15.sp, color = Muted, modifier = Modifier.padding(top = 2.dp)) }
+            Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 26.ds, letterSpacing = (-0.7).sp, color = TextHi, modifier = Modifier.padding(top = 14.dp))
+            username?.let { Text("@$it", fontSize = 14.ds, color = Muted, modifier = Modifier.padding(top = 2.dp)) }
         } else Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card2)) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(painterResource(R.drawable.nk_person), null, Modifier.size(60.dp), tint = Muted)
-                Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-0.7).sp, textAlign = TextAlign.Center, color = TextHi, modifier = Modifier.padding(top = 14.dp))
-                username?.let { Text("@$it", fontSize = 15.sp, color = Muted, modifier = Modifier.padding(top = 4.dp)) }
+                Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 27.ds, letterSpacing = (-0.7).sp, textAlign = TextAlign.Center, color = TextHi, modifier = Modifier.padding(top = 14.dp))
+                username?.let { Text("@$it", fontSize = 14.ds, color = Muted, modifier = Modifier.padding(top = 4.dp)) }
             }
             pencil?.let { Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) { it() } }
         }
@@ -104,10 +105,10 @@ internal fun ProfileTop(name: String, username: String?, portrait: ImageBitmap?,
 /** One line about the person, then the place and since when. */
 @Composable
 internal fun ProfileLines(bio: String, place: String, since: String?) {
-    if (bio.isNotBlank()) Text(bio, fontSize = 17.sp, lineHeight = 24.sp, color = TextHi, modifier = Modifier.padding(top = 14.dp))
+    if (bio.isNotBlank()) Text(bio, fontSize = 15.ds, lineHeight = 21.ds, color = TextHi, modifier = Modifier.padding(top = 14.dp))
     val from = since?.let { sinceWhen(it) }
     val line = when { place.isNotBlank() && from != null -> "$place, since $from"; place.isNotBlank() -> place; from != null -> "Since $from"; else -> null }
-    line?.let { Text(it, fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 8.dp)) }
+    line?.let { Text(it, fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 8.dp)) }
 }
 
 /** "July", or "July 2025" when it wasn't this year. */
@@ -127,7 +128,7 @@ internal fun ProfileBar(name: String, list: LazyListState, hasPhoto: Boolean, ba
         verticalAlignment = Alignment.CenterVertically,
     ) {
         app.smartconvo.ui.BackButton(back)
-        Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextHi, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.ds, color = TextHi, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = app.smartconvo.ui.BAR_GAP).graphicsLayer { alpha = k; translationY = (1f - k) * 12.dp.toPx() })
         end()
     }
@@ -139,8 +140,8 @@ internal fun ThreeNumbers(rows: List<Triple<String, String, (() -> Unit)?>>, mod
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         rows.forEach { (n, label, open) ->
             Column(Modifier.weight(1f).then(if (open == null) Modifier else Modifier.pressable(label = "$n $label", onClick = open)).heightIn(min = 48.dp)) {
-                Text(n, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = TextHi)
-                Text(label, fontSize = 13.sp, lineHeight = 16.sp, color = Muted)
+                Text(n, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds, color = TextHi)
+                Text(label, fontSize = 12.ds, lineHeight = 15.ds, color = Muted)
             }
         }
     }
@@ -160,8 +161,8 @@ internal fun WhereTheyAre(space: Totals, community: Totals) {
 @Composable
 private fun TableLine(label: String, a: String, b: String, head: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(vertical = if (head) 4.dp else 8.dp).then(Modifier), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 14.sp, color = TextHi, modifier = Modifier.weight(1f))
-        listOf(a, b).forEach { Text(it, fontSize = if (head) 13.sp else 14.sp, fontWeight = if (head) FontWeight.Normal else FontWeight.SemiBold, color = if (head) Muted else TextHi, textAlign = TextAlign.End, modifier = Modifier.weight(1f)) }
+        Text(label, fontSize = 13.ds, color = TextHi, modifier = Modifier.weight(1f))
+        listOf(a, b).forEach { Text(it, fontSize = if (head) 12.ds else 14.ds, fontWeight = if (head) FontWeight.Normal else FontWeight.SemiBold, color = if (head) Muted else TextHi, textAlign = TextAlign.End, modifier = Modifier.weight(1f)) }
     }
 }
 
@@ -171,7 +172,7 @@ internal fun KindBars(kinds: List<Pair<String, Int>>, all: Int) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         kinds.forEach { (label, n) ->
             Column {
-                Row { Text(label, fontSize = 13.sp, color = TextHi, modifier = Modifier.weight(1f)); Text("$n", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextHi) }
+                Row { Text(label, fontSize = 12.ds, color = TextHi, modifier = Modifier.weight(1f)); Text("$n", fontSize = 12.ds, fontWeight = FontWeight.SemiBold, color = TextHi) }
                 Box(Modifier.padding(top = 5.dp).fillMaxWidth((n.toFloat() / all.coerceAtLeast(1)).coerceIn(0.03f, 1f)).height(4.dp).clip(CircleShape).background(Pill))
             }
         }
@@ -187,11 +188,11 @@ internal fun ProfileStrip(note: String, button: String, modifier: Modifier = Mod
         modifier.navigationBarsPadding().padding(12.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(18.dp)).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(note, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.weight(1f).padding(start = 10.dp))
+        Text(note, fontSize = 12.ds, lineHeight = 16.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.weight(1f).padding(start = 10.dp))
         Spacer(Modifier.size(10.dp))
         Box(
             Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(fill).pressable(label = button, enabled = enabled, onClick = onClick).padding(horizontal = 22.dp, vertical = 13.dp),
             contentAlignment = Alignment.Center,
-        ) { Text(button, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = on) }
+        ) { Text(button, fontSize = 14.ds, fontWeight = FontWeight.Bold, color = on) }
     }
 }

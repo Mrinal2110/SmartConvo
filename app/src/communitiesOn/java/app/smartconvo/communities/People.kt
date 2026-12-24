@@ -1,5 +1,6 @@
 package app.smartconvo.communities
 
+import app.smartconvo.ui.ds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -101,7 +102,7 @@ internal fun PeoplePage(host: CommunitiesHost, startTab: Int) {
                             x, if (x.youFollow) "Following" else "Follow back", primary = !x.youFollow,
                             onOpen = { host.open("person", x.username) },
                         ) { act { if (x.youFollow) Api.unfollowPerson(x.username) else Api.followPerson(x.username) } }
-                        Text("Remove", fontSize = 12.sp, color = Muted, modifier = Modifier.padding(start = 56.dp, bottom = 6.dp)
+                        Text("Remove", fontSize = 12.ds, color = Muted, modifier = Modifier.padding(start = 56.dp, bottom = 6.dp)
                             .pressable(label = "Remove ${x.name} from your followers") { act { Api.removeFollower(x.username) } })
                     }
                 }
@@ -154,7 +155,7 @@ internal fun PersonPage(host: CommunitiesHost, username: String) {
                     Column {
                         ProfileTop(x.name, x.username, portrait, photo != null, list)
                         ProfileLines(x.bio, x.place, x.since)
-                        if (!x.me && (x.friend || x.followsYou)) Text(if (x.friend) "You follow each other" else "Follows you", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+                        if (!x.me && (x.friend || x.followsYou)) Text(if (x.friend) "You follow each other" else "Follows you", fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 4.dp))
                         ThreeNumbers(listOf(
                             Triple(number(x.followers.toLong()), if (x.followers == 1) "follower" else "followers", null),
                             Triple(number(v.communities.size.toLong()), if (v.communities.size == 1) "community" else "communities", null),
@@ -186,8 +187,8 @@ internal fun PersonRow(x: Person, action: String, primary: Boolean, onOpen: () -
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).pressable(label = "Open ${x.name}'s page", onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("@${x.username}" + if (x.friend) " · Friend" else if (x.followsYou) " · Follows you" else "", fontSize = 13.sp, color = Muted,
+                Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("@${x.username}" + if (x.friend) " · Friend" else if (x.followsYou) " · Follows you" else "", fontSize = 12.ds, color = Muted,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -201,5 +202,5 @@ internal fun SmallButton(label: String, primary: Boolean, onClick: () -> Unit) {
         Modifier.height(38.dp).clip(RoundedCornerShape(12.dp)).background(if (primary) Pill else Card2)
             .pressable(label = label, onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (primary) OnPill else TextHi, maxLines = 1) }
+    ) { Text(label, fontSize = 12.ds, fontWeight = FontWeight.SemiBold, color = if (primary) OnPill else TextHi, maxLines = 1) }
 }

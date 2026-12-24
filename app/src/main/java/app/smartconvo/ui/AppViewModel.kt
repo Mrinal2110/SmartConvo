@@ -99,7 +99,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var voiceName by mutableStateOf(prefs.getString("voice_name", null)); private set
     fun updateVoiceName(name: String?) { voiceName = name; prefs.edit().putString("voice_name", name).apply(); track(app.smartconvo.communities.Event.VOICE_CHOSEN) }
     /** Reader text size in sp, line spacing (1.3..1.9) and page tone ("theme", "paper", "sepia", "night"). */
-    var readerTextSize by mutableStateOf(reading.getFloat("text_size", 15.5f)); private set
+    var readerTextSize by mutableStateOf(reading.getFloat("text_size", 15f)); private set
     var readerSpacing by mutableStateOf(reading.getFloat("spacing", 1.6f)); private set
     var readerTone by mutableStateOf(reading.getString("tone", "theme") ?: "theme"); private set
     fun updateReaderLook(size: Float = readerTextSize, spacing: Float = readerSpacing, tone: String = readerTone) {

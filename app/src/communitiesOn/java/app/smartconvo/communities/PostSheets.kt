@@ -144,7 +144,7 @@ internal fun PostDots(p: Publication, onReport: () -> Unit) {
             @Composable
             fun Note(title: String, text: String) = Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                 Text(title, fontSize = 14.ds, lineHeight = 20.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
-                Text(text, fontSize = 12.5.ds, lineHeight = 18.ds, color = Muted, modifier = Modifier.padding(top = 2.dp))
+                Text(text, fontSize = 12.ds, lineHeight = 17.ds, color = Muted, modifier = Modifier.padding(top = 2.dp))
             }
             if (mine(p)) {
                 Note("Your post", "Your file stays in My Space. People who bookmarked it see for 24 hours that it was removed.")
@@ -187,7 +187,7 @@ internal fun ReportPost(p: Publication, onClose: () -> Unit) {
                     }.semantics { role = Role.Button },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(words, fontSize = 15.ds, fontWeight = FontWeight.Medium, color = TextHi, modifier = Modifier.weight(1f))
+                    Text(words, fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi, modifier = Modifier.weight(1f))
                     Icon(painterResource(R.drawable.nk_next), null, Modifier.size(18.dp), tint = Muted)
                 }
             }
@@ -234,16 +234,16 @@ internal fun CommentsPanel(p: Publication, onClose: () -> Unit) {
                 items(shown, key = { it.id }) { d ->
                     Column(Modifier.animateItem().padding(vertical = 9.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(d.name, fontSize = 13.5.ds, lineHeight = 19.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
-                            Text(ago(d.createdAt), fontSize = 12.5.ds, color = Muted, modifier = Modifier.padding(start = 8.dp).weight(1f))
+                            Text(d.name, fontSize = 13.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
+                            Text(ago(d.createdAt), fontSize = 12.ds, color = Muted, modifier = Modifier.padding(start = 8.dp).weight(1f))
                             if (d.mine) Box(
                                 Modifier.heightIn(min = 32.dp).pressable(label = "Delete your comment") {
                                     gone = gone + d.id; counted()
                                     PostActs.later("Comment deleted", undo = { gone = gone - d.id; counted() }, failed = { gone = gone - d.id; counted(); UndoNote.show(it) }) { Api.deleteDiscussion(d.id) }
                                 }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center,
-                            ) { Text("Delete", fontSize = 12.5.ds, color = Muted) }
+                            ) { Text("Delete", fontSize = 12.ds, color = Muted) }
                         }
-                        Text(d.text, fontSize = 15.ds, lineHeight = 21.ds, color = TextHi, modifier = Modifier.padding(top = 1.dp))
+                        Text(d.text, fontSize = 14.ds, lineHeight = 20.ds, color = TextHi, modifier = Modifier.padding(top = 1.dp))
                     }
                 }
                 error?.let { e -> item(key = "err") { Text(e, fontSize = 13.ds, color = app.smartconvo.ui.Danger, modifier = Modifier.padding(vertical = 8.dp).then(if (all == null) Modifier.pressable(label = "Try again") { error = null; load() } else Modifier)) } }
@@ -251,10 +251,10 @@ internal fun CommentsPanel(p: Publication, onClose: () -> Unit) {
             Hairline()
             Row(Modifier.padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
                 Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(Card2).padding(horizontal = 16.dp, vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
-                    if (draft.isEmpty()) Text("Add a comment", fontSize = 15.ds, color = Muted)
+                    if (draft.isEmpty()) Text("Add a comment", fontSize = 14.ds, color = Muted)
                     BasicTextField(
                         draft, { draft = it.take(LONGEST_COMMENT) }, Modifier.fillMaxWidth().semantics { contentDescription = "Add a comment" }, maxLines = 5,
-                        textStyle = TextStyle(fontSize = 15.ds, lineHeight = 21.ds, color = TextHi, fontFamily = Sans), cursorBrush = SolidColor(TextHi),
+                        textStyle = TextStyle(fontSize = 14.ds, lineHeight = 20.ds, color = TextHi, fontFamily = Sans), cursorBrush = SolidColor(TextHi),
                     )
                 }
                 Box(Modifier.width(8.dp))

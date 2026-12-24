@@ -124,8 +124,8 @@ internal object Updates {
                 }
             }.padding(vertical = 10.dp),
         ) {
-            Text(title, fontSize = 15.ds, lineHeight = 21.ds, fontWeight = FontWeight.Medium, color = app.smartconvo.ui.TextHi)
-            Text(detail, fontSize = 13.ds, lineHeight = 18.ds, color = app.smartconvo.ui.Muted)
+            Text(title, fontSize = 14.ds, lineHeight = 20.ds, fontWeight = FontWeight.Medium, color = app.smartconvo.ui.TextHi)
+            Text(detail, fontSize = 12.ds, lineHeight = 17.ds, color = app.smartconvo.ui.Muted)
         }
     }
 }

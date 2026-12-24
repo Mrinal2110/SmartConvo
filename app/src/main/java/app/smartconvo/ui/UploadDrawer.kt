@@ -124,7 +124,7 @@ internal fun UploadDrawer(flight: Flight?, modifier: Modifier = Modifier, onGone
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(f.title, color = paper, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(f.title, color = paper, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             when {
                                 f.failure != null -> f.failure
@@ -132,12 +132,12 @@ internal fun UploadDrawer(flight: Flight?, modifier: Modifier = Modifier, onGone
                                 f.files > 1 -> "${f.file} of ${f.files} · ${f.step}"
                                 else -> f.step
                             },
-                            color = paper.copy(alpha = 0.72f), fontSize = 13.sp, lineHeight = 18.sp,
+                            color = paper.copy(alpha = 0.72f), fontSize = 12.ds, lineHeight = 17.ds,
                         )
                     }
-                    if (f.failure == null) Text(percent(f), color = paper, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    if (f.failure == null) Text(percent(f), color = paper, fontWeight = FontWeight.Bold, fontSize = 15.ds)
                     if (canHide && running) Text(
-                        "Hide", color = paper, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+                        "Hide", color = paper, fontWeight = FontWeight.SemiBold, fontSize = 13.ds,
                         modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(10.dp)).pressable(label = "Hide the upload") { tucked = true }.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
@@ -164,7 +164,7 @@ internal fun UploadDrawer(flight: Flight?, modifier: Modifier = Modifier, onGone
                     .padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(if (f.files > 1) "${f.file} of ${f.files} · ${percent(f)}" else percent(f), color = paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (f.files > 1) "${f.file} of ${f.files} · ${percent(f)}" else percent(f), color = paper, fontSize = 12.ds, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -177,7 +177,7 @@ private fun DriftingTags(words: List<String>, paper: androidx.compose.ui.graphic
     val shown = words.distinct().take(12)
     if (shown.isEmpty()) return
     val line: @Composable () -> Unit = {
-        Row { shown.forEach { w -> Text(Keywords.tag(w), color = paper.copy(alpha = 0.6f), fontSize = 14.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 18.dp)) } }
+        Row { shown.forEach { w -> Text(Keywords.tag(w), color = paper.copy(alpha = 0.6f), fontSize = 13.ds, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 18.dp)) } }
     }
     if (reduce) { Box(Modifier.fillMaxWidth().padding(vertical = 12.dp).clipToBounds()) { line() }; return }
     val t = rememberInfiniteTransition(label = "drift").animateFloat(0f, 1f, infiniteRepeatable(tween(MotionGate.settings.tagDriftS * 1000, easing = LinearEasing), RepeatMode.Restart), label = "t")
@@ -205,7 +205,7 @@ private fun DriftingTags(words: List<String>, paper: androidx.compose.ui.graphic
 @Composable
 private fun DrawerButton(label: String, paper: androidx.compose.ui.graphics.Color, ink: androidx.compose.ui.graphics.Color, primary: Boolean, onClick: () -> Unit) {
     Text(
-        label, color = if (primary) ink else paper, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+        label, color = if (primary) ink else paper, fontWeight = FontWeight.SemiBold, fontSize = 13.ds,
         modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (primary) paper else paper.copy(alpha = 0.12f))
             .pressable(label = label, onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
     )

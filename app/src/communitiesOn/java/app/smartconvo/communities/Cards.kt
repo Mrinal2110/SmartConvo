@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +36,6 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -50,7 +47,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.smartconvo.R
 import app.smartconvo.ui.Colors
 import app.smartconvo.ui.Overline
 import app.smartconvo.ui.Serif
@@ -58,24 +54,19 @@ import app.smartconvo.ui.ds
 import app.smartconvo.ui.pressable
 
 /*
- * A community is a card, like a note (round 4, 23 Dec): one of eight colours, one of nine drawn backgrounds, and its name
- * written on it. Nobody uploads a picture. The server keeps only the two words (api.py CARD_COLOURS and CARD_ART).
+ * A community is a card, like a note (round 4, 23 Dec): one of nine line drawings and its name written on it. Nobody uploads
+ * a picture. The server keeps only two words (api.py CARD_COLOURS and CARD_ART).
  */
 
 /** What a community's owner chose for its card. */
 data class CardLook(val colour: String = "stone", val art: String = "plain")
 
-/** Each colour as a paper and an ink; in the dark they change places. */
-internal val CARD_COLOURS = linkedMapOf(
-    "rose" to (0xFFF6CDC9 to 0xFF64242A), "apricot" to (0xFFF8D6B6 to 0xFF64371A), "butter" to (0xFFF5E8A9 to 0xFF54440F), "leaf" to (0xFFD2E7BD to 0xFF2C4720),
-    "sea" to (0xFFC1E3DB to 0xFF154A44), "sky" to (0xFFC8DDF0 to 0xFF1F4060), "lilac" to (0xFFDCCFF0 to 0xFF3F2D5C), "stone" to (0xFFE2DFD7 to 0xFF37383A),
-)
-
-/** The paper and the ink of a colour, for the look the app has now. */
-internal fun cardInk(colour: String): Pair<Color, Color> {
-    val (paper, ink) = CARD_COLOURS[colour] ?: CARD_COLOURS.getValue("stone")
-    return if (Colors.p.dark) Color(ink) to Color(paper) else Color(paper) to Color(ink)
-}
+/**
+ * The paper and the ink of every card and round face: one grey pair (Mrinal, 24 Dec: black, white and grey; colours, if ever, are
+ * the admin panel's to add). The colour an owner picked before stays on the server and isn't shown.
+ */
+internal val MarkPaper: Color get() = if (Colors.p.dark) Color(0xFF3A3835) else Color(0xFFEBEBED)
+internal val MarkInk: Color get() = if (Colors.p.dark) Color(0xFFE6E1D8) else Color(0xFF1A1A1B)
 
 /** The backgrounds, drawn in a box of 200 by 116 whose bottom right corner sits in the card's. */
 internal val CARD_ART = linkedMapOf(
@@ -111,41 +102,41 @@ internal fun CommunityCard(
     look: CardLook, name: String, verified: Boolean, high: Dp, modifier: Modifier = Modifier, big: Boolean = false, line: String? = null,
     onOpen: (() -> Unit)? = null, over: @Composable BoxScope.(paper: Color, ink: Color) -> Unit = { _, _ -> },
 ) {
-    val (paper, ink) = cardInk(look.colour)
+    val paper = MarkPaper; val ink = MarkInk
     val shape = RoundedCornerShape(if (big) 20.dp else 18.dp)
     Box(modifier.fillMaxWidth().height(high).clip(shape).background(paper).then(if (onOpen == null) Modifier else Modifier.pressable(label = "Open $name", onClick = onOpen))) {
         CardArt(look.art, ink, Modifier.fillMaxSize())
         Column(Modifier.padding(horizontal = if (big) 18.dp else 14.dp, vertical = if (big) 16.dp else 13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = if (big) 25.ds else 17.ds, lineHeight = if (big) 28.ds else 20.ds, color = ink,
+                    name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = if (big) 22.ds else 15.ds, lineHeight = if (big) 26.ds else 18.ds, color = ink,
                     maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).widthIn(max = 300.dp).then(if (big) Modifier.semantics { heading() } else Modifier),
                 )
                 Verified(verified)
             }
-            if (line != null) Text(line, fontSize = 12.5.ds, lineHeight = 16.ds, color = ink.copy(alpha = 0.78f), modifier = Modifier.padding(top = 3.dp))
+            if (line != null) Text(line, fontSize = 12.ds, lineHeight = 15.ds, color = ink.copy(alpha = 0.78f), modifier = Modifier.padding(top = 3.dp))
         }
         over(paper, ink)
     }
 }
 
-/** A community in a row: its first letter on its card's colour. */
+/** A community in a row: its first letter on grey. */
 @Composable
 internal fun CommunityMark(c: Community, width: Int = 44) {
-    val (paper, ink) = cardInk(c.card.colour)
+    val paper = MarkPaper; val ink = MarkInk
     Box(Modifier.size(width.dp).clip(RoundedCornerShape(12.dp)).background(paper).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-        Text(initials(c.name, 1), fontSize = 18.ds, fontWeight = FontWeight.Bold, color = ink)
+        Text(initials(c.name, 1), fontSize = 15.ds, fontWeight = FontWeight.Bold, color = ink)
     }
 }
 
-/** The round face at the top of a post: a person's photo or their first letters, or a community's letter on its colour. */
+/** The round face at the top of a post: a person's photo or their first letters, or a community's letter. */
 @Composable
 internal fun PostFace(p: Publication, size: Int = 40) {
     var picture by remember(p.communityId, p.photoAt) { mutableStateOf<ImageBitmap?>(null) }
     val px = with(LocalDensity.current) { size.dp.roundToPx() }
     val at = p.photoAt
     if (p.personal && at != null) LaunchedEffect(p.communityHandle, at) { picture = runCatching { Seen.face(p.communityHandle, at, px) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() }
-    val (paper, ink) = cardInk(p.card?.colour ?: colourOf(p.communityName))
+    val paper = MarkPaper; val ink = MarkInk
     Box(Modifier.size(size.dp).clip(CircleShape).background(paper).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         val pic = picture
         if (pic != null) Image(pic, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -153,25 +144,11 @@ internal fun PostFace(p: Publication, size: Int = 40) {
     }
 }
 
-/** The same colour for the same name, every time. */
-internal fun colourOf(name: String): String = CARD_COLOURS.keys.toList().let { it[(name.fold(3) { a, c -> (a * 31 + c.code) % 997 }) % it.size] }
-
-/** Colour and background, one of each. */
+/** The drawing on a card, one of nine. */
 @Composable
 internal fun CardPicker(look: CardLook, onChange: (CardLook) -> Unit) {
-    Overline("Colour")
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        CARD_COLOURS.keys.forEach { k ->
-            val (paper, ink) = cardInk(k)
-            Box(
-                Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(paper).border(1.dp, ink.copy(alpha = 0.2f), CircleShape)
-                    .pressable(label = k) { onChange(look.copy(colour = k)) }.semantics { contentDescription = k; role = Role.RadioButton; selected = k == look.colour },
-                contentAlignment = Alignment.Center,
-            ) { if (k == look.colour) Icon(painterResource(R.drawable.nk_check), null, Modifier.size(18.dp), tint = ink) }
-        }
-    }
-    Overline("Background")
-    val (paper, ink) = cardInk(look.colour)
+    Overline("Drawing")
+    val paper = MarkPaper; val ink = MarkInk
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CARD_ART.keys.chunked(3).forEach { three ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

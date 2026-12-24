@@ -374,7 +374,7 @@ private fun Code(r: CodeRun, awake: Boolean, clearKeyboard: suspend (Float) -> U
     val shown = file.shown as? Shown.Live
     Box(Modifier.fillMaxSize().background(Card2), contentAlignment = Alignment.TopCenter) {
         if (shown == null) file.problem.let { why ->
-            if (why != null) Text(why, fontSize = 15.ds, lineHeight = 21.ds, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 34.dp, vertical = 44.dp))
+            if (why != null) Text(why, fontSize = 14.ds, lineHeight = 20.ds, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 34.dp, vertical = 44.dp))
             else Box(Modifier.padding(top = 60.dp)) { Spinner() }
         } else key(shown) {
             var stopped by remember { mutableStateOf(false) }
@@ -440,7 +440,7 @@ private fun GlassRow(p: Publication, f: PostFile, on: Boolean, waiting: Boolean,
         ) {
             MiniPicture(p, f)
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
-                Text(f.name, fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 18.ds, lineHeight = 20.ds, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(f.name, fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 17.ds, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val files = filesOf(p).size
                 Text(if (files > 1) "Code pin, $files files" else "Code pin", fontSize = 13.ds, lineHeight = 17.ds, color = TextHi.copy(alpha = 0.82f), maxLines = 1, modifier = Modifier.padding(top = 2.dp))
             }
@@ -473,8 +473,8 @@ internal fun CodeFoot(p: Publication, now: PostFile, about: Boolean, open: (Stri
                     Text(p.byline, fontSize = 14.ds, lineHeight = 19.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     Verified(p.verified)
                 }
-                if (about && p.description.isNotBlank()) Text(p.description, fontSize = 12.5.ds, lineHeight = 17.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                else maker.problem?.let { Text(it, fontSize = 12.5.ds, lineHeight = 17.ds, color = app.smartconvo.ui.Danger, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                if (about && p.description.isNotBlank()) Text(p.description, fontSize = 12.ds, lineHeight = 16.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                else maker.problem?.let { Text(it, fontSize = 12.ds, lineHeight = 16.ds, color = app.smartconvo.ui.Danger, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             if (others.isNotEmpty()) Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 others.forEach { x ->
@@ -486,7 +486,7 @@ internal fun CodeFoot(p: Publication, now: PostFile, about: Boolean, open: (Stri
             if (!maker.mine) maker.following?.let { on ->
                 Box(Modifier.height(38.dp).widthIn(min = 76.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Card2 else Pill)
                     .pressable(label = if (on) "Stop following ${p.byline}" else "Follow ${p.byline}") { scope.launch { maker.toggle() } }.padding(horizontal = 15.dp), contentAlignment = Alignment.Center) {
-                    Text(if (on) "Following" else "Follow", fontSize = 13.5.ds, fontWeight = FontWeight.Bold, color = if (on) TextHi else OnPill)
+                    Text(if (on) "Following" else "Follow", fontSize = 13.ds, fontWeight = FontWeight.Bold, color = if (on) TextHi else OnPill)
                 }
             }
             more()
@@ -535,7 +535,7 @@ internal fun CodeCover(host: CommunitiesHost, p: Publication, start: Int, onFile
             CodeFoot(p, r.f, true, { route, arg -> close { host.open(route, arg) } }, { x -> if (runsCode(endingOf(x.mime))) r.change(x) else onFile(x) }, { PostDots(p, onReport) }) {
                 Row(Modifier.offset(x = (-9).dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     AwayActions(p, { talking = true }) { sharing = true }
-                    if (p.hashtags.isNotEmpty()) Text(p.hashtags.joinToString(" ") { app.smartconvo.ui.Keywords.tag(it) }, Modifier.weight(1f).padding(start = 8.dp), fontSize = 13.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+                    if (p.hashtags.isNotEmpty()) Text(p.hashtags.joinToString(" ") { app.smartconvo.ui.Keywords.tag(it) }, Modifier.weight(1f).padding(start = 8.dp), fontSize = 12.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
                 }
             }
         }

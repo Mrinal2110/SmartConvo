@@ -1,5 +1,6 @@
 package app.smartconvo.communities
 
+import app.smartconvo.ui.ds
 import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -366,9 +367,9 @@ object CommunitiesEntry {
                     runCatching { context.startActivity(intent) }
                 }.padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Text("Open DoRe Console", fontSize = 16.sp)
+            Text("Open DoRe Console", fontSize = 14.ds)
             Text("Staff tools, signed in as ${if (r == "admin") "an admin" else "a moderator"}. Opens in your browser.",
-                fontSize = 13.sp, color = app.smartconvo.ui.Muted)
+                fontSize = 12.ds, color = app.smartconvo.ui.Muted)
         }
     }
 }

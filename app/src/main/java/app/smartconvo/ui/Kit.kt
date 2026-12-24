@@ -81,7 +81,7 @@ fun KitTop(title: String, onBack: (() -> Unit)?, subtitle: String? = null, edge:
             Spacer(Modifier.width(BAR_GAP))
         } else Spacer(Modifier.width((edge - BAR_INSET).coerceAtLeast(0.dp)))
         Column(Modifier.weight(1f)) {
-            Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 19.ds, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 18.ds, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, fontSize = 12.ds, lineHeight = 16.ds, color = Muted, modifier = Modifier.padding(top = 3.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         actions()
@@ -141,14 +141,14 @@ fun Overline(text: String, modifier: Modifier = Modifier, color: Color = TextHi)
     Text(text, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, lineHeight = 20.ds, color = color, modifier = modifier.padding(top = 28.dp, bottom = 8.dp))
 }
 
-/** One rounded chip: amber when chosen, the raised card colour otherwise. */
+/** One rounded chip: black when chosen, the raised card colour otherwise. */
 @Composable
 fun KitChip(label: String, on: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.height(40.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Pill else Card2)
             .pressable(onClick = onClick).semantics { role = Role.Tab; selected = on }.padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, fontSize = 15.sp, fontFamily = Serif, fontWeight = FontWeight.SemiBold, color = if (on) OnPill else TextHi, maxLines = 1) }
+    ) { Text(label, fontSize = 14.ds, fontFamily = Serif, fontWeight = FontWeight.SemiBold, color = if (on) OnPill else TextHi, maxLines = 1) }
 }
 
 /** A row of chips that scrolls sideways when it doesn't fit. */
@@ -167,7 +167,7 @@ fun KitTabs(labels: List<String>, selected: Int, modifier: Modifier = Modifier, 
             labels.forEachIndexed { i, l ->
                 val on = i == selected
                 Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).pressable { onSelect(i) }.semantics { role = Role.Tab; this.selected = on }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(l, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = if (on) TextHi else Muted, modifier = Modifier.padding(vertical = 10.dp))
+                    Text(l, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.ds, color = if (on) TextHi else Muted, modifier = Modifier.padding(vertical = 10.dp))
                     Box(Modifier.height(2.5.dp).fillMaxWidth().clip(CircleShape).background(if (on) TextHi else Color.Transparent))
                 }
             }
@@ -188,15 +188,15 @@ fun KitField(
             .border(0.5.dp, Line, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = if (value.isEmpty() || labelled) 14.dp else 7.dp),
         verticalAlignment = if (minLines > 1) Alignment.Top else Alignment.CenterVertically,
     ) {
-        if (prefix != null) Text(prefix, fontSize = 16.sp, color = Muted)
+        if (prefix != null) Text(prefix, fontSize = 14.ds, color = Muted)
         Column(Modifier.weight(1f)) {
             // Once something is typed the hint moves up as a small label, so the field never loses its name.
-            if (value.isNotEmpty() && !labelled) Text(hint, fontSize = 12.sp, lineHeight = 14.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (value.isNotEmpty() && !labelled) Text(hint, fontSize = 12.ds, lineHeight = 14.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Box {
-                if (value.isEmpty() && !labelled) Text(hint, fontSize = 16.sp, color = Muted)
+                if (value.isEmpty() && !labelled) Text(hint, fontSize = 14.ds, color = Muted)
                 BasicTextField(
                     value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = hint }, enabled = enabled, singleLine = singleLine, minLines = minLines,
-                    textStyle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, color = TextHi, fontFamily = Sans),
+                    textStyle = TextStyle(fontSize = 14.ds, lineHeight = 19.ds, color = TextHi, fontFamily = Sans),
                     cursorBrush = SolidColor(GoldText), keyboardOptions = keyboard, visualTransformation = visual,
                 )
             }
@@ -213,8 +213,8 @@ fun KitToggle(title: String, on: Boolean, subtitle: String? = null, onChange: (B
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 16.sp)
-            if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = Muted)
+            Text(title, fontSize = 14.ds)
+            if (subtitle != null) Text(subtitle, fontSize = 12.ds, color = Muted)
         }
         Spacer(Modifier.width(12.dp))
         KitSwitch(on, onChange = onChange)
@@ -229,18 +229,18 @@ fun QuietButton(text: String, modifier: Modifier = Modifier, icon: Int? = null, 
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) { Icon(painterResource(icon), null, Modifier.size(18.dp), tint = if (enabled) TextHi else Muted); Spacer(Modifier.width(8.dp)) }
-        Text(text, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = if (enabled) TextHi else Muted, maxLines = 1)
+        Text(text, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, color = if (enabled) TextHi else Muted, maxLines = 1)
     }
 }
 
-/** Every switch: blue when on (one of the few places with color, 22 Dec), grey when off. 38 by 23, as the design draws it. */
+/** Every switch: ink when on, grey when off. 38 by 23, as the design draws it. */
 @Composable
 internal fun KitSwitch(on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
     val at by animateFloatAsState(if (on) 1f else 0f, tween(if (LocalReduceMotion.current) 0 else 220), label = "switch")
     Box(
         modifier.toggleable(on, role = Role.Switch, onValueChange = onChange).size(38.dp, 23.dp).clip(CircleShape).background(lerp(Tint, Gold, at)),
         contentAlignment = Alignment.CenterStart,
-    ) { Box(Modifier.offset { IntOffset((3.dp + 15.dp * at).roundToPx(), 0) }.size(17.dp).background(Color.White, CircleShape)) }
+    ) { Box(Modifier.offset { IntOffset((3.dp + 15.dp * at).roundToPx(), 0) }.size(17.dp).background(if (Colors.p.dark) lerp(Color(0xFF8B867E), Bg, at) else Color.White, CircleShape)) }
 }
 
 /** A hairline between rows. */

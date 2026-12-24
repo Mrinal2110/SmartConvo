@@ -62,7 +62,7 @@ internal fun Panel(
 /** The heading of a panel with no grip. */
 @Composable
 internal fun PanelTitle(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier.semantics { heading() }, style = Type.title.copy(fontSize = 17.ds, lineHeight = 25.ds, letterSpacing = 0.sp))
+    Text(text, modifier.semantics { heading() }, style = Type.panel)
 
 /** One of a panel's buttons: black for the main one, gray for the other. */
 @Composable
@@ -80,7 +80,7 @@ internal fun AskPanel(title: String, text: String, yes: String, busy: Boolean = 
     Panel({ if (!busy) onClose() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !now }), grip = false) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 26.dp)) {
             PanelTitle(title)
-            Text(error ?: text, fontSize = 14.ds, lineHeight = 20.5.ds, color = if (error != null) Danger else Muted, modifier = Modifier.padding(top = 7.dp, bottom = 18.dp))
+            Text(error ?: text, fontSize = 14.ds, lineHeight = 20.ds, color = if (error != null) Danger else Muted, modifier = Modifier.padding(top = 7.dp, bottom = 18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PanelButton("Cancel", main = false, Modifier.weight(1f), enabled = !busy, onClick = onClose)
                 PanelButton(yes, main = true, Modifier.weight(1f), enabled = !busy, onClick = onYes)

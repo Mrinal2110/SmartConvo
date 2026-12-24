@@ -115,13 +115,13 @@ private fun FilePage(
                 Text(name, fontSize = 15.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (line.startsWith("Bookmarked")) Icon(painterResource(R.drawable.nk_save_on), null, Modifier.padding(end = 4.dp).size(12.dp), tint = Muted)
-                    Text(line, fontSize = 12.5.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(line, fontSize = 12.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box { KitIconButton(R.drawable.nk_more, "Options for $name", size = 20) { options = true }; menu(options) { options = false } }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) { FileStage(file, 1f, maxWidth, maxHeight, name, Modifier.fillMaxSize()) }
-        if (file.pageCount > 1) Text("${file.pager.currentPage + 1} of ${file.pageCount}", fontSize = 13.ds, color = Muted, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp))
+        if (file.pageCount > 1) Text("${file.pager.currentPage + 1} of ${file.pageCount}", fontSize = 12.ds, color = Muted, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp))
     }
 }
 

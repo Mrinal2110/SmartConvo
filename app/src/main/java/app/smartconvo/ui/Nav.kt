@@ -243,7 +243,7 @@ fun MainScreen(vm: AppViewModel) {
         ) {
             Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Add to My Space", fontFamily = Serif, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f))
+                    Text("Add to My Space", fontFamily = Serif, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 15.ds, modifier = Modifier.weight(1f))
                     KitIconButton(app.smartconvo.R.drawable.nk_close, "Close") { adding = false }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -370,7 +370,7 @@ private fun LoadFailed(message: String, modifier: Modifier = Modifier, onRetry: 
     androidx.compose.foundation.layout.Column(
         modifier.padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        androidx.compose.material3.Text(message, color = TextHi, fontSize = 17.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        androidx.compose.material3.Text(message, color = TextHi, fontSize = 15.ds, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         androidx.compose.foundation.layout.Spacer(Modifier.height(20.dp))
         PillButton("Try again", onClick = onRetry)
     }

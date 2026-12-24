@@ -1,5 +1,6 @@
 package app.smartconvo.communities
 
+import app.smartconvo.ui.ds
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -59,7 +60,7 @@ internal fun SignInMissingScreen() {
         app.smartconvo.ui.Wordmark(56f)
         Text(
             "This copy of DoRe was built without sign-in, so it can't open. Install the latest DoRe build.",
-            fontSize = 17.sp, modifier = Modifier.padding(top = 10.dp),
+            fontSize = 15.ds, modifier = Modifier.padding(top = 10.dp),
         )
     }
 }
@@ -67,7 +68,7 @@ internal fun SignInMissingScreen() {
 
 @Composable
 internal fun Status(text: String?, error: Boolean = false) {
-    if (text != null) Text(text, fontSize = 13.sp, color = if (error) Danger else Muted, modifier = Modifier.padding(vertical = 8.dp))
+    if (text != null) Text(text, fontSize = 12.ds, color = if (error) Danger else Muted, modifier = Modifier.padding(vertical = 8.dp))
 }
 
 /** Runs a server call, showing a spinner flag and a plain message on failure. */
@@ -88,12 +89,12 @@ internal fun shortDate(iso: String?): String = iso?.take(10)?.let {
 @Composable
 internal fun NoteCard(n: Note, replyBox: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Card).padding(14.dp)) {
-        if (n.publicationTitle.isNotEmpty()) Text(n.publicationTitle, fontSize = 12.sp, color = Muted)
-        Text(n.question, fontSize = 15.sp, modifier = Modifier.padding(top = 2.dp))
+        if (n.publicationTitle.isNotEmpty()) Text(n.publicationTitle, fontSize = 12.ds, color = Muted)
+        Text(n.question, fontSize = 14.ds, modifier = Modifier.padding(top = 2.dp))
         if (n.reply != null) {
-            Text(n.reply, fontSize = 15.sp, color = TextHi, modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Card2).padding(10.dp))
+            Text(n.reply, fontSize = 14.ds, color = TextHi, modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Card2).padding(10.dp))
         } else if (replyBox == null) {
-            Text("Waiting for the publisher", fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
+            Text("Waiting for the publisher", fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 6.dp))
         }
         replyBox?.invoke()
     }
@@ -121,7 +122,7 @@ internal fun NowReading(listener: Listener) {
         }
     }
     Text(
-        shown, fontSize = 18.sp, lineHeight = 27.sp,
+        shown, fontSize = 15.ds, lineHeight = 22.ds,
         modifier = Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(16.dp)).background(Card).padding(14.dp),
     )
 }
@@ -185,7 +186,7 @@ internal fun NotesPage(c: Community, back: () -> Unit) {
         item { app.smartconvo.ui.KitTop("Questions", back) }
         item {
             Text("Readers' questions that your uploads didn't answer. Only you and your admins see them, without the reader's name. Your reply goes only to that reader.",
-                fontSize = 13.sp, color = Muted, modifier = Modifier.padding(bottom = 10.dp))
+                fontSize = 12.ds, color = Muted, modifier = Modifier.padding(bottom = 10.dp))
         }
         item { Segmented(listOf("Waiting", "Replied"), tab, { tab = it }, Modifier.padding(bottom = 10.dp)) }
         item { Status(error, true) }
@@ -195,7 +196,7 @@ internal fun NotesPage(c: Community, back: () -> Unit) {
                 var reply by remember { mutableStateOf("") }
                 var sent by remember { mutableStateOf<String?>(null) }
                 OutlinedTextField(reply, { reply = it.take(2000) }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text("Private reply") }, minLines = 2)
-                if (n.relevance == "asker_confirmed") Text("The reader said this is about the upload.", fontSize = 12.sp, color = Muted)
+                if (n.relevance == "asker_confirmed") Text("The reader said this is about the upload.", fontSize = 12.ds, color = Muted)
                 Row(Modifier.padding(top = 6.dp)) {
                     PillButton("Send reply", enabled = !busy && reply.isNotBlank(), busy = busy && sent == null && reply.isNotBlank(), done = sent) {
                         scope.work({ busy = it }, { error = it }) {
@@ -248,7 +249,7 @@ internal fun AskPublisherDialog(link: Link, question: String, close: () -> Unit)
                 when {
                     result != null -> Text(result!!)
                     needConfirm -> Text("Your question doesn't seem to match this upload. Send it anyway only if it's about it.")
-                    else -> Text("Only the publisher sees this question. Your name and contact details are not shared, and phone numbers or emails in it are removed.", fontSize = 13.sp, color = Muted)
+                    else -> Text("Only the publisher sees this question. Your name and contact details are not shared, and phone numbers or emails in it are removed.", fontSize = 12.ds, color = Muted)
                 }
                 Status(error, true)
             }

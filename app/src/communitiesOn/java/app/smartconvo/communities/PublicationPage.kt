@@ -124,7 +124,7 @@ private val READ_KINDS = setOf(BlockKind.PARAGRAPH, BlockKind.HEADING, BlockKind
 /** A table as wide as its columns need; wider than the page, it slides sideways by itself. */
 @Composable
 private fun TableView(t: Piece.Table) {
-    val line = if (app.smartconvo.ui.Colors.p.dark) app.smartconvo.ui.Line else Color(0xFFAAAABB)
+    val line = if (app.smartconvo.ui.Colors.p.dark) app.smartconvo.ui.Line else app.smartconvo.ui.Muted
     val widths = remember(t) { t.rows[0].indices.map { c -> (t.rows.maxOf { it[c].length }.coerceIn(4, 24) * 8 + 24).dp } }
     Column(
         Modifier.padding(vertical = 10.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()).border(1.dp, line),
@@ -134,7 +134,7 @@ private fun TableView(t: Piece.Table) {
             Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
                 row.forEachIndexed { c, cell ->
                     if (c > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(line))
-                    Text(cell, fontFamily = BookSerif, fontSize = 13.5.ds, lineHeight = 19.ds, fontWeight = if (i < t.head) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.width(widths[c]).padding(horizontal = 8.dp, vertical = 6.dp))
+                    Text(cell, fontFamily = BookSerif, fontSize = 13.ds, lineHeight = 18.ds, fontWeight = if (i < t.head) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.width(widths[c]).padding(horizontal = 8.dp, vertical = 6.dp))
                 }
             }
         }
@@ -236,10 +236,10 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Cover(pub, Modifier.padding(top = 8.dp).shadow(18.dp, RoundedCornerShape(10.dp)).width(176.dp).height(252.dp), showTitle = !pub.hasCover && pub.category != "book", corner = 10)
-                Text(pub.title, style = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 22.dp))
+                Text(pub.title, style = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 26.ds), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 22.dp))
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     val bits = listOfNotNull(pub.byline, if (pub.verified) "verified" else null, pub.pages?.let { "$it pages" } ?: categoryName(pub.category).lowercase())
-                    Text(bits.joinToString(" · "), fontSize = 15.sp, color = Muted, modifier = Modifier.pressable { host.open("community", pub.communityId) })
+                    Text(bits.joinToString(" · "), fontSize = 14.ds, color = Muted, modifier = Modifier.pressable { host.open("community", pub.communityId) })
                 }
             }
         }
@@ -249,9 +249,9 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
             Status(error, true)
             NowReading(listener)
         }
-        if (pub.description.isNotEmpty()) item { Text(pub.description, fontSize = 17.sp, lineHeight = 25.sp, modifier = Modifier.padding(top = 18.dp)) }
+        if (pub.description.isNotEmpty()) item { Text(pub.description, fontSize = 15.ds, lineHeight = 22.ds, modifier = Modifier.padding(top = 18.dp)) }
         // The hashtags dore picked from this file: what brings it to readers' Home.
-        if (pub.hashtags.isNotEmpty()) item { Text(hashtagLine(pub.hashtags), fontSize = 14.sp, lineHeight = 21.sp, color = GoldText, modifier = Modifier.padding(top = 12.dp)) }
+        if (pub.hashtags.isNotEmpty()) item { Text(hashtagLine(pub.hashtags), fontSize = 13.ds, lineHeight = 20.ds, color = GoldText, modifier = Modifier.padding(top = 12.dp)) }
         if (pub.contents.isNotEmpty()) {
             item { Overline("Contents", Modifier.padding(top = 8.dp)) }
             itemsIndexed(pub.contents) { i, (t, page) ->
@@ -259,8 +259,8 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
                     Modifier.fillMaxWidth().pressable { withDoc { d -> reading = readable(d).indexOfFirst { it.text.trim() == t }.coerceAtLeast(0) } }.padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("${i + 1} · $t", fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (page != null) Text("p. $page", fontSize = 14.sp, color = Muted)
+                    Text("${i + 1} · $t", fontSize = 14.ds, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (page != null) Text("p. $page", fontSize = 12.ds, color = Muted)
                 }
                 Hairline()
             }
@@ -270,11 +270,11 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
                 pub.discussions.takeIf { it > 0 }?.let { count(it, "discussion") }, pub.saves.takeIf { it > 0 }?.let { "$it saved" },
                 shortDate(pub.publishedAt).takeIf { it.isNotEmpty() },
             )
-            Text(stats.joinToString(" · "), fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 18.dp))
+            Text(stats.joinToString(" · "), fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 18.dp))
             Text(
                 if (pub.allowSaving) "Save puts the file in My Space without downloading it. Download keeps a copy on this phone, so it also works offline."
                 else "${pub.byline} keeps this online only, so it can be read and saved but not downloaded.",
-                fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp),
+                fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 4.dp),
             )
         }
     }
@@ -318,11 +318,11 @@ internal fun Reader(p: Publication, file: Int, doc: DocumentRevision, start: Int
                 val talk = if (p.allowDiscussions && b.kind != BlockKind.HEADING) stats[passageId(file, b.ordinal)]?.discussions ?: 0 else 0
                 Box(Modifier.fillMaxWidth().padding(bottom = 7.dp).clip(RoundedCornerShape(6.dp)).pressable(label = "Comments on this passage") { open = b }) {
                     val inside = Modifier.fillMaxWidth().padding(start = 6.dp, top = 6.dp, end = 30.dp, bottom = 6.dp)
-                    if (b.kind == BlockKind.HEADING) Text(b.text, fontFamily = BookSerif, fontWeight = FontWeight.SemiBold, fontSize = 20.ds, lineHeight = 26.ds, color = words, modifier = inside)
-                    else Text(b.text, fontFamily = BookSerif, fontSize = 15.5.ds, lineHeight = 25.7.ds, color = words, modifier = inside)
+                    if (b.kind == BlockKind.HEADING) Text(b.text, fontFamily = BookSerif, fontWeight = FontWeight.SemiBold, fontSize = 22.ds, lineHeight = 29.ds, color = words, modifier = inside)
+                    else Text(b.text, fontFamily = BookSerif, fontSize = 15.ds, lineHeight = 25.ds, color = words, modifier = inside)
                     if (talk > 0) Row(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(R.drawable.nk_chat), null, Modifier.size(13.dp), tint = app.smartconvo.ui.Gold)
-                        Text("$talk", fontSize = 11.ds, lineHeight = 14.ds, fontWeight = FontWeight.SemiBold, color = app.smartconvo.ui.Gold, modifier = Modifier.padding(start = 2.dp))
+                        Text("$talk", fontSize = 12.ds, lineHeight = 15.ds, fontWeight = FontWeight.SemiBold, color = app.smartconvo.ui.Gold, modifier = Modifier.padding(start = 2.dp))
                     }
                 }
             }
@@ -349,10 +349,10 @@ private fun PassageSheet(p: Publication, passage: String, b: app.smartconvo.engi
     Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
         // The count, or an invitation; then the passage, quiet; then the comments (design of 22 Dec).
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (items.isNotEmpty()) count(items.size, "comment") else if (busy) "Comments" else "Be the first to comment", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+            Text(if (items.isNotEmpty()) count(items.size, "comment") else if (busy) "Comments" else "Be the first to comment", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, modifier = Modifier.weight(1f))
             KitIconButton(R.drawable.nk_close, "Close", onClick = close)
         }
-        Text(b.text.trim(), fontSize = 14.sp, lineHeight = 20.sp, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(b.text.trim(), fontSize = 12.ds, lineHeight = 17.ds, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
         if (!p.allowDiscussions) {
             Status("${p.byline} turned discussions off for this upload.")
             return@Column
@@ -375,8 +375,8 @@ private fun PassageSheet(p: Publication, passage: String, b: app.smartconvo.engi
         Status(error, true)
         replyTo?.let { r ->
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Replying to ${r.name}", fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
-                Text("Cancel", fontSize = 13.sp, color = GoldText, modifier = Modifier.pressable { replyTo = null }.padding(6.dp))
+                Text("Replying to ${r.name}", fontSize = 12.ds, color = Muted, modifier = Modifier.weight(1f))
+                Text("Cancel", fontSize = 12.ds, color = GoldText, modifier = Modifier.pressable { replyTo = null }.padding(6.dp))
             }
         }
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -404,15 +404,15 @@ private fun DiscussionItem(p: Publication, d: Discussion, indent: Boolean, onRep
     Column(Modifier.fillMaxWidth().padding(start = if (indent) 20.dp else 0.dp, top = 10.dp, bottom = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (d.publisher) p.byline else d.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f, fill = false))
+                Text(if (d.publisher) p.byline else d.name, fontWeight = FontWeight.Bold, fontSize = 13.ds, modifier = Modifier.weight(1f, fill = false))
                 if (d.publisher) Verified(p.verified)
             }
-            Text(ago(d.createdAt), fontSize = 12.5.sp, color = Muted, modifier = Modifier.padding(start = 10.dp))
+            Text(ago(d.createdAt), fontSize = 12.ds, color = Muted, modifier = Modifier.padding(start = 10.dp))
         }
-        Text(d.text, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 2.dp))
+        Text(d.text, fontSize = 14.ds, lineHeight = 20.ds, modifier = Modifier.padding(top = 2.dp))
         Row {
-            if (!indent) Text("Reply", fontSize = 13.sp, color = Muted, modifier = Modifier.pressable(onClick = onReply).padding(vertical = 6.dp).padding(end = 14.dp))
-            if (d.mine) Text("Delete", fontSize = 13.sp, color = Muted, modifier = Modifier.pressable(onClick = onDelete).padding(vertical = 6.dp))
+            if (!indent) Text("Reply", fontSize = 12.ds, color = Muted, modifier = Modifier.pressable(onClick = onReply).padding(vertical = 6.dp).padding(end = 14.dp))
+            if (d.mine) Text("Delete", fontSize = 12.ds, color = Muted, modifier = Modifier.pressable(onClick = onDelete).padding(vertical = 6.dp))
         }
     }
 }
