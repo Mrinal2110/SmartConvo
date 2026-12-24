@@ -16,10 +16,10 @@ const sp = { unit: " sp" }, dp = { unit: " dp", fine: true } as const, ms = { un
 
 export const GROUPS: { name: string; sub: string; controls: Control[] }[] = [
   { name: "Posts", sub: "How a post reads on Home.", controls: [
-    n("home.headline_sp", "Headline size", "The short bold line that opens a post.", sp),
+    n("home.headline_sp", "Headline size", "Only on app builds up to 122. Newer ones use one fixed size.", sp),
     t("home.show_source", "Who posted", "The name on the left."),
     t("home.show_date", "Time", "“2 hours ago” on the right."),
-    t("home.show_verified", "Verified tick", "The tick after a verified community."),
+    t("home.show_verified", "Verified tick", "The tick after a verified community. App builds after 122 show no ticks for now."),
     t("home.show_file_size", "File line", "Type and pages under a file’s name."),
     t("home.file_dots", "Dotted line", "Between a post and its files."),
     t("home.show_pinned", "Pinned label", "On posts a community pinned.", fine),
@@ -30,7 +30,7 @@ export const GROUPS: { name: string; sub: string; controls: Control[] }[] = [
     n("home.desc_lines", "Headline lines", "Lines before a headline is cut, at least 4. 0 shows the post’s name instead.", fine),
     n("home.card_pad_dp", "Space inside", "Around a post’s content.", dp),
     n("home.gap_dp", "Space between", "From one post to the next.", dp),
-    n("home.side_dp", "Side space", "Room for hashtags at the edges.", dp),
+    n("home.side_dp", "Side space", "Room at the edges; builds up to 122 have hashtags there.", dp),
     n("home.corner_dp", "Corners", "How round a post is.", dp),
     n("home.card_min_dp", "Least height", "0 is as tall as the content.", dp),
     c("home.post_box", "Shape", "Full width with lines, or boxes.", { lines: "Lines", boxes: "Boxes" }, fine),
