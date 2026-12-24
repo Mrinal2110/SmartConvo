@@ -35,8 +35,6 @@ data class HomeLook(
     val fxSpeed: Int = 100, val fxTint: String = "ink", val fxHex: String = "#F5B83D",
     // What is open for this person (Console > Settings "Lock Home and Community"). Not part of config/home.
     val plan: Plan = Plan(),
-    // A post's headline size (22 Dec design).
-    val headlineSp: Int = 23,
     val motion: app.smartconvo.ui.MotionSettings = app.smartconvo.ui.MotionSettings(),
     // What a post's file details show (Console "Files").
     val showOpened: Boolean = true, val showFileKeywords: Boolean = true,
@@ -536,7 +534,7 @@ object Api {
             fxParticles = i("fx_particles", x.fxParticles, 0, 30), fxSpeed = i("fx_speed", x.fxSpeed, 50, 200),
             fxTint = if (t("fx_tint", x.fxTint) == "colour") "colour" else "ink",
             fxHex = t("fx_hex", x.fxHex).takeIf { Regex("^#[0-9A-Fa-f]{6}$").matches(it) } ?: x.fxHex,
-            plan = planOf(plan), headlineSp = i("headline_sp", x.headlineSp, 16, 28),
+            plan = planOf(plan),
         )
     }
 

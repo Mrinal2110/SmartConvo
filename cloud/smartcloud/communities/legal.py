@@ -19,14 +19,14 @@ Files you add to My Space are read on your phone. The files and their text stay 
 From Google we take your name and email. We don't use your Google photo. You give us your country, state and city once, to open your feed, and your mobile number if you want to. Your city and country show under your name on your posts only if you turn that on in Settings. Other people in dore never see your email or your mobile number.
 
 # What else we keep
-What you add to your profile, who and what you follow, the files you save, and your phone's address for notifications.
+What you add to your profile, the people and communities you subscribe to, the files you save, and your phone's address for notifications.
 Which posts were on your screen, so the person who posted can see how many people saw a post, and which post brought you when you subscribe to somebody. They see numbers, never who.
 The hashtags you pick are sent to find posts for you. They are not stored with your account.
 If you report an answer in a chat, that question and answer are sent to us so we can check it. Nothing else from your chats is sent.
 If you turn on sharing usage, we count which features you use. Your files, questions and answers are never part of it.
 
 # What you post
-Files, comments and questions you post in a community are stored on our servers and shown to other people with your full name.
+Files, articles, code and comments you post are stored on our servers and shown to other people with your full name.
 
 # How we use it
 To run the app, show you posts for your hashtags, answer you, and keep people safe. We don't sell your details.
