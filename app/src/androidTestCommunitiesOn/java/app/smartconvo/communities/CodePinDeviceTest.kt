@@ -209,7 +209,7 @@ class CodePinDeviceTest {
         swipe(wide / 2, mid, mid - 300); assertEquals("a swipe on the code stays in it", here, y("Split the bill")); say("game touches", js("mv+' moves, '+cx+' cut off'"))
         repeat(4) { swipe(wide / 2, y("Split the bill")?.takeIf { it > high * 0.3f }?.toFloat() ?: (high * 0.85f), high * 0.12f) }; shot("7-scrolled-past")
         assertNull(text("Split the bill")); assertEquals("still kept", typed, state())
-        repeat(16) { Thread.sleep(250); if ((y("Split the bill") ?: 0) < high * 0.2f) swipe(wide / 2, high * 0.3f, high * 0.55f) }
+        repeat(16) { Thread.sleep(250); if ((y("Split the bill") ?: 0) < high * 0.2f) swipe(wide / 2, high * 0.62f, high * 0.85f) }
         assertEquals("the same after scrolling away and back", typed, state()); shot("8-back-after-scroll")
 
         frames("close") { press("Close Split the bill") }; shot("9-closed-again"); assertTrue(button("Full screen") == null)
@@ -222,7 +222,7 @@ class CodePinDeviceTest {
         // The open code keeps swipes, so a thumb starts on the row above it.
         for (i in 1..6) { if ((y("Tip counter") ?: 9999) < high * 0.8f) break; swipe(wide * 0.4f, (y("Split the bill") ?: (high * 0.85f).toInt()).toFloat(), high * 0.12f); Thread.sleep(300) }
         until("the second in sight") { y("Tip counter") != null }; shot("20-second-below"); tap(edge, y("Tip counter")!!.toFloat())
-        until("the second") { button("Close Tip counter") != null }; Thread.sleep(1500); shot("21-second-open")
+        until("the second") { button("Close Tip counter") != null }; Thread.sleep(2500); shot("21-second-open")
         assertNull(button("Close Split the bill")); assertEquals("only one runs", 1, running()); assertNotEquals(first, js("me"))
         // This one has no use for a swipe, so Home scrolls also when the finger starts on it. The first one listens, and keeps its swipes.
         val before = y("Tip counter")!!; val mid = before + 200 * act.resources.displayMetrics.density; swipe(wide / 2, mid, mid - 200)
@@ -243,7 +243,8 @@ class CodePinDeviceTest {
 
     @Test fun aSlowAndABrokenPin() {
         find("Slow clock"); tap(edge, y("Slow clock")!!.toFloat()); Thread.sleep(900)
-        assertNull("the curtain waits for the code", button("Full screen")); shot("40-slow-waiting")
+        val early = button("Full screen")?.visibleBounds?.toString(); shot("40-slow-waiting"); say("full screen button while waiting", early)
+        assertNull("the curtain waits for the code", early)
         until("the slow one") { button("Close Slow clock") != null && js("typeof me") == "number" }; Thread.sleep(900); shot("41-slow-open")
         press("Close Slow clock")
         find("Stuck page"); tap(edge, y("Stuck page")!!.toFloat())
