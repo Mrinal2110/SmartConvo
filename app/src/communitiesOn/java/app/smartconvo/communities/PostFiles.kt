@@ -246,7 +246,7 @@ internal fun ReadPage(host: CommunitiesHost, arg: String) {
     val o = rememberOpenFile(arg)
     val p = o.post
     val doc = o.doc
-    if (p != null && isCodePin(p)) { androidx.compose.runtime.LaunchedEffect(p.id) { host.back(); CommunitiesEntry.opensHere("read", arg) }; return }
+    if (p != null && (isCodePin(p) || o.passage == WHOLE_POST && p.kind != "text")) { androidx.compose.runtime.LaunchedEffect(p.id) { host.back(); CommunitiesEntry.opensHere("read", arg) }; return }
     if (p?.kind == "text") { ArticleView(p, open = host.open, onClose = host.back, passage = o.passage); return }
     if (p == null || doc == null) Opening(o, host.back) else Reader(p, o.file, doc, 0, host.back, o.passage) { host.open("person", it) }
 }

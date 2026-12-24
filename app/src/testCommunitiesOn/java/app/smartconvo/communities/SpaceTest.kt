@@ -80,7 +80,7 @@ class SpaceTest {
                 else -> JSONObject().put("items", JSONArray())
             }
         }
-        PlanGate.run { gate = true; details = true; community = true; previewPosts = 20 }
+        PlanGate.run { gate = true; details = true; previewPosts = 20 }
         vm = AppViewModel(phone)
         runBlocking { SpaceFiles.add("Birthday invite.html", "text/html", "<h1>Tara turns five</h1>".toByteArray()); SpaceFiles.add("River steps.png", "image/png", picture) }
         Posted.mark(SpaceFiles.rows.first { it.mime == "text/html" }.id, "n1")

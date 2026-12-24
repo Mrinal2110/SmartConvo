@@ -147,7 +147,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
         given("space")?.let { fromSpace(it) }?.let(post::add)
         given("doc")?.let { host.vm.document(it) }?.let { d -> pickedFromSpace(host.vm, d)?.let(post::add) ?: run { older = true } }
     }
-    if (!app.smartconvo.ui.PlanGate.communityLocked) LaunchedEffect(Unit) {
+    LaunchedEffect(Unit) {
         mine = try { Api.following().second } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
     }
     LaunchedEffect(post.step) {

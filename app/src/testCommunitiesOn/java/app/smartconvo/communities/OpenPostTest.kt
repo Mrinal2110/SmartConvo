@@ -108,7 +108,7 @@ class OpenPostTest {
                 else -> JSONObject()
             }
         }
-        PlanGate.run { gate = true; details = true; community = true; previewPosts = 20 }
+        PlanGate.run { gate = true; details = true; previewPosts = 20 }
     }
 
     @After fun tearDown() {

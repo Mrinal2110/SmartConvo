@@ -278,7 +278,7 @@ private fun Drafts(host: CommunitiesHost) {
 
 @Composable
 private fun Communities(host: CommunitiesHost, me: Profile) {
-    if (PlanGate.communityLocked || me.communities.isEmpty()) return // not mentioned to someone who can't open it
+    if (me.communities.isEmpty()) return
     PartHead(if (me.communities.size == 1) "Runs a community" else "Runs communities")
     me.communities.forEach { c -> CommunityRow(c) { Seen.keep(c); host.open("community", c.id) } }
 }

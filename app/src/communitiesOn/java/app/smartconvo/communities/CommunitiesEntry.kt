@@ -211,11 +211,15 @@ object CommunitiesEntry {
     private val COMMUNITY_PAGES = setOf("community", "create")
     private val FEED_PAGES = setOf("publication", "read", "activity", "publish", "article", "person")
 
-    /** A code pin never opens as a page to read: it runs in its own sheet, over whichever page it was tapped on. True when it did. */
+    /**
+     * A code pin never opens as a page to read: it runs in its own sheet, over whichever page it was tapped on. A comment on
+     * a whole post that isn't an article opens there too, with the comments up: a picture has nothing to read. True when it did.
+     */
     fun opensHere(route: String, arg: String): Boolean {
         val p = Seen.publications[arg.substringBefore('|')]?.takeIf { route == "publication" || route == "read" } ?: return false
-        if (PlanGate.homeLocked || !isCodePin(p)) return false
-        OpenHere.post = p; OpenHere.file = arg.substringAfter('|', "").toIntOrNull() ?: p.mainFile
+        val at = arg.split('|').getOrNull(2).orEmpty()
+        if (PlanGate.homeLocked || !(isCodePin(p) || at == WHOLE_POST && p.kind != "text")) return false
+        OpenHere.talk = at.isNotEmpty(); OpenHere.post = p; OpenHere.file = arg.split('|').getOrNull(1)?.toIntOrNull() ?: p.mainFile
         return true
     }
 
@@ -226,9 +230,8 @@ object CommunitiesEntry {
     @Composable
     fun Route(host: CommunitiesHost, route: String, arg: String) {
         // A page the lock covers never opens, whichever button or alert led here (the server refuses it too).
-        val closed = PlanGate.communityLocked && route in COMMUNITY_PAGES
-        if (closed || (PlanGate.homeLocked && route in FEED_PAGES)) {
-            androidx.compose.runtime.LaunchedEffect(route) { if (PlanGate.homeLocked) PlanGate.ask = true; host.back() }
+        if (PlanGate.homeLocked && (route in FEED_PAGES || route in COMMUNITY_PAGES)) {
+            androidx.compose.runtime.LaunchedEffect(route) { PlanGate.ask = true; host.back() }
             return
         }
         when (route) {

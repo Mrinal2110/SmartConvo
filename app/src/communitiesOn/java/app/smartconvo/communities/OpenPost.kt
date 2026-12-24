@@ -137,6 +137,8 @@ internal fun isCodePin(p: Publication): Boolean = p.kind != "text" && filesOf(p)
 internal object OpenHere {
     var post by mutableStateOf<Publication?>(null)
     var file by mutableIntStateOf(0)
+    /** It opens with its comments up: somebody came from a comment. */
+    var talk = false
 
     @Composable
     fun Sheet(host: CommunitiesHost, p: Publication) {
@@ -181,7 +183,8 @@ internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open
     var big by remember { mutableStateOf(false) }
     var pulled by remember { mutableStateOf(0f) }
     var leaving by remember { mutableStateOf(false) }
-    var talking by remember { mutableStateOf(false) }
+    var talking by remember { mutableStateOf(OpenHere.talk && p.allowDiscussions) }
+    LaunchedEffect(Unit) { OpenHere.talk = false }
 
     DisposableEffect(Unit) { BehindPanel.open++; onDispose { BehindPanel.open-- } }
     LaunchedEffect(Unit) { up.animateTo(1f, tween(SLIDE_MS, easing = Smooth)) }

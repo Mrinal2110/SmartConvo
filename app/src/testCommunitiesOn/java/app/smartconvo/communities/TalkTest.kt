@@ -126,6 +126,18 @@ class TalkTest {
         picture("talk-sent", over = true)
     }
 
+    /** Master, 24 Dec: who posted hears about a comment, and what happens to it is up to them. */
+    @Test fun whoPostedCanDeleteAnyComment() {
+        talks.forEach { it.put("can_delete", true) }
+        val p = Seen.keep(pub(article()))
+        show { ArticleView(p, open = { _, _ -> }, onClose = {}, passage = "b3") }
+        settle()
+        picture("talk-poster", over = true)
+        assertEquals(rule.onAllNodesWithText("Reply").fetchSemanticsNodes().size, rule.onAllNodesWithText("Delete").fetchSemanticsNodes().size) // every one on the screen
+        rule.onAllNodesWithText("Delete").onFirst().performClick(); settle(6)
+        rule.onNodeWithText("4 comments").assertExists()
+    }
+
     @Test fun talkInTheDark() {
         val p = Seen.keep(pub(article()))
         show(true) { ArticleView(p, open = { _, _ -> }, onClose = {}, passage = "b3") }

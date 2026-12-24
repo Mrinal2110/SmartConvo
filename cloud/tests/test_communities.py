@@ -602,6 +602,18 @@ def test_discussions_reactions_saves_and_activity(world):
     assert f.get(f"/publications/{pid}/passages").json()["passages"]["p1-b2"]["discussions"] == 1
 
 
+def test_who_posted_can_delete_any_comment_there(world):
+    """Master, 24 Dec: the person who posted hears about a comment, and what happens to it is up to them."""
+    o, f, s = world["owner"], world["follower"], world["stranger"]
+    url = f"/publications/{world['pid']}/discussions"
+    made = f.post(url, {"passage": "p2-b9", "text": "Buy my course"}).json()["discussion"]
+    assert made["can_delete"] is True
+    sees = lambda who: [(x["mine"], x["can_delete"]) for x in who.get(f"{url}?passage=p2-b9").json()["items"]]  # noqa: E731
+    assert (sees(o), sees(f), sees(s)) == ([(False, True)], [(True, True)], [(False, False)])
+    assert s.delete(f"/discussions/{made['id']}").status_code == 404
+    assert o.delete(f"/discussions/{made['id']}").status_code == 200 and sees(f) == []
+
+
 def test_a_deleted_comment_keeps_its_place_when_it_was_answered(world):
     o, f = world["owner"], world["follower"]
     url = f"/publications/{world['pid']}/discussions"

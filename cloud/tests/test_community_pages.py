@@ -523,6 +523,7 @@ def test_activity_tells_the_poster_and_the_person_answered(club):
     assert "Why twice" not in str(mine)
     pushes = [d.to_dict() for d in club["be"].db.collection("outbox").stream() if (d.to_dict().get("data") or {}).get("publication_id") == p["id"]]
     assert sum(1 for d in pushes if d["data"]["type"] == "new_comment") == 1  # one push until it is read
+    assert {d["data"]["passage"] for d in pushes if d["data"]["type"] == "new_comment"} == {"b1"}  # its tap opens that place
     owner.post(f"/me/inbox/{mine[0]['id']}/read")
     assert owner.post(f"/publications/{p['id']}/discussions", {"passage": "b1", "text": "The earth turns.", "reply_to": r.json()["discussion"]["id"]}).status_code == 201
     line = reader.get("/me/inbox", params={"every": "true"}).json()["items"][0]

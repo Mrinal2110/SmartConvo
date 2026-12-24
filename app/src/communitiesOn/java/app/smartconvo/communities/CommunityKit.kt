@@ -221,7 +221,7 @@ internal fun CommunityRow(c: Community, note: String? = null, onClick: () -> Uni
                 Text(c.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.ds, lineHeight = 18.ds, modifier = Modifier.weight(1f, fill = false))
                 Verified(c.verified)
             }
-            Text(note ?: count(c.followers, "subscriber"), fontSize = 12.ds, color = Muted, maxLines = 1)
+            Text(note ?: if (c.isAdmin || c.followers >= PUBLIC_FROM) count(c.followers, "subscriber") else count(c.publications, "file"), fontSize = 12.ds, color = Muted, maxLines = 1)
         }
     }
 }

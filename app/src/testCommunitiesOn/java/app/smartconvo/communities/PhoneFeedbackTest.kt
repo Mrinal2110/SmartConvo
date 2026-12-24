@@ -72,7 +72,7 @@ class PhoneFeedbackTest {
                 else -> JSONObject()
             }
         }
-        PlanGate.run { gate = true; details = true; community = true; previewPosts = 20 }
+        PlanGate.run { gate = true; details = true; previewPosts = 20 }
     }
 
     @After fun tearDown() { HomeCache.clear(ApplicationProvider.getApplicationContext()); OpenHere.post = null; Api.fake = null; DockFilter.tag = null }

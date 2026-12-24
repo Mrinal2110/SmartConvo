@@ -98,8 +98,6 @@ def town(env):  # noqa: F811
 
 
 def _gate(w, on):
-    if on:  # running a community gives no way in, so an admin allowed this owner
-        access.set_community(w["be"].db, w["owner"].uid, True, "staff")
     w["be"].db.collection("config").document("switches").set({"premium_gate": on})
     config.invalidate()
 
@@ -165,21 +163,20 @@ def test_the_lock(town):
             assert helper.get(path).status_code == 200, path
         assert helper.get("/app/look").json()["plan"] == {"premium_gate": True, "signed_up": False, "details": False,
                                                           "home": False, "community": False, "preview_posts": 20}
-        # Details given: Home is open at once, Community isn't.
+        # Details given: Home and Community are open at once (Master, 24 Dec: one app for everyone).
         r = helper.put("/me/details", {k: v for k, v in GIVEN.items() if k != "mobile"})  # the number may stay empty
         assert r.status_code == 200 and r.json()["complete"] and r.json()["mobile"] == ""
         assert helper.get("/posts").status_code == 200 and helper.get(f"/publications/{pid}").status_code == 200
         assert helper.put(f"/publications/{pid}/save?file=0").status_code == 200
         for r in (helper.get("/discover"), helper.get(f"/communities/{cid}"), helper.put(f"/communities/{cid}/follow"),
                   helper.post("/communities", {"name": "Helpers"}), helper.get("/people?q=asha")):
-            assert code(r) == (403, "community_closed")
-        # An admin allows it, then takes it away.
-        access.set_community(town["be"].db, helper.uid, True, "staff")
-        assert helper.get("/discover").status_code == 200 and helper.put(f"/communities/{cid}/follow").status_code == 200
+            assert r.status_code in (200, 201), r.text
+        assert helper.get("/app/look").json()["plan"]["community"] is True  # apps from before that day ask here
+        # An admin's no from before that day keeps nobody out.
         access.set_community(town["be"].db, helper.uid, False, "staff")
-        assert code(helper.get("/discover")) == (403, "community_closed")
+        assert helper.get("/discover").status_code == 200
         assert helper.delete(f"/communities/{cid}/follow").status_code == 200  # letting go always works
-        # The owner was let in before the switch went on, and gives details like everyone.
+        # Who runs a community gives details like everyone.
         assert code(owner.get(f"/communities/{cid}")) == (403, "details_needed")
         assert owner.put("/me/details", GIVEN).status_code == 200
         assert owner.get(f"/communities/{cid}").json()["your_role"] == "Staff"

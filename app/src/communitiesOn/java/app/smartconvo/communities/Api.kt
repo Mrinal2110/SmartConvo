@@ -43,8 +43,8 @@ data class HomeLook(
     val dialSpeed: Int = 100,
 )
 
-/** Off: everything is open. On: Home after the details, except the first [previewPosts]; Community by permission. */
-data class Plan(val gate: Boolean = false, val details: Boolean = false, val community: Boolean = false, val previewPosts: Int = 0)
+/** Off: everything is open. On: everything after the details, except the first [previewPosts] on Home. */
+data class Plan(val gate: Boolean = false, val details: Boolean = false, val previewPosts: Int = 0)
 
 /**
  * One file of a post (a post carries 1 to 5). [index] 0 is the main file; its name is the post's title. [views]: how
@@ -202,6 +202,8 @@ data class Discussion(
     val publisher: Boolean, val mine: Boolean, val replyTo: String?, val createdAt: String?, val publicationId: String? = null,
     /** Its writer took it back; only its place is left, because someone answered it. */
     val deleted: Boolean = false,
+    /** Mine, or on a post of mine: whoever posted looks after the comments (Master, 24 Dec). */
+    val canDelete: Boolean = mine,
 )
 
 /** The numbers at the top of a community's page. */
@@ -289,10 +291,7 @@ object Api {
     private suspend fun call(method: String, path: String, body: JSONObject? = null): JSONObject {
         return try { send(method, path, body) } catch (e: ApiError) {
             // The server's lock is the real one: when it says no, the app catches up with it.
-            when (e.detail?.optString("code")) {
-                "details_needed" -> { PlanGate.gate = true; PlanGate.details = false; PlanGate.ask = true }
-                "community_closed" -> { PlanGate.gate = true; PlanGate.details = true; PlanGate.community = false }
-            }
+            if (e.detail?.optString("code") == "details_needed") { PlanGate.gate = true; PlanGate.details = false; PlanGate.ask = true }
             throw e
         }
     }
@@ -402,7 +401,7 @@ object Api {
     private fun discussion(o: JSONObject) = Discussion(
         o.getString("id"), o.getString("passage"), o.str("quote").orEmpty(), o.str("label").orEmpty(), o.getString("text"),
         who(o.str("username"), o.optString("name", "Reader")), o.optBoolean("publisher"), o.optBoolean("mine"), o.str("reply_to"), o.str("created_at"),
-        o.str("publication_id"), o.optBoolean("deleted"),
+        o.str("publication_id"), o.optBoolean("deleted"), o.optBoolean("can_delete", o.optBoolean("mine")),
     )
 
     private inline fun <T> JSONArray?.map(f: (JSONObject) -> T): List<T> =
@@ -505,7 +504,7 @@ object Api {
     private fun planOf(o: JSONObject?): Plan {
         if (o == null) return Plan()
         val signed = o.optBoolean("signed_up")
-        return Plan(o.optBoolean("premium_gate"), o.optBoolean("details", signed), o.optBoolean("community", signed), o.optInt("preview_posts"))
+        return Plan(o.optBoolean("premium_gate"), o.optBoolean("details", signed), o.optInt("preview_posts"))
     }
 
     private fun lookFrom(d: JSONObject?, plan: JSONObject? = null): HomeLook {

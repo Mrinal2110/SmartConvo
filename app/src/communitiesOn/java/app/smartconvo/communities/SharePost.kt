@@ -61,7 +61,18 @@ internal object Arrived {
     /** Somebody's page. */
     var person by mutableStateOf<String?>(null)
 
+    /** A comment, from its alert: what "read" opens, and the line of Activity to mark as read. */
+    var comment by mutableStateOf<Pair<String, String?>?>(null)
+
+    fun commentLink(post: String, passage: String?, notice: String?): Uri =
+        Uri.Builder().scheme("dore").authority("comment").appendPath(post).appendQueryParameter("at", passage ?: WHOLE_POST).apply { notice?.let { appendQueryParameter("notice", it) } }.build()
+
     fun from(link: Uri): Boolean {
+        if (link.scheme == "dore" && link.host == "comment") {
+            val at = link.getQueryParameter("at")?.takeIf { PASSAGE.matches(it) } ?: WHOLE_POST
+            link.lastPathSegment?.takeIf { ID.matches(it) }?.let { comment = "$it|${fileOfPassage(at)}|$at" to link.getQueryParameter("notice")?.takeIf { n -> n.length < 80 } }
+            return true
+        }
         if (link.scheme == "dore" && link.host == "person") { link.lastPathSegment?.takeIf { USERNAME.matches(it) }?.let { person = it }; return true }
         if (link.scheme != "dore" || link.host != "post") return false
         link.lastPathSegment?.takeIf { ID.matches(it) }?.let { post = it }
@@ -69,6 +80,7 @@ internal object Arrived {
     }
 
     private val USERNAME = Regex("[a-z0-9_.]{3,30}")
+    private val PASSAGE = Regex("[a-z0-9-]{1,40}")
     private val ID = Regex("[A-Za-z0-9_-]{8,64}")
 }
 

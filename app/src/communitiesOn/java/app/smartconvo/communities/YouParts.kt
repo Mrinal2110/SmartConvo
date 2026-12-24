@@ -299,7 +299,7 @@ internal fun PersonBody(host: CommunitiesHost, v: PersonView, scroll: ScrollStat
             }
         }
     }
-    if (v.communities.isNotEmpty() && !PlanGate.communityLocked) {
+    if (v.communities.isNotEmpty()) {
         PartHead(if (v.communities.size == 1) "Runs a community" else "Runs communities")
         v.communities.forEach { c -> CommunityRow(c, note = c.description.ifEmpty { null }) { Seen.keep(c); host.open("community", c.id) } }
     }

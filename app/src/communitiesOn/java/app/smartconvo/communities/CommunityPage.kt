@@ -105,7 +105,7 @@ internal fun CommunityPage(host: CommunitiesHost, id: String) {
         }
         if (cur != null) item(key = "head") {
             Header(cur) { carding = true }
-            Numbers(stats ?: CommunityStats(cur.publications, cur.followers, -1, -1))
+            Numbers((stats ?: CommunityStats(cur.publications, cur.followers, -1, -1)).let { if (cur.isAdmin || it.followers >= PUBLIC_FROM) it else it.copy(followers = -1) })
             Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when {
                     cur.isAdmin -> PillButton("New post", modifier = Modifier.weight(1f), visual = 46.dp) { host.open("publish", cur.id) }
@@ -196,7 +196,7 @@ private fun CardSheet(c: Community, onClose: (CardLook) -> Unit) {
     }
 }
 
-/** Files, subscribers and useful. A number the cloud didn't give (-1) is left out. */
+/** Files, subscribers and useful. A number the cloud didn't give (-1) is left out, and to others a subscriber number under 10. */
 @Composable
 private fun Numbers(s: CommunityStats) {
     Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -70,7 +70,7 @@ class HashtagDialTest {
                 else -> JSONObject()
             }
         }
-        app.smartconvo.ui.PlanGate.run { gate = true; details = true; community = true; previewPosts = 20 }
+        app.smartconvo.ui.PlanGate.run { gate = true; details = true; previewPosts = 20 }
         vm.updateKeywords(listOf("art", "budget"))
     }
 

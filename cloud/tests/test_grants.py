@@ -112,7 +112,7 @@ def test_users_page(crowd):
 
 
 def test_the_one_code(crowd):
-    """The QR code only counts installs. Nothing an app sends opens Community; an admin does."""
+    """The QR code only counts installs. Community needs no code and no admin (Master, 24 Dec)."""
     be, boss = crowd["be"], crowd["boss"]
     be.write_blob("app/latest.json", json.dumps({
         "build": 9, "version_name": "1.0", "sha256": "a" * 64, "path": "app/dore-9.apk"}).encode(), "application/json")
@@ -129,7 +129,7 @@ def test_the_one_code(crowd):
         assert give(app, guess) is None
     assert give(app, "plain") is None  # an old account that only updated the app
     be.db.collection("users").document(app.uid).update({"created_at": datetime.now(timezone.utc)})
-    assert give(app, "plain") == "plain" and give(app, "plain") == "plain" and look(app) is False
+    assert give(app, "plain") == "plain" and give(app, "plain") == "plain" and look(app) is True
     n = boss.get("/installs?days=7").json()
     assert (n["code"]["total"], n["code"]["in_range"], n["places"]) == (1, 1, [{"place": "Hubli", "count": 1}])
     assert len(n["series"]) == 7 and n["series"][-1]["count"] == 1

@@ -242,7 +242,7 @@ private fun Comment(r: Linked, name: String, lit: Boolean, unlit: () -> Unit, mo
         Text(d.text, fontSize = 14.ds, lineHeight = 20.ds, color = TextHi)
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Small("Reply", "Reply to $name", onReply)
-            if (d.mine) Small("Delete", "Delete your comment", onDelete)
+            if (d.canDelete) Small("Delete", if (d.mine) "Delete your comment" else "Delete the comment of $name", onDelete)
         }
     }
 }

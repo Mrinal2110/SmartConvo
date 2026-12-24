@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -308,8 +309,9 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     sheet?.let { s ->
         Panel(
             onDismissRequest = { sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
+            containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE, grip = false,
         ) {
+            Spacer(Modifier.height(18.dp))
             when (s) {
                 is DocSheet.Actions -> DocumentActions(
                     vm, s.doc,
@@ -731,20 +733,18 @@ private fun SelectionBar(count: Int, onClear: () -> Unit, onMove: () -> Unit, on
 @Composable
 private fun SheetAction(icon: ImageVector, text: String, color: Color = TextHi, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 13.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(36.dp).clip(CircleShape).background(Card2), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(18.dp), tint = if (color == TextHi) TextHi else color)
-        }
-        Spacer(Modifier.width(14.dp))
+        Icon(icon, null, Modifier.size(20.dp), tint = color)
+        Spacer(Modifier.width(12.dp))
         Text(text, fontSize = 14.ds, color = color)
     }
 }
 
 @Composable
 private fun SheetTitle(title: String, subtitle: String? = null) {
-    Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp)) {
+    Column(Modifier.padding(horizontal = 6.dp).padding(bottom = 8.dp)) {
         Text(title, style = Type.panel, maxLines = 2, overflow = TextOverflow.Ellipsis)
         subtitle?.let { Text(it, fontSize = 12.ds, color = Muted) }
     }

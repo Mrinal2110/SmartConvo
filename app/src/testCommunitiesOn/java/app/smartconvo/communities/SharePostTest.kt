@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
@@ -56,7 +57,7 @@ class SharePostTest {
         Dore.verified.value = true
         HomeCache.clear(ApplicationProvider.getApplicationContext())
         vm = AppViewModel(ApplicationProvider.getApplicationContext())
-        PlanGate.run { gate = true; details = true; community = false; previewPosts = 20 }
+        PlanGate.run { gate = true; details = true; previewPosts = 20 }
         Api.fake = { _, path, _ ->
             when {
                 path.startsWith("/app/look") -> JSONObject().put("home", JSONObject()).put("plan", JSONObject().put("premium_gate", true).put("details", PlanGate.details).put("community", false).put("preview_posts", 20))
@@ -67,7 +68,7 @@ class SharePostTest {
         }
     }
 
-    @After fun tearDown() { Arrived.post = null; UndoNote.clear(); HomeCache.clear(ApplicationProvider.getApplicationContext()); Saves.use(null); Api.fake = null; PlanGate.reset() }
+    @After fun tearDown() { Arrived.post = null; Arrived.comment = null; OpenHere.post = null; OpenHere.talk = false; UndoNote.clear(); HomeCache.clear(ApplicationProvider.getApplicationContext()); Saves.use(null); Api.fake = null; PlanGate.reset() }
 
     private fun later(times: Int = 25) = repeat(times) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(15) }
 
@@ -112,6 +113,21 @@ class SharePostTest {
         rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/screens/share-details.png")
         rule.onNodeWithText("Open your feed").assertExists() // the details sheet is up
         assertEquals("linkedpost01", Arrived.post) // kept, and shown once they are given
+    }
+
+    /** The notice on the phone leads to the comment, not only to dore. */
+    @Test fun anAlertAboutACommentOpensThePostThere() {
+        assertTrue(Arrived.from(Arrived.commentLink("linkedpost01", "f1-b4", "c_linkedpost01")))
+        assertEquals("linkedpost01|1|f1-b4" to "c_linkedpost01", Arrived.comment)
+        Arrived.from(Arrived.commentLink("linkedpost01", null, null)); assertEquals("linkedpost01|0|b0" to null, Arrived.comment)
+        Arrived.comment = null
+        Arrived.from(Uri.parse("dore://comment/x%2F..%2Fme?at=b1")); assertNull(Arrived.comment)
+        Arrived.from(Uri.parse("dore://comment/linkedpost01?at=../../me")); assertEquals("linkedpost01|0|b0", Arrived.comment?.first)
+        vm.pendingPlace = app.smartconvo.ui.TAB_HOME
+        show(); later(20)
+        assertNull(Arrived.comment)
+        rule.onAllNodesWithText("Comments").onFirst().assertExists() // the post's own comments are up
+        rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/screens/share-comment.png")
     }
 
     @Test fun onlyAnIdIsTakenFromALink() {

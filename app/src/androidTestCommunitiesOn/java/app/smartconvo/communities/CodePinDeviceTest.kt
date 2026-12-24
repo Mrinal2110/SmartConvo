@@ -177,7 +177,7 @@ class CodePinDeviceTest {
         scenario.onActivity { a ->
             act = a
             Dore.verified.value = true; HomeCache.clear(app); FileBytes.clear(); SpaceFiles.init(app); SpaceFiles.use("me")
-            PlanGate.run { gate = true; details = true; community = true; previewPosts = 20 }
+            PlanGate.run { gate = true; details = true; previewPosts = 20 }
             val vm = AppViewModel(app)
             a.setContent { SmartConvoTheme(false) { Surface(color = Bg) { MainScreen(vm) } } }
         }

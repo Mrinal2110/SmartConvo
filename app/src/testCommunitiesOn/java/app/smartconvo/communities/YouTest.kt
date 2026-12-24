@@ -108,7 +108,7 @@ class YouTest {
     }
     @After fun tearDown() { You.clear(); app.smartconvo.ui.UndoNote.clear(); Api.fake = null }
 
-    private fun settle(n: Int = 20) { repeat(n) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(15) }; rule.waitForIdle() }
+    private fun settle(n: Int = 20) { repeat(n) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(25) }; rule.waitForIdle() }
     private fun show(dark: Boolean = false, content: @Composable () -> Unit) {
         rule.setContent { SmartConvoTheme(dark) { androidx.compose.material3.Surface(color = Bg) { Box { content() } } } }
         settle()

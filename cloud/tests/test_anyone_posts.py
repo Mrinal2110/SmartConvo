@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from smartcloud.communities import access, backend, config, rules
+from smartcloud.communities import backend, config, rules
 
 from test_communities import Account, env, pytestmark as emulated  # noqa: F401
 
@@ -221,30 +221,29 @@ def test_anyone_posts_once_their_details_are_given(crowd):
         assert (p["community_name"], p["community_handle"]) == ("Ravi Rao", "ravi_draws") and p["allow_saving"]
         cover = ravi.client.put(f"/v1/c/publications/{pid}/cover", headers={**ravi.h(), "Content-Type": "image/png"}, content=png())
         assert cover.status_code == 200
-        # Others find it, open it, look the person up and follow them, all without Community.
+        # Others find it, open it, look the person up and follow them.
         assert pid in [i["id"] for i in reader.get("/posts").json()["items"]]
         assert reader.get(f"/publications/{pid}/download").status_code == 200
         page = reader.get("/people/ravi_draws").json()
         assert [i["id"] for i in page["posts"]] == [pid] and page["communities"] == [] and "9845012367" not in str(page)
         assert reader.put("/people/ravi_draws/follow").status_code == 200
         assert pid in [i["id"] for i in reader.get("/feed").json()["items"]]
-        # Community itself is still closed.
-        for r in (ravi.post("/communities", {"name": "Ravi Club"}), ravi.get("/discover"), ravi.get("/people?q=mee")):
-            assert r.status_code == 403 and r.json()["detail"]["code"] == "community_closed"
+        # And Community, like everything else, is open to them.
+        for r in (reader.post("/communities", {"name": "Readers Club"}), ravi.get("/discover"), ravi.get("/people?q=mee")):
+            assert r.status_code in (200, 201), r.text
     finally:
         _gate(crowd, False)
 
 
 @emulated
-def test_community_posts_are_still_finished_only_with_community(crowd):
-    who, db = Account(crowd["client"], "helper", old=True), crowd["be"].db
+def test_community_posts_are_finished_once_the_details_are_given(crowd):
+    who = Account(crowd["client"], "helper", old=True)
     cid = who.post("/communities", {"name": "Terrace Garden Club"}).json()["community"]["id"]
     pid = who.post(f"/communities/{cid}/publications", {"kind": "text", "text": "Seeds on Sunday", "rights_confirmed": True}).json()["publication"]["id"]
-    assert who.put("/me/details", GIVEN).status_code == 200
     _gate(crowd, True)
     try:
         assert who.post(f"/publications/{pid}/publish").status_code == 403
-        access.set_community(db, who.uid, True, "staff")
+        assert who.put("/me/details", GIVEN).status_code == 200
         assert who.post(f"/publications/{pid}/publish").status_code == 200
     finally:
         _gate(crowd, False)

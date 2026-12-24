@@ -68,7 +68,7 @@ class ActiveTagsTest {
                 else -> JSONObject()
             }
         }
-        app.smartconvo.ui.PlanGate.run { gate = true; details = true; community = true; previewPosts = 20 }
+        app.smartconvo.ui.PlanGate.run { gate = true; details = true; previewPosts = 20 }
     }
     @After fun tearDown() { forget(); Api.fake = null; HomeCache.clear(ApplicationProvider.getApplicationContext()) }
     private fun forget() { Keywords.cloud = null; Keywords.hidden = emptySet(); Keywords.added = emptyMap(); Keywords.posts = emptyMap(); Keywords.load = null }

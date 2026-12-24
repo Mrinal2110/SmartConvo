@@ -83,10 +83,8 @@ internal val DOCK_SPACE = 72.dp
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen(vm: AppViewModel) {
-    // Community is there only for people who may open it (Console's lock).
     val places = when {
         !HOME_DECK -> listOf("My Space")
-        PlanGate.communityLocked -> listOf("My Space", "dore")
         else -> listOf("My Space", "dore", "Community")
     }
     // The place dore opens on: Home, or My Space until the person has given their details (Bru, 22 Dec).
@@ -145,10 +143,9 @@ fun MainScreen(vm: AppViewModel) {
         LocalNav provides nav,
         LocalShell provides Shell(
             { adding = true }, { push(Dest.Settings) }, onLibrary = { go(TAB_SPACE) }, onCommunities = { go(TAB_COMMUNITY) },
-            // You stands in Community; someone Community isn't open for gets it as a page of its own.
+            // You stands in Community.
             onProfile = {
                 if (!app.smartconvo.communities.CommunitiesEntry.ENABLED) push(Dest.Settings)
-                else if (communityTab < 0) push(Dest.Extra("profile", ""))
                 else { app.smartconvo.communities.CommunitiesEntry.showYou(); vm.pendingPlace = communityTab }
             },
         ),

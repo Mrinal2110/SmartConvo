@@ -85,6 +85,7 @@ import app.smartconvo.ui.Serif
 import app.smartconvo.ui.CommunitiesHost
 import app.smartconvo.ui.DockFilter
 import app.smartconvo.ui.PlanGate
+import kotlinx.coroutines.flow.first
 import app.smartconvo.ui.Keywords
 import app.smartconvo.ui.Line
 import app.smartconvo.ui.LocalDockSpace
@@ -181,7 +182,7 @@ internal object HomeCache {
     private fun apply(l: HomeLook) {
         app.smartconvo.ui.MotionGate.settings = l.motion
         val p = l.plan
-        PlanGate.gate = p.gate; PlanGate.details = p.details; PlanGate.community = p.community; PlanGate.previewPosts = p.previewPosts
+        PlanGate.gate = p.gate; PlanGate.details = p.details; PlanGate.previewPosts = p.previewPosts
     }
 }
 
@@ -400,6 +401,15 @@ internal fun HomeFeed(host: CommunitiesHost) {
         if (homeLocked) { gated {}; return@LaunchedEffect }
         Arrived.person = null
         host.open("person", who)
+    }
+    // An alert about a comment opens the post at that comment.
+    LaunchedEffect(Arrived.comment, homeLocked) {
+        val (at, notice) = Arrived.comment ?: return@LaunchedEffect
+        if (homeLocked) { gated {}; return@LaunchedEffect }
+        androidx.compose.runtime.snapshotFlow { host.vm.pendingPlace }.first { it == null } // the page before this one has gone
+        Arrived.comment = null
+        host.open("read", at)
+        if (notice != null) runCatching { Api.readNotice(notice) }
     }
     // The post somebody's link opened stands first until Home is opened again.
     var linked by remember { mutableStateOf<HomePost?>(null) }
@@ -628,7 +638,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
                         marks = marks, acts = acts,
                         tags = if (tags.isEmpty()) null else ({ PostTags(tags, motion.spot(key), dial, away = applied != null, all = ::dialTags) { tag -> heldPost = key; filter = tag } }),
                         // Something written is a page of its own; a file opens in place.
-                        onOpen = { gated { led(); if (code != null) stage.tap(h.p, code) else if (h.p.kind == "text") { Seen.keep(h.p); host.open("publication", h.p.id) } else { detail = h; detailFile = h.p.mainFile } } }, onSource = if (h.p.personal) ({ gated { led(); host.open("person", h.p.communityHandle) } }) else if (PlanGate.communityLocked && !homeLocked) null else ({ gated { led(); host.open("community", h.p.communityId) } }),
+                        onOpen = { gated { led(); if (code != null) stage.tap(h.p, code) else if (h.p.kind == "text") { Seen.keep(h.p); host.open("publication", h.p.id) } else { detail = h; detailFile = h.p.mainFile } } }, onSource = if (h.p.personal) ({ gated { led(); host.open("person", h.p.communityHandle) } }) else ({ gated { led(); host.open("community", h.p.communityId) } }),
                         onFile = { f -> gated { led(); if (h.p.kind == "text") { Seen.keep(h.p); host.open("publication", h.p.id) } else { detail = h; detailFile = f.index } } }, onReport = { gated { reporting = h.p } },
                         code = if (code == null) null else ({
                             CodeCard(stage, h.p, code, awake = seen && DockFilter.front, onTap = { gated { stage.tap(h.p, code) } }) { r ->

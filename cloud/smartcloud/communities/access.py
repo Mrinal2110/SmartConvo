@@ -5,9 +5,8 @@ Everything here waits behind one switch, config/switches "premium_gate". Off: no
   Home       shows the newest posts, up to config/access "preview_posts", to anyone signed in; the rest opens once
              the person's details are complete (users/{uid}.registration)
   Posting    opens with the details too, on the person's own page (ownpage.py).
-  Community  opens for dore's admins, and for people an admin allowed: one by one (users/{uid}.community_access), in a
-             saved group (access_groups/{gid}), or by installing with the Community QR code. They give their details too.
-             Running a community gives no way in (Bru, 22 Dec: "locked for everyone except admin").
+  Community  opens with the details too, for everyone (Master, 24 Dec: "its all one app now"). Until then it needed an
+             admin's yes; who had one is still kept (users/{uid}.community_access, access_groups/{gid}) and decides nothing.
 My Space, the account and a person's own things always work. The server refuses, not only the app.
 """
 
@@ -192,14 +191,13 @@ def allowed(me: dict, what: str, known: dict[str, dict]) -> bool:
     return bool((me.get(f"{what}_access") or {}).get("on")) or any(known.get(g, {}).get(what) for g in me.get("groups") or [])
 
 
-def plan(me: dict, admin: bool = False, db=None) -> dict:
+def plan(me: dict, admin: bool = False) -> dict:
     """What is open for this person now."""
     gate = config.get("switches")["premium_gate"]
     given = bool((me.get("registration") or {}).get("completed_at"))
     home = not gate or given or admin
-    community = not gate or admin or (given and allowed(me, "community", groups(db or backend.get().db)))
     return {"premium_gate": gate, "signed_up": given or bool((me.get("premium") or {}).get("signed_up_at")),
-            "details": given or (gate and admin), "home": home, "community": community,
+            "details": given or (gate and admin), "home": home, "community": home,
             # How many posts Home shows before the details are given (None: no limit).
             "preview_posts": None if home else config.get("access")["preview_posts"]}
 
@@ -232,7 +230,7 @@ def _shown(db, uid: str, pid: str) -> bool:
     return pid in ((db.collection("previews").document(uid).get().to_dict() or {}).get("ids") or [])
 
 
-# Which lock each address is behind. A test fails when an address is in none of these lists, so a new one can't be
+# Which lock each address is behind. HOME, FINISH and COMMUNITY open together, with the details. A test fails when an address is in none of these lists, so a new one can't be
 # left open by accident.
 OPEN = {
     "GET /me/profile", "PATCH /me/profile", "POST /me/profile", "PUT /me/profile", "GET /usernames/{username}",
@@ -262,7 +260,7 @@ HOME = {
     "POST /me/publications", "POST /me/publications/{pid}/again", "POST /me/hashtags", "GET /people/{username}/publications", "GET /people/{username}", "GET /people/{username}/photo", "PUT /people/{username}/follow",
     "PUT /publications/{pid}/reactions", "POST /publications/{pid}/discussions", "POST /publications/{pid}/notes",
 }
-# The steps after a post is started. On a person's own page they open with the details, in a community with Community.
+# The steps after a post is started.
 FINISH = {
     "POST /publications/{pid}/upload-error", "PUT /publications/{pid}/content", "POST /publications/{pid}/publish",
     "PUT /publications/{pid}/cover", "PUT /publications/{pid}/supplies",
@@ -289,14 +287,9 @@ def check(request: Request, c: Caller = Depends(caller)) -> None:
     now = plan(db.collection("users").document(c.uid).get().to_dict() or {})
     if key in PREVIEW_POST and (now["details"] or _shown(db, c.uid, request.path_params["pid"])):
         return
-    if now["details"] and (key in HOME or now["community"]) or _dore_admin(db, c):
+    if now["details"] or _dore_admin(db, c):
         return
-    if now["details"] and key in FINISH and (
-            db.collection("publications").document(request.path_params["pid"]).get().to_dict() or {}).get("personal"):
-        return
-    if not now["details"]:
-        raise HTTPException(403, detail={"code": "details_needed", "message": "open your feed first: a few details are missing"})
-    raise HTTPException(403, detail={"code": "community_closed", "message": "Community isn't open for your account"})
+    raise HTTPException(403, detail={"code": "details_needed", "message": "open your feed first: a few details are missing"})
 
 
 def grant(me: dict, what: str, on: bool, by: str, known: dict[str, dict]) -> dict:
@@ -324,7 +317,7 @@ class CameIn(BaseModel):
 @router.put("/me/came-by")
 def came_by(body: CameIn, c: Caller = Depends(caller)) -> dict:
     """The app from the QR code says so after sign-in, only so installs can be counted, each person once. It opens
-    nothing, whatever is sent: Community comes from an admin alone (Bru, 22 Dec: one QR code)."""
+    nothing, whatever is sent."""
     db = backend.get().db
     if body.code != "plain":
         return {"came_by": None}

@@ -47,17 +47,15 @@ internal class DetailsProblem(val fields: Map<String, String>) : Exception()
 
 /**
  * What is open for this person (Console > Settings "Lock Home and Community"; Bru, 22 Dec). Off: everything. On: Home
- * shows the first [previewPosts] posts to look at, and the rest after the person gives their details; Community shows
- * only for people an admin allowed. The server refuses too; this decides what the app draws. The communities source
+ * shows the first [previewPosts] posts to look at, and the rest after the person gives their details. Community is open
+ * to everyone (Master, 24 Dec); what needs the details asks for them there too. The server refuses too; this decides what the app draws. The communities source
  * set fills it; builds without communities never turn it on.
  */
 internal object PlanGate {
     var gate by mutableStateOf(false)
     var details by mutableStateOf(false)
-    var community by mutableStateOf(false)
     var previewPosts by mutableIntStateOf(0)
     val homeLocked: Boolean get() = gate && !details
-    val communityLocked: Boolean get() = gate && !community
     /** Set to show "Open your feed" from anywhere (Nav shows it). */
     var ask by mutableStateOf(false)
     var load: (suspend () -> FeedDetails)? = null
@@ -69,7 +67,7 @@ internal object PlanGate {
     fun gated(go: () -> Unit) { if (homeLocked) ask = true else go() }
 
     /** Someone signed out: nothing of theirs stays. */
-    fun reset() { gate = false; details = false; community = false; previewPosts = 0; ask = false; draft.clear() }
+    fun reset() { gate = false; details = false; previewPosts = 0; ask = false; draft.clear() }
 }
 
 private val LABELS = listOf(

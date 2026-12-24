@@ -238,8 +238,8 @@ internal fun CommentsPanel(p: Publication, onClose: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(d.name, fontSize = 13.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
                             Text(ago(d.createdAt), fontSize = 12.ds, color = Muted, modifier = Modifier.padding(start = 8.dp).weight(1f))
-                            if (d.mine) Box(
-                                Modifier.heightIn(min = 32.dp).pressable(label = "Delete your comment") {
+                            if (d.canDelete) Box(
+                                Modifier.heightIn(min = 32.dp).pressable(label = if (d.mine) "Delete your comment" else "Delete the comment of ${d.name}") {
                                     gone = gone + d.id; counted()
                                     PostActs.later("Comment deleted", undo = { gone = gone - d.id; counted() }, failed = { gone = gone - d.id; counted(); UndoNote.show(it) }) { Api.deleteDiscussion(d.id) }
                                 }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center,

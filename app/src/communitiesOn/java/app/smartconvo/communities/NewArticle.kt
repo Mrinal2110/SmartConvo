@@ -152,7 +152,7 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
     var picture by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(arg) { if (arg.isNotBlank()) a.community = arg }
     LaunchedEffect(Unit) {
-        if (!app.smartconvo.ui.PlanGate.communityLocked) mine = try { Api.following().second } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+        mine = try { Api.following().second } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
     }
     LaunchedEffect(a.picture) { picture = a.picture?.let { b -> withContext(Dispatchers.Default) { android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() } } }
     val choose = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -184,6 +184,7 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
                 scope.work({ busy = it }, { UndoNote.show(it) }) {
                     val p = Seen.keep(Api.postArticle(a.community, a.title.trim(), ArticleText.write(shown), ArticleText.lead(shown), a.tags.sortedByDescending { it in a.own }, a.picture))
                     CommunitiesEntry.event(Event.PUBLICATION_PUBLISH)
+                    PushTokens.enable() // as in Posting.start
                     a.clear()
                     Posting.out(p)
                     host.vm.pendingPlace = TAB_HOME

@@ -518,7 +518,8 @@ def add_discussion(pid: str, body: DiscussionIn, c: Caller = Depends(full_accoun
         if fresh:
             txn.set(db.collection("outbox").document(f"c_{did}"),
                     {"kind": "users", "uids": fresh, "status": "pending", "attempts": 0, "created_at": now,
-                     "data": {"type": "new_comment", "inbox_id": f"c_{pid}", "community_id": p["community_id"], "publication_id": pid}})
+                     "data": {"type": "new_comment", "inbox_id": f"c_{pid}", "community_id": p["community_id"], "publication_id": pid,
+                              "passage": body.passage}})
         if parent_uid and parent_uid != c.uid:
             alert(txn, db, [parent_uid], f"cr_{did}", "comment_reply", p["community_id"], name, publication_id=pid, passage=body.passage)
         txn.update(pref, {**_talk(body.passage, 1), "last_activity_at": now})
@@ -527,7 +528,7 @@ def add_discussion(pid: str, body: DiscussionIn, c: Caller = Depends(full_accoun
 
     run(db.transaction())
     drain_outbox(limit=5)
-    return {"discussion": _discussion_out(did, data, c.uid, who["username"])}
+    return {"discussion": {**_discussion_out(did, data, c.uid, who["username"]), "can_delete": True}}
 
 
 def _discussion_out(did: str, d: dict, me: str, username: str | None) -> dict:
@@ -542,7 +543,8 @@ def discussions(pid: str, passage: str | None = Query(default=None, max_length=4
     it answered and "deleted", never its words or whose it was. Phones from before 24 Dec don't ask, and never see one."""
     db = backend.get().db
     fs = _fs()
-    _open_to_all(db, pid, c)
+    post_of, _ = _open_to_all(db, pid, c)
+    runs = _is_admin(post_of, c.uid) or c.moderator  # who posted looks after the comments (Master, 24 Dec)
     q = db.collection("discussions").where(filter=fs.FieldFilter("publication_id", "==", pid))
     if passage:
         q = q.where(filter=fs.FieldFilter("passage", "==", passage))
@@ -550,7 +552,7 @@ def discussions(pid: str, passage: str | None = Query(default=None, max_length=4
     gone = {i: d for i, d in rows if d.get("status") != "visible"}
     rows = [(i, d) for i, d in rows if d.get("status") == "visible"]
     at = usernames(db, [d["uid"] for _, d in rows])
-    items = [_discussion_out(i, d, c.uid, at.get(d["uid"])) for i, d in rows]
+    items = [{**_discussion_out(i, d, c.uid, at.get(d["uid"])), "can_delete": runs or d["uid"] == c.uid} for i, d in rows]
     return {"items": _with_gone(items, gone) if chain else items}
 
 
@@ -565,7 +567,7 @@ def _with_gone(items: list[dict], gone: dict[str, dict]) -> list[dict]:
             d = gone.get(up) or {}
             at = _iso(d.get("created_at")) or at
             places[up] = {"id": up, "passage": x["passage"], "deleted": True, "reply_to": d.get("reply_to"), "created_at": at,
-                          "quote": "", "label": "", "text": "", "name": "", "username": None, "publisher": False, "mine": False}
+                          "quote": "", "label": "", "text": "", "name": "", "username": None, "publisher": False, "mine": False, "can_delete": False}
             up = places[up]["reply_to"]
     # A place stands before its answers also when both have the same time.
     return sorted([*places.values(), *items], key=lambda x: (x["created_at"] or "", not x.get("deleted")))

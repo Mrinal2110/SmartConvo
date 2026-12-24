@@ -1881,7 +1881,7 @@ def app_look(c: Caller = Depends(caller)) -> dict:
     me = db.collection("users").document(c.uid).get().to_dict() or {}
     access.register(db, c, me)
     admin = _dore_admin(db, c)
-    return {"home": config.get("home"), "plan": access.plan(me, admin, db),
+    return {"home": config.get("home"), "plan": access.plan(me, admin),
             "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat")}
 
 

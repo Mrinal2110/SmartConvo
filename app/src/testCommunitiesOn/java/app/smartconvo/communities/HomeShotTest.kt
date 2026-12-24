@@ -61,7 +61,7 @@ class HomeShotTest {
                 else -> JSONObject()
             }
         }
-        app.smartconvo.ui.PlanGate.run { gate = true; details = true; this.community = community; previewPosts = 20 }
+        app.smartconvo.ui.PlanGate.run { gate = true; details = true; previewPosts = 20 }
         vm.updateKeywords(tags)
         rule.setContent { SmartConvoTheme(dark) { androidx.compose.material3.Surface(color = Bg) { MainScreen(vm) } } }
         repeat(40) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(30) }

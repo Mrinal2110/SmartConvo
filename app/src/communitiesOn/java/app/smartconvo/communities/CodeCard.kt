@@ -527,7 +527,8 @@ internal fun CodeCover(host: CommunitiesHost, p: Publication, start: Int, onFile
     val r = remember(p.id) { CodeRun(p, files.firstOrNull { it.index == start } ?: files.first(), 0f) }
     val down = remember { Animatable(if (still) 0f else 1f) }
     var leaving by remember { mutableStateOf(false) }
-    var talking by remember { mutableStateOf(false) }
+    var talking by remember { mutableStateOf(OpenHere.talk && p.allowDiscussions) }
+    LaunchedEffect(Unit) { OpenHere.talk = false }
     var sharing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { down.animateTo(0f, curtain(0.001f, still)) }
     LaunchedEffect(r.file) {

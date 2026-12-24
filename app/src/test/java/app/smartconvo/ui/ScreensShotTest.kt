@@ -84,15 +84,14 @@ class ScreensShotTest {
             androidx.compose.foundation.layout.Box {
                 SpaceScreen(v) {}
                 AddButton(true, {}, listOf(
-                    AddAction(app.smartconvo.R.drawable.nk_file, "Add a file") {}, AddAction(app.smartconvo.R.drawable.nk_paste, "Paste text") {},
-                    AddAction(app.smartconvo.R.drawable.nk_folder, "Follow a folder") {}))
+                    AddAction(app.smartconvo.R.drawable.nk_file, "Add file") {}, AddAction(app.smartconvo.R.drawable.nk_code, "Add code") {}))
             }
         }
     }
     @Test fun r43AddMenuCommunity() {
         val v = vm()
         shot("r43-add-menu-community", dark = false) {
-            AddButton(true, {}, listOf(AddAction(app.smartconvo.R.drawable.nk_up, "Upload a file") {}, AddAction(app.smartconvo.R.drawable.nk_people, "Create a community") {}))
+            AddButton(true, {}, listOf(AddAction(app.smartconvo.R.drawable.nk_up, "New post") {}, AddAction(app.smartconvo.R.drawable.nk_rename, "New article") {}))
         }
     }
     /** Search opens in My Space's own bar and narrows the list under it. */

@@ -39,19 +39,22 @@ class PushService : FirebaseMessagingService() {
             "publication" -> (message.notification?.title ?: "dore") to (message.notification?.body ?: "New publication")
             else -> return
         }
-        show(this, type, title, body)
+        show(this, type, title, body, message.data["publication_id"], message.data["passage"], message.data["inbox_id"])
     }
 
     companion object {
         private const val CHANNEL = "communities"
 
-        fun show(context: Context, type: String, title: String, body: String) {
+        /** A tap on one about a comment opens that comment's place in the post; the others open dore. */
+        fun show(context: Context, type: String, title: String, body: String, post: String? = null, passage: String? = null, notice: String? = null) {
             val nm = context.getSystemService(NotificationManager::class.java)
             if (Build.VERSION.SDK_INT >= 26) {
                 nm.createNotificationChannel(NotificationChannel(CHANNEL, "Community", NotificationManager.IMPORTANCE_DEFAULT))
             }
             val open = PendingIntent.getActivity(
-                context, type.hashCode(), Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                context, type.hashCode(), Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).apply {
+                    if (post != null && (type == "new_comment" || type == "comment_reply")) data = Arrived.commentLink(post, passage, notice)
+                },
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val n = NotificationCompat.Builder(context, CHANNEL)

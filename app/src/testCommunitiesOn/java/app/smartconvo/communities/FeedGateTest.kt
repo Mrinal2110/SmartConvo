@@ -52,7 +52,6 @@ class FeedGateTest {
     private lateinit var vm: AppViewModel
     private val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
     @Volatile private var given = false
-    @Volatile private var community = false
     @Volatile private var sent: JSONObject? = null
 
     private fun post(i: Int) = JSONObject().put("id", "h$i").put("community_id", "c1").put("community_handle", "greenfield").put("community_name", "Greenfield School")
@@ -67,7 +66,7 @@ class FeedGateTest {
         asked += "$method $path"
         return when {
             path == "/app/look" -> JSONObject().put("home", JSONObject()).put("plan", JSONObject().put("premium_gate", true).put("details", given)
-                .put("signed_up", given).put("home", given).put("community", given && community).put("preview_posts", if (given) JSONObject.NULL else 20))
+                .put("signed_up", given).put("home", given).put("community", false).put("preview_posts", if (given) JSONObject.NULL else 20))
             path.startsWith("/posts") -> JSONObject().put("items", JSONArray((0 until if (given) 4 else 2).map(::post))).put("locked", !given)
             path == "/me/details" && method == "PUT" -> { sent = body; given = true; details() }
             path == "/me/details" -> details()
@@ -94,16 +93,16 @@ class FeedGateTest {
     }
     private fun picture(name: String) = rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/screens/$name.png")
 
-    @Test fun startsOnMySpaceAndHidesCommunity() {
+    @Test fun startsOnMySpaceWithCommunityThere() {
         show { MainScreen(vm) }
         rule.onNodeWithContentDescription("My Space").assertExists()
-        rule.onAllNodesWithContentDescription("Community").assertCountEquals(0)
+        rule.onNodeWithContentDescription("Community").assertExists() // open to everyone (Master, 24 Dec), whatever the server says about it
         rule.onNodeWithContentDescription("Add").let { runCatching { it.assertExists() } }
         assertTrue(asked.none { it.startsWith("GET /posts") }) // the free posts aren't used up before hashtags are picked
     }
 
     @Test fun looksThenGivesDetailsThenHomeIsOpen() {
-        vm.updateKeywords(listOf("exams")); community = true
+        vm.updateKeywords(listOf("exams"))
         show { MainScreen(vm) }
         rule.onAllNodesWithContentDescription("dore").onLast().performClick(); settle()
         rule.onAllNodesWithText("Notice 0").onFirst().assertExists(); picture("60-home-before-details")
@@ -122,7 +121,7 @@ class FeedGateTest {
         assertEquals("", sent!!.optString("mobile")); assertEquals("Asha", sent!!.getString("first_name"))
         assertFalse(PlanGate.homeLocked); assertTrue(PlanGate.draft.isEmpty())
         rule.onAllNodesWithText("Notice 2").onFirst().assertExists()
-        settle(); rule.onNodeWithContentDescription("Community").assertExists() // an admin had allowed it
+        settle(); rule.onNodeWithContentDescription("Community").assertExists()
     }
 
     @Test fun anotherAccountStartsClean() {

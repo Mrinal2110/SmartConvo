@@ -63,7 +63,7 @@ class PageMotionTest {
                 else -> JSONObject()
             }
         }
-        PlanGate.run { gate = true; details = true; community = true; previewPosts = 20 }
+        PlanGate.run { gate = true; details = true; previewPosts = 20 }
         val vm = AppViewModel(app)
         rule.setContent { SmartConvoTheme(false) { androidx.compose.material3.Surface(color = Bg) { MainScreen(vm) } } }
         repeat(25) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(20) }

@@ -158,7 +158,7 @@ def person_profile(username: str, c: Caller = Depends(caller)) -> dict:
     owned = [s for s in db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", uid)).limit(50).stream()
              if (s.to_dict() or {}).get("status") == "active"]
     from . import access
-    sees = access.plan(db.collection("users").document(c.uid).get().to_dict() or {}, _dore_admin(db, c), db)["community"]
+    sees = access.plan(db.collection("users").document(c.uid).get().to_dict() or {}, _dore_admin(db, c))["community"]
     from . import ownpage
     out["hashtags"] = ownpage.hashtags_of(db, uid)  # the hashtags they made and post in
     out["communities"] = [community_out(s.id, s.to_dict()) for s in owned if sees and not s.to_dict().get("personal")]

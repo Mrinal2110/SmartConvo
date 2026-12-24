@@ -88,6 +88,7 @@ class CommunityDeviceTest {
                 path.startsWith("/me/numbers/posts") -> JSONObject().put("items", JSONArray((1..14).map { i -> post(i, i == 1).put("numbers", JSONObject().put("seen", 90).put("opened", 30).put("subscribers", 4)) }))
                 path.startsWith("/me/numbers") -> JSONObject().put("subscribers", 84).put("week", 24).put("updated_at", "2026-12-24T05:00:00+00:00").put("hashtags", JSONArray().put(tag("code", 1325)).put(tag("recipes", 700)).put(tag("exams", 300)))
                 path == "/me/profile" -> JSONObject().put("name", "Arvind Bhaskar").put("username", "arvind").put("place", "Hyderabad")
+                path.startsWith("/me/publications") -> JSONObject().put("items", JSONArray((1..14).map { i -> post(i, i == 1) }))
                 path.startsWith("/me/subs") -> JSONObject().put("items", JSONArray().put(JSONObject().put("kind", "person").put("person", JSONObject().put("username", "kabir").put("name", "Kabir Sethi")).put("last", post(2))))
                 path == "/publications/w1" -> JSONObject().put("publication", post(1, true))
                 path.endsWith("/download") -> JSONObject().put("kind", "text").put("text", text).put("sha256", sha)
@@ -100,7 +101,7 @@ class CommunityDeviceTest {
         scenario = ActivityScenario.launch(MainActivity::class.java)
         scenario.onActivity { a ->
             Dore.verified.value = true; HomeCache.clear(app); SpaceFiles.init(app); SpaceFiles.use("me")
-            PlanGate.run { gate = true; details = true; community = true; previewPosts = 20 }
+            PlanGate.run { gate = true; details = true; previewPosts = 20 }
             val vm = AppViewModel(app)
             a.setContent { SmartConvoTheme(false) { Surface(color = Bg) { MainScreen(vm) } } }
         }
@@ -130,8 +131,9 @@ class CommunityDeviceTest {
         val circle = button("Choose what the circle shows")!!.visibleBounds
         drag(circle.right - 20f, circle.exactCenterY(), circle.left + 20f, circle.exactCenterY()); until("the next hashtag") { button("#Recipes: seen") != null }; shot("6-circle")
         val wide = phone.displayWidth.toFloat(); val high = phone.displayHeight.toFloat()
-        repeat(6) { if (text("Baking bread at home") == null) drag(wide * 0.4f, high * 0.7f, wide * 0.4f, high * 0.45f) }
-        tap(text("Baking bread at home")!!); until("the article") { text("Tap any paragraph") != null && text("Mix 500 grams") != null }; shot("7-article")
+        fun row() = fresh().let { phone.findObject(By.text("Baking bread at home")) }?.takeIf { it.visibleCenter.y in (high * 0.2f).toInt()..(high * 0.8f).toInt() }
+        repeat(8) { if (row() == null) drag(wide * 0.4f, high * 0.7f, wide * 0.4f, high * 0.5f) }
+        tap(row() ?: error("the post isn't among Your posts")); until("the article") { text("Tap any paragraph") != null && text("Mix 500 grams") != null }; shot("7-article")
         tap(text("Mix 500 grams")!!); until("its comments") { text("Does this work with atta?") != null }; shot("8-comments")
         tap(text("Reply")!!); until("who is answered") { text("Replying to @meera") != null }; Thread.sleep(1200); shot("9-keyboard")
         ins.sendStringSync("yes"); Thread.sleep(500); tap(button("Send")!!); until("it is sent") { sent.isNotEmpty() }; Thread.sleep(700); shot("10-sent")
