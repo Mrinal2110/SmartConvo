@@ -87,7 +87,7 @@ class TalkTest {
         Dore.verified.value = true
         host = CommunitiesHost(AppViewModel(ApplicationProvider.getApplicationContext()), {}, open = { r, a -> opened += r to a })
     }
-    @After fun tearDown() { You.clear(); NewPost.reset(); NewArticle.clear(); app.smartconvo.ui.UndoNote.clear(); Api.fake = null; HomeCache.username = null }
+    @After fun tearDown() { You.clear(); PostActs.forget(); NewPost.reset(); NewArticle.clear(); app.smartconvo.ui.UndoNote.clear(); Api.fake = null; HomeCache.username = null }
 
     private fun settle(n: Int = 20) { repeat(n) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(25) }; rule.waitForIdle() }
     private fun show(dark: Boolean = false, content: @Composable () -> Unit) { rule.setContent { SmartConvoTheme(dark) { androidx.compose.material3.Surface(color = Bg) { Box { content() } } } }; settle() }

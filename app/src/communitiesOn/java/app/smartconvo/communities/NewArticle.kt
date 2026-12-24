@@ -151,6 +151,7 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
     var mine by remember { mutableStateOf<List<Community>>(emptyList()) }
     var picture by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(arg) { if (arg.isNotBlank()) a.community = arg }
+    val askNotices = rememberNoticeAsk() // who posts hears about the comments
     LaunchedEffect(Unit) {
         mine = try { Api.following().second } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
     }
@@ -181,10 +182,10 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
             PillButton(if (busy) "Posting" else "Post", modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp), visual = 52.dp, busy = busy, enabled = !busy && Dore.verified.value) {
                 focus.clearFocus()
                 if (a.tags.isEmpty()) { UndoNote.show("Keep at least one hashtag"); return@PillButton }
+                if (PushTokens.enable()) askNotices()
                 scope.work({ busy = it }, { UndoNote.show(it) }) {
                     val p = Seen.keep(Api.postArticle(a.community, a.title.trim(), ArticleText.write(shown), ArticleText.lead(shown), a.tags.sortedByDescending { it in a.own }, a.picture))
                     CommunitiesEntry.event(Event.PUBLICATION_PUBLISH)
-                    PushTokens.enable() // as in Posting.start
                     a.clear()
                     Posting.out(p)
                     host.vm.pendingPlace = TAB_HOME

@@ -147,6 +147,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
         given("space")?.let { fromSpace(it) }?.let(post::add)
         given("doc")?.let { host.vm.document(it) }?.let { d -> pickedFromSpace(host.vm, d)?.let(post::add) ?: run { older = true } }
     }
+    val askNotices = rememberNoticeAsk() // who posts hears about the comments
     LaunchedEffect(Unit) {
         mine = try { Api.following().second } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
     }
@@ -193,7 +194,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
                 focus.clearFocus()
                 when {
                     post.step == PostStep.READY -> post.post(host.vm).let { missing ->
-                        if (missing == null) { UndoNote.clear(); host.vm.pendingPlace = TAB_HOME } else if (missing.isNotEmpty()) UndoNote.show(missing)
+                        if (missing == null) { if (PushTokens.enable()) askNotices(); UndoNote.clear(); host.vm.pendingPlace = TAB_HOME } else if (missing.isNotEmpty()) UndoNote.show(missing)
                     }
                     post.items.isEmpty() -> UndoNote.show("Add a file first")
                     else -> { UndoNote.clear(); post.upload(host.vm.getApplication()) }

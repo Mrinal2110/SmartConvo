@@ -270,7 +270,6 @@ internal object Posting {
                 val began = System.currentTimeMillis()
                 val p = Seen.keep(Api.finishPost(left.draft.id, left.description, left.tags, left.myHashtag))
                 CommunitiesEntry.event(Event.PUBLICATION_PUBLISH)
-                PushTokens.enable() // who posts hears about the comments, unless they turned notices off
                 keep(vm, left.files, p.id)
                 delay((1_500 - (System.currentTimeMillis() - began)).coerceAtLeast(0))
                 state = State.DONE

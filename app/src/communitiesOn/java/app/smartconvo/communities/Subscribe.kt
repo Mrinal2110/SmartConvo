@@ -51,7 +51,7 @@ private fun done(id: String, name: String, on: Boolean) {
     UndoNote.show(if (on) "Subscribed. $name is in Subs" else "Unsubscribed from $name")
 }
 
-/** Asks once whether this phone may show notices; call it when somebody subscribes to a community. */
+/** Asks once whether this phone may show notices; call it when somebody subscribes to a community or posts. */
 @Composable
 internal fun rememberNoticeAsk(): () -> Unit {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}

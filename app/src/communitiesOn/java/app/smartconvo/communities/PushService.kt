@@ -78,11 +78,12 @@ object PushTokens {
         prefs = context.applicationContext.getSharedPreferences("dore_alerts", Context.MODE_PRIVATE)
     }
 
-    /** Turns alerts on (following a community, or creating one) and registers this phone. */
-    fun enable() {
-        if (prefs?.getBoolean("off", false) == true) return // turned off in Settings: following something doesn't turn it on again
+    /** Turns alerts on (subscribing, making a community, posting) and registers this phone. False: the person turned them off. */
+    fun enable(): Boolean {
+        if (prefs?.getBoolean("off", false) == true) return false // turned off in Settings: following something doesn't turn it on again
         prefs?.edit()?.putBoolean("alerts", true)?.apply()
         register()
+        return true
     }
 
     /** Settings > Notifications on this phone. Off: the phone gives up its address, so nothing is sent to it; Activity still has every line. */
