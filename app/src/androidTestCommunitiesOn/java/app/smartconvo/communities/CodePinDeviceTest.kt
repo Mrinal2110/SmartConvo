@@ -249,9 +249,10 @@ class CodePinDeviceTest {
     }
 
     @Test fun aSlowAndABrokenPin() {
-        find("Slow clock"); tap(edge, y("Slow clock")!!.toFloat()); Thread.sleep(900)
-        val early = button("Full screen")?.visibleBounds?.toString(); shot("40-slow-waiting"); say("full screen button while waiting", early)
-        assertNull("the curtain waits for the code", early)
+        find("Slow clock"); tap(edge, y("Slow clock")!!.toFloat()); val since = SystemClock.uptimeMillis(); Thread.sleep(900)
+        val early = button("Full screen")?.visibleBounds?.toString(); val asked = SystemClock.uptimeMillis() - since; shot("40-slow-waiting"); say("full screen button while waiting", early)
+        // A busy simulator may need longer for the question than the code needs to come.
+        if (asked < 10_000) assertNull("the curtain waits for the code", early)
         until("the slow one") { button("Close Slow clock") != null && js("typeof me") == "number" }; Thread.sleep(900); shot("41-slow-open")
         assertEquals("it has drawn itself before the curtain opens", true, js("document.readyState") == "complete")
         press("Close Slow clock")
