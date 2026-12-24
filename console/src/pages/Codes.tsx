@@ -42,7 +42,7 @@ function CodeCard({ code }: { code: Installs["code"] }) {
       {svg ? <img src={src} alt="QR code to install dore" width={148} height={148} /> : <div className="noqr meta">No install link yet</div>}
       <div>
         <p className="count num"><b>{num(code.total)}</b> {code.total === 1 ? "person" : "people"} <span className="meta">{num(code.in_range)} in the last 30 days</span></p>
-        <p className="sub">Whoever installs with it gets Home and My Space. They see Community only after you give it to them under <a className="link" href="#people">Give access</a>.</p>
+        <p className="sub">Whoever installs with it gets the whole app: My Space, Home and Community.</p>
         {svg && <div className="acts2"><button className="b" onClick={save}>Save picture</button></div>}
       </div>
     </section>

@@ -15,7 +15,7 @@ import { Communities, CommunityDrawer } from "./pages/Communities";
 import { Controls, type Draft, Slip } from "./pages/Controls";
 import { Hashtags } from "./pages/Hashtags";
 import { Doing, Numbers, Space } from "./pages/Numbers";
-import { FindPerson, GiveAccess, GroupDrawer, GroupsPage, PersonDrawer } from "./pages/People";
+import { FindPerson, PersonDrawer } from "./pages/People";
 import { Policies, type PolicyDraft } from "./pages/Policies";
 import { NOTHING, Post, type Writing } from "./pages/Post";
 import { PostDrawer, Posts } from "./pages/Posts";
@@ -35,7 +35,7 @@ type Section = { name: string; icon: LucideIcon; pages: Entry[] };
 const MENU: Section[] = [
   { name: "Post", icon: Plus, pages: [{ id: "post", name: "Post", admin: true }] },
   { name: "Waiting", icon: Inbox, pages: [{ id: "waiting", name: "Waiting" }] },
-  { name: "People", icon: Users, pages: [{ id: "people", name: "Give access", admin: true }, { id: "find", name: "Find a person", admin: true }, { id: "groups", name: "Groups", admin: true }, { id: "codes", name: "QR code", admin: true }] },
+  { name: "People", icon: Users, pages: [{ id: "find", name: "Find a person", admin: true }, { id: "codes", name: "QR code", admin: true }] },
   { name: "Content", icon: FileText, pages: [{ id: "posts", name: "Posts" }, { id: "communities", name: "Communities" }, { id: "hashtags", name: "Hashtags" }, { id: "ticks", name: "Ticks" }] },
   { name: "Capacity", icon: Gauge, pages: [{ id: "caps", name: "Caps", admin: true }, { id: "crowd", name: "If more people come", admin: true }, { id: "speed", name: "Speed", admin: true }] },
   { name: "Numbers", icon: ChartColumn, pages: [{ id: "numbers", name: "People" }, { id: "doing", name: "What they do" }, { id: "space", name: "My Space" }] },
@@ -43,9 +43,9 @@ const MENU: Section[] = [
   { name: "Records", icon: History, pages: [{ id: "record", name: "Record" }, { id: "staff", name: "Staff", admin: true }] },
 ];
 /** Addresses from before the menu changed. */
-const MOVED: globalThis.Record<string, string> = { reports: "waiting", own: "post" };
+const MOVED: globalThis.Record<string, string> = { reports: "waiting", own: "post", people: "find", groups: "find" };
 
-/** The page is in the address: #people?q=asha. */
+/** The page is in the address: #find?q=asha. */
 function useAddress() {
   const read = () => {
     const [id, query] = location.hash.replace(/^#\/?/, "").split("?");
@@ -123,7 +123,6 @@ function Panel({ me }: { me: Me }) {
         {opened?.kind === "alarm" && <AlarmDrawer key={opened.item.id} a={opened.item} onClose={close} />}
         {opened?.kind === "person" && <PersonDrawer key={opened.uid} uid={opened.uid} onClose={close} />}
         {opened?.kind === "cap" && <CapDrawer key={opened.item.key} c={opened.item} onClose={close} />}
-        {opened?.kind === "group" && <GroupDrawer key={opened.id} id={opened.id} onClose={close} />}
       </DeskProvider>
     </RoomContext>
   );
@@ -192,9 +191,7 @@ function Shell({ me, admin }: { me: Me; admin: boolean }) {
         ))}</nav> : null}><PageGuard>
           {page.id === "post" && <Post w={writing} setW={setWriting} />}
           {page.id === "waiting" && <Waiting picked={picked} setPicked={setPicked} />}
-          {page.id === "people" && <GiveAccess group={at.query.get("group") ?? ""} />}
           {page.id === "find" && <FindPerson find={at.query.get("q") ?? ""} />}
-          {page.id === "groups" && <GroupsPage />}
           {page.id === "codes" && <Codes />}
           {page.id === "posts" && <Posts find={at.query.get("q") ?? ""} />}
           {page.id === "communities" && <Communities find={at.query.get("q") ?? ""} />}

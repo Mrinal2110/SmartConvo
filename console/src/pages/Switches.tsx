@@ -5,8 +5,8 @@ import { useSettings } from "./Controls";
 
 type Key = keyof Settings["switches"];
 const ROWS: { key: Key; name: string; about: string; on: string; off: string }[] = [
-  { key: "premium_gate", name: "Lock", about: "Home needs a person’s details, and Community needs your yes. Off opens everything to everyone.",
-    on: "People without details see only the free posts. Community goes away for everyone except admins and the people you gave it to.", off: "Home and Community open for everyone at once." },
+  { key: "premium_gate", name: "Lock", about: "Home and Community need a person’s details. Off opens everything without them.",
+    on: "People without details see only the free posts. Everyone who gave them has the whole app.", off: "Home and Community open without details." },
   { key: "publishing_paused", name: "Pause posting", about: "No new posts or communities. Reading and subscribing carry on.",
     on: "Nobody can post or make a community until you turn this off.", off: "People can post and make communities again." },
   { key: "usage_paused", name: "Pause usage counts", about: "Counts sent by phones are thrown away. Numbers will show a gap.",
