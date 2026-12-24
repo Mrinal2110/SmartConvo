@@ -57,14 +57,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -113,16 +108,18 @@ import app.smartconvo.ui.pressable
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /*
- * A code pin on Home (Mrinal, 23 Dec). In the feed it is a file's row in glass. A tap opens it like a theatre curtain: the
+ * A code pin on Home (Mrinal, 23 Dec). In the feed it is a file's row that wears the top of its own page. A tap opens it like a theatre curtain: the
  * code already stands behind it at its full-screen size, and only the opening gets bigger or smaller. The code never changes
  * size, moves inside or fades, so it never starts again. The arrows open the curtain all the way, the black cross closes it,
  * and the last one waits as it was left.
@@ -322,7 +319,7 @@ internal class CodeStage(private val scope: CoroutineScope, private val list: La
     fun clear() { now?.close(); leaving?.close(); now = null; leaving = null }
 }
 
-/** A code pin's place in its post: the glass row, and what is open under it. */
+/** A code pin's place in its post: its row, and what is open under it. */
 @Composable
 internal fun CodeCard(stage: CodeStage, p: Publication, f: PostFile, awake: Boolean, onTap: () -> Unit, foot: @Composable (CodeRun) -> Unit) {
     val r = stage.of(p.id)
@@ -360,9 +357,9 @@ internal fun CodeCard(stage: CodeStage, p: Publication, f: PostFile, awake: Bool
             Behind(rowPx, high) { Code(r, awake && (r.on || r.high.isRunning)) { stage.clearKeyboard(r, it) } }
             if (r.full || r.grown.value > 0f) Behind(rowPx + high, stage.tall - stage.top - rowPx - high) { foot(r) }
         }
-        GlassRow(p, r?.f ?: f, r?.on == true, r?.waiting == true, onTap) {
-            RowIcon(if (r?.full == true) R.drawable.nk_shrink else R.drawable.nk_full, if (r?.full == true) "Back to Home" else "Full screen", false) { if (stage.full) stage.back() else stage.fill() }
-            RowIcon(R.drawable.nk_close, "Close ${(r?.f ?: f).name}", true) { stage.shut() }
+        PageRow(p, r?.f ?: f, r?.on == true, r?.waiting == true, onTap) { ink ->
+            RowIcon(if (r?.full == true) R.drawable.nk_shrink else R.drawable.nk_full, if (r?.full == true) "Back to Home" else "Full screen", false, ink) { if (stage.full) stage.back() else stage.fill() }
+            RowIcon(R.drawable.nk_close, "Close ${(r?.f ?: f).name}", true, ink) { stage.shut() }
         }
     }
 }
@@ -416,45 +413,57 @@ private fun Code(r: CodeRun, awake: Boolean, clearKeyboard: suspend (Float) -> U
     }
 }
 
-/** A code pin's name over a soft copy of its picture. The whole row is the button. */
+/**
+ * A code pin's name over the top of its own page, sharp as it is, in dark or white words, whichever can be read on it. The
+ * whole row is the button.
+ */
 @Composable
-private fun GlassRow(p: Publication, f: PostFile, on: Boolean, waiting: Boolean, onTap: () -> Unit, buttons: @Composable () -> Unit) {
+private fun PageRow(p: Publication, f: PostFile, on: Boolean, waiting: Boolean, onTap: () -> Unit, buttons: @Composable (Color) -> Unit) {
     val still = LocalReduceMotion.current
-    var soft by remember(p.id) { mutableStateOf<ImageBitmap?>(null) }
-    if (p.hasCover) LaunchedEffect(p.id) {
-        // Shrunk to a few dots and drawn big again: the same soft look on every phone, at no cost.
-        soft = runCatching { Seen.cover(p.id, 100, 130)?.asAndroidBitmap()?.let { b -> Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(b, 48, 64, true), 9, 12, true).asImageBitmap() } }
-            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+    var page by remember(p.id) { mutableStateOf<ImageBitmap?>(null) }
+    var ink by remember(p.id) { mutableStateOf<Color?>(null) }
+    val wide = with(LocalDensity.current) { androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
+    if (p.hasCover) LaunchedEffect(p.id, wide) {
+        val got = runCatching { Seen.cover(p.id, wide, wide * 4 / 3) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() ?: return@LaunchedEffect
+        ink = withContext(Dispatchers.Default) { inkOn(got) }
+        page = got
     }
-    val glass = Card
-    val dark = glass.luminance() < 0.5f
+    val words = ink ?: TextHi
     val seen by animateFloatAsState(if (on) 1f else 0f, tween(if (still) 0 else 180), label = "buttons")
-    Box(Modifier.fillMaxWidth().height(ROW).clip(RoundedCornerShape(0.dp))) {
-        soft?.let { Image(it, null, Modifier.fillMaxSize(), alignment = Alignment.Center, contentScale = ContentScale.FillWidth, colorFilter = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.3f) }) }, filterQuality = FilterQuality.Medium) }
+    Box(Modifier.fillMaxWidth().height(ROW).background(Card2)) {
+        page?.let { Image(it, null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop) }
         Row(
-            Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(glass.copy(alpha = 0.8f), glass.copy(alpha = 0.68f))))
-                .drawWithContent { drawContent(); drawRect(Color.White.copy(alpha = if (dark) 0.2f else 0.45f), Offset.Zero, Size(size.width, 1.dp.toPx())) }
+            Modifier.fillMaxSize()
                 .pressable(label = if (on) "Close ${f.name}" else "Open ${f.name}", onClick = onTap).semantics { stateDescription = if (on) "Open" else if (waiting) "Opening" else "Closed" }
                 .padding(start = 9.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MiniPicture(p, f)
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
-                Text(f.name, fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 17.ds, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(f.name, fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 14.ds, lineHeight = 18.ds, color = words, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val files = filesOf(p).size
-                Text(if (files > 1) "Code pin, $files files" else "Code pin", fontSize = 13.ds, lineHeight = 17.ds, color = TextHi.copy(alpha = 0.82f), maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                Text(if (files > 1) "Code pin, $files files" else "Code pin", fontSize = 12.ds, lineHeight = 16.ds, color = words, maxLines = 1)
             }
-            if (waiting) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(18.dp), color = TextHi, strokeWidth = 2.dp) }
-            else if (on || seen > 0f) Row(Modifier.graphicsLayer { alpha = seen }) { buttons() }
+            if (waiting) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(18.dp), color = words, strokeWidth = 2.dp) }
+            else if (on || seen > 0f) Row(Modifier.graphicsLayer { alpha = seen }) { buttons(words) }
         }
     }
 }
 
+/** Dark or white words for the row of a page: from how light the strip under them is. */
+internal fun inkOn(page: ImageBitmap): Color {
+    val b = page.asAndroidBitmap().let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
+    val high = (b.width * 66 / 330).coerceIn(1, b.height) // the part of the page the row shows
+    var light = 0.0; var n = 0
+    for (y in 0 until high step (high / 8).coerceAtLeast(1)) for (x in 0 until b.width step (b.width / 24).coerceAtLeast(1)) { light += Color(b.getPixel(x, y)).luminance(); n++ }
+    return if (light / n > 0.3) Color(0xFF15171A) else Color.White
+}
+
 @Composable
-private fun RowIcon(icon: Int, label: String, black: Boolean, onClick: () -> Unit) = Box(
+private fun RowIcon(icon: Int, label: String, black: Boolean, ink: Color, onClick: () -> Unit) = Box(
     Modifier.size(44.dp).clip(CircleShape).background(if (black) Pill else Color.Transparent).pressable(label = label, onClick = onClick).semantics { contentDescription = label },
     contentAlignment = Alignment.Center,
-) { Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (black) OnPill else TextHi) }
+) { Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (black) OnPill else ink) }
 
 /** Under the code on the full screen: who made it, the post's other files, Follow, and what can be done with the post. */
 @Composable
@@ -530,7 +539,7 @@ internal fun CodeCover(host: CommunitiesHost, p: Publication, start: Int, onFile
         val high = remember(maxWidth) { maxHeight - top - low - ROW - FOOT }
         val pan by animateFloatAsState(r.pan, tween(180), label = "pan")
         Column(Modifier.fillMaxSize().padding(top = top).graphicsLayer { translationY = -pan }) {
-            GlassRow(p, r.f, true, r.waiting, {}) { RowIcon(R.drawable.nk_close, "Close ${r.f.name}", true) { close() } }
+            PageRow(p, r.f, true, r.waiting, {}) { ink -> RowIcon(R.drawable.nk_close, "Close ${r.f.name}", true, ink) { close() } }
             Box(Modifier.fillMaxWidth().height(high)) { Code(r, true) { r.pan += it } }
             CodeFoot(p, r.f, true, { route, arg -> close { host.open(route, arg) } }, { x -> if (runsCode(endingOf(x.mime))) r.change(x) else onFile(x) }, { PostDots(p, onReport) }) {
                 Row(Modifier.offset(x = (-9).dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -114,10 +114,9 @@ private fun Block(kind: String, minutes: Int?, title: String, picture: ImageBitm
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x59080909), 0.35f to Color(0x59080909), 0.75f to Color(0xD9080909), 1f to Color(0xEB080909))))
         }
         Column(Modifier.padding(start = 18.dp, end = 18.dp, top = top, bottom = 20.dp)) {
-            Text(listOfNotNull(kind, minutes?.let { "$it min read" }).joinToString(" · "), fontSize = 13.ds, lineHeight = 18.ds, fontWeight = FontWeight.Medium, color = ink.copy(alpha = 0.8f))
-            val long = title.length > 58
+            Text(listOfNotNull(kind, minutes?.let { "$it min read" }).joinToString(" · "), fontSize = 12.ds, lineHeight = 18.ds, fontWeight = FontWeight.Medium, color = ink.copy(alpha = 0.8f))
             Text(
-                title, fontFamily = Headline, fontWeight = FontWeight.Bold, fontSize = (if (long) 29 else 37).ds, lineHeight = (if (long) 31 else 38).ds, color = ink, maxLines = 6, overflow = TextOverflow.Ellipsis,
+                title, fontFamily = Headline, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 26.ds, color = ink, maxLines = 6, overflow = TextOverflow.Ellipsis,
                 style = TextStyle(lineBreak = LineBreak.Heading), modifier = Modifier.padding(top = 8.dp).semantics { heading() },
             )
             foot(ink)
@@ -128,10 +127,10 @@ private fun Block(kind: String, minutes: Int?, title: String, picture: ImageBitm
 /** An article on Home: its picture, title and first words. A tap opens it. */
 @Composable
 internal fun ArticlePoster(p: Publication, modifier: Modifier = Modifier, onOpen: () -> Unit) {
-    val high = if (p.hasCover) 340.dp else 0.dp
+    val high = if (p.hasCover) 260.dp else 0.dp
     Box(modifier.clip(RoundedCornerShape(20.dp)).pressable(label = "Read ${p.title}", onClick = onOpen)) {
         Block(kindOf(p), minutesOf(p), p.title, rememberPicture(p, high), p.hasCover, top = 22.dp, high = high) { ink ->
-            if (p.description.isNotBlank()) Text(p.description, fontFamily = BookSerif, fontSize = 15.ds, lineHeight = 22.ds, color = ink.copy(alpha = 0.94f), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
+            if (p.description.isNotBlank()) Text(p.description, fontFamily = BookSerif, fontSize = 14.ds, lineHeight = 20.ds, color = ink.copy(alpha = 0.94f), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }

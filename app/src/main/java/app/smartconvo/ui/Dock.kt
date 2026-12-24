@@ -252,7 +252,7 @@ internal val DropFlow = tween<Float>(460, easing = androidx.compose.animation.co
 
 private fun placeIcon(name: String): Int = when (name) {
     "My Space" -> app.smartconvo.R.drawable.nk_stack
-    "Communities", "Community" -> app.smartconvo.R.drawable.nk_hash
+    "Communities", "Community" -> app.smartconvo.R.drawable.nk_people
     else -> app.smartconvo.R.drawable.nk_wave
 }
 
