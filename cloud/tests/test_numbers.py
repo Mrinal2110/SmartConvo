@@ -46,7 +46,8 @@ def _doc(w, pid):
 
 def test_a_new_account_has_zeros(w):
     assert w["new"].get("/me/numbers").json() == {"subscribers": 0, "week": 0, "other": 0, "other_week": 0, "updated_at": None, "hashtags": []}
-    assert w["new"].get("/me/numbers/posts").json() == {"tag": None, "seen": 0, "opened": 0, "subscribers": 0, "updated_at": None, "items": []}
+    assert w["new"].get("/me/numbers/posts").json() == {
+        "tag": None, "seen": 0, "opened": 0, "useful": 0, "comments": 0, "bookmarks": 0, "subscribers": 0, "updated_at": None, "items": []}
     assert w["new"].get("/me/numbers/posts?hashtag=code").json()["items"] == []
 
 
@@ -98,9 +99,9 @@ def test_opening_is_seeing(w):
 def test_old_days_are_let_go(w):
     from smartcloud.communities.numbers import _day
     ref = w["be"].db.collection("publications").document(w["a"])
-    ref.update({"seen": 9, "seen_days": {_day(20): 4, _day(13): 5}})
+    ref.update({"seen": 9, "days": {_day(20): {"seen": 4}, _day(13): {"seen": 5, "useful": 1}}})
     assert w["ann"].post("/me/seen", {"ids": [w["a"]]}).status_code == 200
-    assert _doc(w, w["a"])["seen_days"] == {_day(13): 5, _day(): 1} and _doc(w, w["a"])["seen"] == 10
+    assert _doc(w, w["a"])["days"] == {_day(13): {"seen": 5, "useful": 1}, _day(): {"seen": 1}} and _doc(w, w["a"])["seen"] == 10
     days = next(i for i in w["maker"].get("/me/numbers/posts?hashtag=Code").json()["items"])["numbers"]["days"]
     assert days == [5] + [0] * 12 + [1]
 
@@ -198,3 +199,72 @@ def test_subs_show_the_newest_post_of_each(w):
     assert ann.get("/me/subs").json()["items"][0]["last"]["id"] == w["a"]  # never a post that was taken down
     w["be"].db.collection("publications").document(w["a"]).update({"status": "hidden"})
     assert ann.get("/me/subs").json()["items"][0]["last"] is None  # the person stays in the list
+
+
+def _week(row, i):
+    return {k: v[i] for k, v in row["weeks"].items()}
+
+
+def _recorded_for(w, days):
+    from smartcloud.communities.api import _now
+    w["be"].db.collection("summaries").document("post_numbers").set({"since": _now() - timedelta(days=days)})
+
+
+def test_this_week_and_last_week(w):
+    from smartcloud.communities.api import _now
+    from smartcloud.communities.numbers import _day
+    a, at = w["a"], w["at"]
+    ref = w["be"].db.collection("publications").document(a)
+    ann = w["ann"]
+    zero = {"seen": 0, "opened": 0, "useful": 0, "subscribers": 0, "comments": 0, "bookmarks": 0}
+    # Counted for a day only: nothing to compare with.
+    _recorded_for(w, 1)
+    ref.update({"published_at": _now() - timedelta(days=10)})
+    assert set(_week(_tag(w, "code"), 1).values()) == {None}
+    # Two whole weeks: a post from before this week has a last week, and it can be zero. One from this week has none.
+    _recorded_for(w, 13)
+    assert _week(_tag(w, "code"), 1) == zero and set(_week(_tag(w, "recipes"), 1).values()) == {None}
+    ref.update({"seen": 9, "days": {_day(6): {"seen": 1}, _day(7): {"seen": 3, "opened": 2}, _day(13): {"seen": 5}}})
+    assert ann.put(f"/publications/{a}/view").status_code == 200
+    assert ann.put(f"/publications/{a}/useful").status_code == 200 and ann.put(f"/publications/{a}/repost").status_code == 200
+    assert ann.put(f"/publications/{a}/save").status_code == 200
+    r = ann.post(f"/publications/{a}/discussions", {"passage": "b1", "text": "Clear and short."})
+    assert r.status_code in (200, 201), r.text
+    assert ann.put(f"/people/{at}/follow?post={a}&hashtag=code").status_code == 200
+    t = _tag(w, "code")
+    assert _week(t, 0) == {"seen": 2, "opened": 1, "useful": 1, "subscribers": 1, "comments": 1, "bookmarks": 1}
+    assert _week(t, 1) == {**zero, "seen": 8, "opened": 2}
+    assert {k: t[k] for k in zero} == {"seen": 10, "opened": 1, "useful": 1, "subscribers": 1, "comments": 1, "bookmarks": 1}
+    assert _tag(w, "technology")["weeks"]["subscribers"] == [0, 0]
+    # What is taken back leaves the week too.
+    did = ann.get(f"/publications/{a}/discussions").json()["items"][0]["id"]
+    for path in (f"/publications/{a}/useful", f"/publications/{a}/save", f"/discussions/{did}", f"/people/{at}/follow"):
+        assert ann.delete(path).status_code == 200
+    assert _week(_tag(w, "code"), 0) == {**zero, "seen": 2, "opened": 1}
+
+
+def test_a_late_change_of_mind_leaves_its_own_day(w):
+    from smartcloud.communities.api import _now
+    from smartcloud.communities.numbers import _day
+    a, db = w["a"], w["be"].db
+    for n, person in ((8, "ann"), (40, "ben")):
+        assert w[person].put(f"/publications/{a}/useful").status_code == 200
+        db.collection("marks").document(f"{w[person].uid}_{a}_useful").update({"created_at": _now() - timedelta(days=n)})
+    db.collection("publications").document(a).update({"days": {_day(8): {"useful": 1}}})
+    assert w["ann"].delete(f"/publications/{a}/useful").status_code == 200 and w["ben"].delete(f"/publications/{a}/useful").status_code == 200
+    assert _doc(w, a)["days"] == {_day(8): {"useful": 0}}  # and no day from 40 days ago is made
+
+
+def test_two_files_are_one_person(w):
+    a, db = w["a"], w["be"].db
+    ref = db.collection("publications").document(a)
+    ref.update({"files": [{"name": "two.txt", "mime": "text/plain", "size": 3}], "file_views": {"f0": 4}})
+    for f in (0, 1):
+        assert w["ann"].put(f"/publications/{a}/view?file={f}").status_code == 200
+    assert w["ben"].put(f"/publications/{a}/view?file=1").status_code == 200
+    d = _doc(w, a)
+    assert d["opened"] == 6 and d["file_views"] == {"f0": 5, "f1": 2} and [x["opened"] for x in d["days"].values()] == [2]
+    from smartcloud.communities import social
+    social.erase(db, w["ann"].uid)
+    d = _doc(w, a)
+    assert d["opened"] == 5 and [x["opened"] for x in d["days"].values()] == [1]

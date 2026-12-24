@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from ..auth import MAX_PICTURE_BODY, require_app
-from . import backend, rules
+from . import backend, numbers, rules
 from .api import (_community, _counter_ref, _follows, _fs, _is_admin, _iso, _limit_for, _now, _profile, _readable,
                   _take, alert, tally, Caller, caller, community_out, drain_outbox, full_account, ID, KIND_PATTERN, KINDS,
                   publication_out,
@@ -43,10 +43,10 @@ def file_no(passage: str) -> int:
     return int(m.group(1)) if m else 0
 
 
-def _talk(passage: str, step: int) -> dict:
-    """The post's counter changes for one comment more or less, with the extra file's own count."""
+def _talk(passage: str, step: int, at=None) -> dict:
+    """The post's counter changes for one comment more or less, with the extra file's own count. [at]: when it was written."""
     fs, n = _fs(), file_no(passage)
-    return {"discussions": fs.Increment(step), **({f"file_comments.f{n}": fs.Increment(step)} if n else {})}
+    return {"discussions": fs.Increment(step), **numbers.ticked("comments", step, at), **({f"file_comments.f{n}": fs.Increment(step)} if n else {})}
 
 
 def _person(db, uid: str) -> dict:
@@ -283,7 +283,9 @@ def _set_save(pid: str, file: int | None, on: bool, c: Caller) -> dict:
             each = post.get("file_saves") or {f"f{i}": max(0, post.get("saves", 0)) for i in every}
             step = {i: (i in now) - (i in had) for i in every}
             txn.update(pref, {"file_saves": {f"f{i}": max(0, each.get(f"f{i}", 0) + step[i]) for i in every},
-                              "saves": fs.Increment(bool(keep) - snap.exists)})
+                              "saves": fs.Increment(bool(keep) - snap.exists),
+                              **(numbers.ticked("bookmarks", 1) if keep and not snap.exists else {}),
+                              **(numbers.ticked("bookmarks", -1, row.get("created_at")) if snap.exists and not keep else {})})
         return {"saved": bool(now), "files": now}
 
     return run(db.transaction())
@@ -317,16 +319,21 @@ def view(pid: str, file: int = 0, c: Caller = Depends(caller)) -> dict:
 
     @fs.transactional
     def run(txn):
-        n = ((pref.get(transaction=txn).to_dict() or {}).get("file_views") or {}).get(key, 0)
+        views = (pref.get(transaction=txn).to_dict() or {})
+        opened, views = views.get("opened"), views.get("file_views") or {}
+        n = views.get(key, 0)
         if _is_admin(d, c.uid) or c.unverified or vref.get(transaction=txn).exists:
             return {"views": n}, False
+        # Somebody who opened another file of the post is one person for the post.
+        others = [db.collection("file_views").document(f"{c.uid}_{pid}_f{i}") for i in range(1 + len(p.get("files") or [])) if i != file]
+        first = not any(o.get(transaction=txn).exists for o in others)
         txn.set(vref, {"uid": c.uid, "publication_id": pid, "file": key, "created_at": _now()})
-        txn.update(pref, {f"file_views.{key}": fs.Increment(1)})
+        txn.update(pref, {f"file_views.{key}": fs.Increment(1), **({
+            "opened": (max([0, *views.values()]) if opened is None else opened) + 1, **numbers.ticked("opened", 1)} if first else {})})
         return {"views": n + 1}, True
 
     out, new = run(db.transaction())
     if new:  # whoever opened it has seen it, also when their phone doesn't send what it showed
-        from . import numbers
         numbers.add_seen(db, c, [pid])
     return out
 
@@ -382,17 +389,18 @@ def _set_mark(pid: str, kind: str, on: bool, c: Caller) -> dict:
 
     @fs.transactional
     def run(txn):
-        had = mref.get(transaction=txn).exists
+        mark = mref.get(transaction=txn)
+        had = mark.exists
         cur = (pref.get(transaction=txn).to_dict() or {}).get(field, 0)
         if on and not had:
             txn.set(mref, {"uid": c.uid, "publication_id": pid, "community_id": p["community_id"], "kind": kind,
                            "created_at": _now()})
-            txn.update(pref, {field: fs.Increment(1), "last_activity_at": _now()})
+            txn.update(pref, {field: fs.Increment(1), "last_activity_at": _now(), **(numbers.ticked("useful", 1) if kind == "useful" else {})})
             cur += 1
         elif not on and had:
             txn.delete(mref)
             if cur > 0:
-                txn.update(pref, {field: fs.Increment(-1)})
+                txn.update(pref, {field: fs.Increment(-1), **(numbers.ticked("useful", -1, mark.to_dict().get("created_at")) if kind == "useful" else {})})
                 cur -= 1
         return {"kind": kind, "on": on, "count": max(0, cur)}, on and not had
 
@@ -576,7 +584,7 @@ def delete_discussion(did: str, c: Caller = Depends(caller)) -> dict:
         raise HTTPException(404, "message not found")
     if d.get("status") == "visible":
         snap.reference.update({"status": "removed"})
-        db.collection("publications").document(d["publication_id"]).update(_talk(d["passage"], -1))
+        db.collection("publications").document(d["publication_id"]).update(_talk(d["passage"], -1, d.get("created_at")))
         _passage_ref(db, d["publication_id"], d["passage"]).set({"discussions": fs.Increment(-1)}, merge=True)
     return {"ok": True}
 
@@ -688,7 +696,6 @@ def erase(db, uid: str) -> None:
         except Exception:  # noqa: BLE001
             pass
 
-    from . import numbers
     numbers.erase(db, uid)
     db.collection("previews").document(uid).delete()
     for s in db.collection("own_hashtags").where(filter=fs.FieldFilter("uid", "==", uid)).limit(100).stream():
@@ -698,12 +705,20 @@ def erase(db, uid: str) -> None:
         pref = db.collection("publications").document(r["publication_id"])
         post = pref.get().to_dict() or {}
         each = {f"file_saves.f{i}": fs.Increment(-1) for i in saved_files(r, post)} if post.get("file_saves") else {}
-        bump(pref, {"saves": fs.Increment(-1), **each})
+        bump(pref, {"saves": fs.Increment(-1), **each, **numbers.ticked("bookmarks", -1, r.get("created_at"))})
         s.reference.delete()
+    opened: dict = {}  # post: when they first opened it
     for s in db.collection("file_views").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
         v = s.to_dict()
         bump(db.collection("publications").document(v["publication_id"]), {f"file_views.{v['file']}": fs.Increment(-1)})
+        first = opened.get(v["publication_id"])
+        if first is None or v["created_at"] < first:
+            opened[v["publication_id"]] = v["created_at"]
         s.reference.delete()
+    for pid, at in opened.items():
+        ref = db.collection("publications").document(pid)
+        if (ref.get().to_dict() or {}).get("opened"):
+            bump(ref, {"opened": fs.Increment(-1), **numbers.ticked("opened", -1, at)})
     for s in db.collection("reactions").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
         r = s.to_dict()
         bump(db.collection("publications").document(r["publication_id"]), {f"reactions.{r['kind']}": fs.Increment(-1)})
@@ -712,11 +727,12 @@ def erase(db, uid: str) -> None:
     for s in db.collection("marks").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
         m = s.to_dict()
         if m.get("kind") in MARKS:
-            bump(db.collection("publications").document(m["publication_id"]), {MARKS[m["kind"]]: fs.Increment(-1)})
+            bump(db.collection("publications").document(m["publication_id"]), {
+                MARKS[m["kind"]]: fs.Increment(-1), **(numbers.ticked("useful", -1, m.get("created_at")) if m["kind"] == "useful" else {})})
         s.reference.delete()
     for s in db.collection("discussions").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
         d = s.to_dict()
         if d.get("status") == "visible":
-            bump(db.collection("publications").document(d["publication_id"]), _talk(d["passage"], -1))
+            bump(db.collection("publications").document(d["publication_id"]), _talk(d["passage"], -1, d.get("created_at")))
             _passage_ref(db, d["publication_id"], d["passage"]).set({"discussions": fs.Increment(-1)}, merge=True)
         s.reference.delete()

@@ -18,7 +18,7 @@ internal enum class Count(val key: String, val short: String, val long: String =
     SEEN("seen", "Seen"), OPENED("opened", "Opened"), USEFUL("useful", "Useful"), SUBSCRIBED("subscribers", "Subscribed", "Subscribers"),
     COMMENTS("comments", "Comments"), BOOKMARKS("bookmarks", "Bookmarks");
 
-    fun of(h: HashtagScore): Int? = when (this) {
+    fun of(h: HashtagScore): Int = when (this) {
         SEEN -> h.seen; OPENED -> h.opened; USEFUL -> h.useful; SUBSCRIBED -> h.subscribers; COMMENTS -> h.comments; BOOKMARKS -> h.bookmarks
     }
 }

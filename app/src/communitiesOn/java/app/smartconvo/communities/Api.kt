@@ -217,14 +217,12 @@ data class Doubt(
 
 /**
  * One of my hashtags: my posts under it that are up, how many people had them on screen and opened them, and the subscribers
- * it brought, in all and in the last seven days.
+ * it brought, in all and in the last seven days. [weeks]: "seen", "opened", "useful", "subscribers", "comments" and "bookmarks",
+ * each as what came new this week and last week. Null: there was no last week to compare with. No key: not counted.
  */
 data class HashtagScore(
     val tag: String, val posts: Int, val seen: Int, val opened: Int, val subscribers: Int, val week: Int,
-    /** Null: the cloud doesn't count it for a hashtag yet. */
-    val useful: Int? = null, val comments: Int? = null, val bookmarks: Int? = null,
-    /** This week and the week before, by the cloud's name for each number. Null for a last week the hashtag didn't have. */
-    val weeks: Map<String, Pair<Int, Int?>> = emptyMap(),
+    val useful: Int = 0, val comments: Int = 0, val bookmarks: Int = 0, val weeks: Map<String, Pair<Int, Int?>> = emptyMap(),
 )
 
 /** One row of Subs: a person or a community, and its newest post (null: none yet). */
@@ -873,8 +871,8 @@ object Api {
     suspend fun myNumbers(): MyNumbers = call("GET", "/me/numbers").let { o ->
         MyNumbers(o.optInt("subscribers"), o.optInt("week"), o.optInt("other"), o.optInt("other_week"), o.str("updated_at"), o.optJSONArray("hashtags").map { h ->
             HashtagScore(h.getString("tag"), h.optInt("posts"), h.optInt("seen"), h.optInt("opened"), h.optInt("subscribers"), h.optInt("week"),
-                if (h.has("useful")) h.optInt("useful") else null, if (h.has("comments")) h.optInt("comments") else null, if (h.has("bookmarks")) h.optInt("bookmarks") else null,
-                h.optJSONObject("weeks")?.let { w -> w.keys().asSequence().associateWith { k -> w.getJSONArray(k).let { a -> a.optInt(0) to if (a.isNull(1)) null else a.optInt(1) } } }.orEmpty())
+                h.optInt("useful"), h.optInt("comments"), h.optInt("bookmarks"),
+                h.optJSONObject("weeks")?.let { w -> w.keys().asSequence().associateWith { k -> w.getJSONArray(k).let { it.optInt(0) to if (it.isNull(1)) null else it.getInt(1) } } }.orEmpty())
         })
     }
 
