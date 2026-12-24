@@ -127,19 +127,21 @@ class CodePinDeviceTest {
     }
     private fun state() = js("[me,a.value,n.textContent,rs,innerWidth+'x'+innerHeight].join(' ')")
     private val wide get() = phone.displayWidth.toFloat()
+    /** Just inside the right end of a card; the hashtags stand beside it. */
+    private val edge get() = wide - 42 * act.resources.displayMetrics.density
     private val high get() = phone.displayHeight.toFloat()
 
     /** Scrolls Home, as a thumb does, until the name stands in the middle of the screen. */
     private fun find(t: String) {
-        repeat(12) {
-            val y = y(t)
+        repeat(26) {
+            Thread.sleep(250); val y = y(t)
             if (y != null && y > high * 0.2f && y < high * 0.7f) return
-            if (y != null && y <= high * 0.2f) swipe(wide / 2, high * 0.4f, high * 0.6f) else swipe(wide * 0.5f, high * 0.75f, high * 0.5f)
+            if (y != null && y <= high * 0.2f) swipe(wide / 2, high * 0.4f, high * 0.6f) else swipe(wide * 0.5f, high * 0.7f, high * 0.52f)
         }
         shot("failed"); error("$t isn't on Home")
     }
     /** Taps the row far from the name: the whole row is the button. */
-    private fun open(t: String) { tap(wide - 80, y(t)!!.toFloat()); until("$t runs") { js("typeof me") == "number" && button("Close $t") != null }; Thread.sleep(900) }
+    private fun open(t: String) { tap(edge, y(t)!!.toFloat()); until("$t runs") { js("typeof me") == "number" && button("Close $t") != null }; Thread.sleep(900) }
     private fun frames(name: String, f: () -> Unit) {
         val gaps = mutableListOf<Long>(); var last = 0L; var on = true
         ins.runOnMainSync { Choreographer.getInstance().postFrameCallback(object : Choreographer.FrameCallback { override fun doFrame(t: Long) { if (last != 0L) gaps += (t - last) / 1_000_000; last = t; if (on) Choreographer.getInstance().postFrameCallback(this) } }) }
@@ -205,7 +207,7 @@ class CodePinDeviceTest {
         swipe(wide / 2, mid, mid - 300); assertEquals("a swipe on the code stays in it", here, y("Split the bill")); say("game touches", js("mv+' moves, '+cx+' cut off'"))
         repeat(4) { swipe(wide / 2, y("Split the bill")?.takeIf { it > high * 0.3f }?.toFloat() ?: (high * 0.85f), high * 0.12f) }; shot("7-scrolled-past")
         assertNull(text("Split the bill")); assertEquals("still kept", typed, state())
-        repeat(10) { if ((y("Split the bill") ?: 0) < high * 0.2f) swipe(wide / 2, high * 0.3f, high * 0.7f) }
+        repeat(16) { Thread.sleep(250); if ((y("Split the bill") ?: 0) < high * 0.2f) swipe(wide / 2, high * 0.3f, high * 0.55f) }
         assertEquals("the same after scrolling away and back", typed, state()); shot("8-back-after-scroll")
 
         frames("close") { press("Close Split the bill") }; shot("9-closed-again"); assertTrue(button("Full screen") == null)
@@ -215,12 +217,12 @@ class CodePinDeviceTest {
 
     @Test fun aSecondPinClosesTheFirst() {
         find("Split the bill"); open("Split the bill"); val first = js("me")
-        find("Tip counter"); shot("20-second-below"); tap(wide - 80, y("Tip counter")!!.toFloat())
+        find("Tip counter"); shot("20-second-below"); tap(edge, y("Tip counter")!!.toFloat())
         until("the second") { button("Close Tip counter") != null }; Thread.sleep(1500); shot("21-second-open")
         assertNull(button("Close Split the bill")); assertEquals("only one runs", 1, running()); assertNotEquals(first, js("me"))
         press("Full screen"); shot("22-second-full"); press("Close Tip counter"); shot("23-closed-from-full")
         assertNull(button("Full screen")); assertTrue(!DockFilter.covered)
-        repeat(3) { tap(wide - 80, y("Tip counter")!!.toFloat()); Thread.sleep(120) }; Thread.sleep(1500); say("after three quick taps", "${button("Close Tip counter") != null}"); shot("24-quick-taps")
+        repeat(3) { tap(edge, y("Tip counter")!!.toFloat()); Thread.sleep(120) }; Thread.sleep(1500); say("after three quick taps", "${button("Close Tip counter") != null}"); shot("24-quick-taps")
     }
 
     @Test fun turningThePhoneKeepsIt() {
@@ -233,11 +235,11 @@ class CodePinDeviceTest {
     }
 
     @Test fun aSlowAndABrokenPin() {
-        find("Slow clock"); tap(wide - 80, y("Slow clock")!!.toFloat()); Thread.sleep(1200); shot("40-slow-waiting")
+        find("Slow clock"); tap(edge, y("Slow clock")!!.toFloat()); Thread.sleep(1200); shot("40-slow-waiting")
         assertNull("the curtain waits for the code", button("Full screen"))
         until("the slow one") { button("Close Slow clock") != null && js("typeof me") == "number" }; Thread.sleep(900); shot("41-slow-open")
         press("Close Slow clock")
-        find("Stuck page"); tap(wide - 80, y("Stuck page")!!.toFloat())
+        find("Stuck page"); tap(edge, y("Stuck page")!!.toFloat())
         until("the broken one is stopped", 40) { phone.findObject(By.textContains("stopped responding")) != null || phone.findObject(By.textContains("crashed")) != null }; Thread.sleep(600); shot("42-stuck")
         press("Close Stuck page"); shot("43-stuck-closed"); assertNull(button("Close Stuck page")); assertTrue(text("Stuck page") != null)
         swipe(wide / 2, high * 0.7f, high * 0.4f); shot("44-home-still-scrolls")
