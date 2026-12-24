@@ -3,7 +3,6 @@ package app.smartconvo.communities
 import android.app.Application
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -106,46 +105,49 @@ class HashtagDialTest {
         rule.onNodeWithText("Post number 0", substring = true).assertExists()
     }
 
-    @Test fun holdAndSlideOpensTheOneLetGoOn() {
+    private fun hold(tag: String, by: Offset) {
+        val at = rule.onNodeWithContentDescription("Show only #$tag").fetchSemanticsNode().boundsInRoot.center
+        rule.onRoot().performTouchInput { down(at) }
+        rule.mainClock.advanceTimeBy(400); wait(2); shot("held")
+        rule.onRoot().performTouchInput { repeat(10) { moveBy(by * density / 10f) } }; wait(4); shot("turned")
+    }
+
+    @Test fun holdAndSlideTurnsTheNamesInTheirPlace() {
         show()
-        val root = rule.onRoot()
-        root.performTouchInput { down(Offset(20f, height * 0.5f)) }
-        rule.mainClock.advanceTimeBy(400); wait(2)
-        assertTrue(DockFilter.covered); shot("held")
-        rule.onNodeWithText("Slide up or down, let go to open").assertIsDisplayed()
-        root.performTouchInput { repeat(10) { moveBy(Offset(0f, 54f * density / 5)) } }; wait(2); shot("slid")
-        root.performTouchInput { up() }; wait(10)
+        hold("Art", Offset(0f, -26f)) // up: the next one
+        assertTrue(DockFilter.covered)
+        rule.onRoot().performTouchInput { up() }; wait(10)
         assertFalse(DockFilter.covered)
-        assertTrue("one was picked", DockFilter.tag in names + more)
+        assertEquals("the reader's second hashtag comes after the first", "budget", DockFilter.tag)
+    }
+
+    @Test fun holdingWithoutMovingOpensNothing() {
+        show()
+        hold("Art", Offset.Zero)
+        rule.onRoot().performTouchInput { up() }; wait(5)
+        assertNull(DockFilter.tag); assertFalse(DockFilter.covered)
     }
 
     @Test fun farAcrossCancels() {
         show()
-        val root = rule.onRoot()
-        root.performTouchInput { down(Offset(width - 20f, height * 0.5f)) }
-        rule.mainClock.advanceTimeBy(400); wait(2)
-        root.performTouchInput { moveTo(Offset(width * 0.15f, height * 0.5f)) }; wait(2)
-        rule.onNodeWithText("Let go to cancel").assertIsDisplayed(); shot("cancel")
-        root.performTouchInput { up() }; wait(5)
+        hold("Art", Offset(-200f, -60f)); shot("cancel")
+        rule.onRoot().performTouchInput { up() }; wait(5)
         assertNull(DockFilter.tag); assertFalse(DockFilter.covered)
     }
 
-    @Test fun aQuickSwipeOnASideScrolls() {
+    @Test fun aQuickSwipeOnAHashtagScrolls() {
         show()
-        rule.onRoot().performTouchInput { down(Offset(20f, height * 0.7f)); repeat(10) { advanceEventTime(10); moveBy(Offset(0f, -height * 0.04f)) }; up() }
+        val at = rule.onNodeWithContentDescription("Show only #Art").fetchSemanticsNode().boundsInRoot.center
+        rule.onRoot().performTouchInput { down(at); repeat(10) { advanceEventTime(10); moveBy(Offset(0f, -height * 0.03f)) }; up() }
         wait(8)
         assertNull(DockFilter.tag); assertFalse(DockFilter.covered)
         rule.onNodeWithText("Post number 0", substring = true).assertDoesNotExist()
     }
 
-    @Test fun aTapBetweenOpensTheListAndATapPicks() {
+    @Test fun aPostShowsTwoOfItsHashtags() {
         show()
-        // The first post has one hashtag, so the other side beside it is free.
-        rule.onRoot().performTouchInput { down(Offset(if (homeSide("short stories") == 0) width - 20f else 20f, height * 0.2f)); advanceEventTime(50); up() }; wait(3)
-        rule.onNodeWithText("Tap one, or slide the list").assertIsDisplayed(); shot("list")
-        val second = rule.onNode(hasContentDescription("#Budget")).fetchSemanticsNode().boundsInRoot
-        rule.onRoot().performTouchInput { down(second.center); advanceEventTime(50); up() }; wait(5)
-        assertEquals("budget", DockFilter.tag)
+        rule.onNodeWithContentDescription("Show only #Mini tools", substring = true, ignoreCase = true).assertExists()
+        rule.onNodeWithContentDescription("Show only #Small projects", substring = true, ignoreCase = true).assertDoesNotExist()
     }
 
     @Test fun theDockKeepsItsSize() {
@@ -181,33 +183,23 @@ class HashtagDialTest {
         rule.onNodeWithText("Removed").assertExists()
     }
 
-    @Test fun theListMovesSlowlyNearTheStart() {
-        assertEquals(1f, pace(54f, 1f), 0.001f)
-        assertEquals("the admin panel's fast", 1.7f, pace(54f, 1.7f), 0.001f)
-        assertTrue("quicker further away", pace(200f, 1f) > 200f / 54 + 2)
-        assertEquals(-pace(120f, 1f), pace(-120f, 1f), 0.001f)
+    @Test fun theNamesFollowTheFinger() {
+        val d = DialState(); val spot = TagMotion.Spot()
+        d.open(listOf("art", "budget", "exams"), "budget", spot)
+        assertEquals("budget", d.current)
+        d.move(26f); assertEquals("down brings the one before", "art", d.current)
+        d.move(-26f); assertEquals("exams", d.current)
+        d.move(-500f); assertEquals("it stops at the last", "exams", d.current)
+        d.speed = 0.5f; d.move(26f); assertEquals("the admin panel's slow", 0.5f, d.to, 0.001f)
+        d.open(listOf("art"), "rare", spot); assertEquals("the held one is always there", "rare", d.current)
+        d.close(); assertNull(d.current); assertEquals(0f, d.gone, 0f)
     }
 
-    @Test fun hashtagsStandInsideTheirOwnPost() {
-        val tags = listOf("exams", "class 10", "school", "notes", "maths", "science", "physics", "tuition")
-        val long = tags.map { it.length * 8f }
-        val placed = placeTags(tags, long, 210f)
-        assertTrue("several fit, not all: ${placed.size}", placed.size in 4..7)
-        assertEquals("the first is always there", 0, placed.minOf { it.index }); assertEquals(homeSide("exams") == 0, placed.first { it.index == 0 }.left)
-        for (left in listOf(true, false)) placed.filter { it.left == left }.sortedBy { it.top }.let { side ->
-            side.forEach { assertTrue("$it", it.top >= 0 && it.top + it.high <= 210f) }
-            side.zipWithNext { a, b -> assertTrue("$a over $b", a.top + a.high <= b.top + 0.01f) }
-        }
-        val one = placeTags(listOf("exams"), listOf(45f), 210f).single()
-        assertEquals("alone it has all its clock marks", 3, one.marks); assertEquals("and stands in the middle", 105f, one.top + one.high / 2, 0.5f)
-        assertEquals("a post too small for it shows none", emptyList<Placed>(), placeTags(listOf("exams"), listOf(120f), 60f))
-    }
-
-    @Test fun softStartsAndEndsStill() {
-        assertEquals(0f, soft(-1f)); assertEquals(1f, soft(2f)); assertEquals(0.5f, soft(0.5f), 0.001f)
-        assertEquals("in the middle of the page it is out", 1f, outAt(400f, 844f), 0.001f)
-        assertEquals("under the top it is hidden", 0f, outAt(5f, 844f), 0.001f)
-        assertEquals("at the bottom it is hidden", 0f, outAt(800f, 844f), 0.001f)
+    @Test fun theLinesKeepOneEvenStep() {
+        assertEquals(1f, lineLift(0f, 1f), 0.001f)
+        assertTrue("only the lines beside the hashtags grow", lineLift(40f, 1f) < 0.01f)
+        assertEquals(0f, lineLift(0f, 0f), 0f)
+        assertEquals(3f, turned(1f, 15f, 13f), 0.001f); assertEquals(12f, turned(1f, -2f, 13f), 0.001f)
     }
 
     private fun androidx.compose.ui.test.TouchInjectionScope.swipeUpBy(dp: Float) {

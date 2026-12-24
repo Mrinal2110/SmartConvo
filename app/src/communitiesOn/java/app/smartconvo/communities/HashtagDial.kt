@@ -159,7 +159,7 @@ internal class TagMotion(private val list: LazyListState, private val density: D
         var y = turned(phase, turn(), pitch) - pitch
         while (y < size.height) {
             if (y in from..end) {
-                val lift = out.maxOfOrNull { (m, n) -> lineLift((y - m) / density.density, n) } ?: 0f
+                val lift = out.maxOfOrNull { (m, n) -> lineLift((y - m) / 1.dp.toPx(), n) } ?: 0f
                 val mark = Size((7 + 10 * lift).dp.toPx(), 1.5.dp.toPx())
                 val c = ink.copy(alpha = 0.42f + 0.58f * lift)
                 drawRect(c, Offset(0f, y), mark)

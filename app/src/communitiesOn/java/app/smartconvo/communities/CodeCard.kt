@@ -414,24 +414,24 @@ private fun Code(r: CodeRun, awake: Boolean, clearKeyboard: suspend (Float) -> U
 }
 
 /**
- * A code pin's name over the top of its own page, sharp as it is, in dark or white words, whichever can be read on it. The
- * whole row is the button.
+ * A code pin's name over the top of its own page, sharp as it is, in dark or white words, whichever can be read on it. A page
+ * with a busy top gives only its main colour. The whole row is the button.
  */
 @Composable
 private fun PageRow(p: Publication, f: PostFile, on: Boolean, waiting: Boolean, onTap: () -> Unit, buttons: @Composable (Color) -> Unit) {
     val still = LocalReduceMotion.current
     var page by remember(p.id) { mutableStateOf<ImageBitmap?>(null) }
-    var ink by remember(p.id) { mutableStateOf<Color?>(null) }
+    var look by remember(p.id) { mutableStateOf<RowLook?>(null) }
     val wide = with(LocalDensity.current) { androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
     if (p.hasCover) LaunchedEffect(p.id, wide) {
         val got = runCatching { Seen.cover(p.id, wide, wide * 4 / 3) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() ?: return@LaunchedEffect
-        ink = withContext(Dispatchers.Default) { inkOn(got) }
+        look = withContext(Dispatchers.Default) { rowLook(got) }
         page = got
     }
-    val words = ink ?: TextHi
+    val words = look?.ink ?: TextHi
     val seen by animateFloatAsState(if (on) 1f else 0f, tween(if (still) 0 else 180), label = "buttons")
-    Box(Modifier.fillMaxWidth().height(ROW).background(Card2)) {
-        page?.let { Image(it, null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop) }
+    Box(Modifier.fillMaxWidth().height(ROW).background(look?.plain ?: Card2)) {
+        page?.takeIf { look?.plain == null }?.let { Image(it, null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop) }
         Row(
             Modifier.fillMaxSize()
                 .pressable(label = if (on) "Close ${f.name}" else "Open ${f.name}", onClick = onTap).semantics { stateDescription = if (on) "Open" else if (waiting) "Opening" else "Closed" }
@@ -450,13 +450,22 @@ private fun PageRow(p: Publication, f: PostFile, on: Boolean, waiting: Boolean, 
     }
 }
 
-/** Dark or white words for the row of a page: from how light the strip under them is. */
-internal fun inkOn(page: ImageBitmap): Color {
+/** How a page's row looks: the words on it, and one colour in place of the page's top when that is too busy to read on. */
+internal class RowLook(val ink: Color, val plain: Color?)
+
+/** Looks at the strip of [page] that stands under the row: how light it is, and how much of it is far from its main colour. */
+internal fun rowLook(page: ImageBitmap): RowLook {
     val b = page.asAndroidBitmap().let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
-    val high = (b.width * 66 / 330).coerceIn(1, b.height) // the part of the page the row shows
-    var light = 0.0; var n = 0
-    for (y in 0 until high step (high / 8).coerceAtLeast(1)) for (x in 0 until b.width step (b.width / 24).coerceAtLeast(1)) { light += Color(b.getPixel(x, y)).luminance(); n++ }
-    return if (light / n > 0.3) Color(0xFF15171A) else Color.White
+    val high = (b.width * 66 / 330).coerceIn(1, b.height)
+    val dots = ArrayList<Int>()
+    for (y in 0 until high step (high / 10).coerceAtLeast(1)) for (x in 0 until b.width step (b.width / 32).coerceAtLeast(1)) dots += b.getPixel(x, y)
+    // The main colour: the middle of the most common of 64 coarse ones.
+    fun coarse(c: Int) = (c shr 22 and 3 shl 4) or (c shr 14 and 3 shl 2) or (c shr 6 and 3)
+    val most = dots.groupBy(::coarse).values.maxBy { it.size }
+    fun mid(shift: Int) = most.sumOf { it shr shift and 255 } / most.size
+    val main = Color(mid(16), mid(8), mid(0))
+    fun far(c: Int) = maxOf(kotlin.math.abs((c shr 16 and 255) - mid(16)), kotlin.math.abs((c shr 8 and 255) - mid(8)), kotlin.math.abs((c and 255) - mid(0)))
+    return RowLook(if (main.luminance() > 0.3f) Color(0xFF15171A) else Color.White, main.takeIf { dots.count { far(it) > 60 } > dots.size * 0.15f })
 }
 
 @Composable
