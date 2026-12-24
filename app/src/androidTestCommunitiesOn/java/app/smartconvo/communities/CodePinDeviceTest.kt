@@ -154,7 +154,7 @@ class CodePinDeviceTest {
     @Before fun setUp() {
         Configurator.getInstance().waitForIdleTimeout = 0; Configurator.getInstance().waitForSelectorTimeout = 0
         val app = ApplicationProvider.getApplicationContext<Application>()
-        Api.fakeBytes = { url -> val id = url.substringAfterLast('/'); if (id == "slow") Thread.sleep(6000); bytes(id) }
+        Api.fakeBytes = { url -> val id = url.substringAfterLast('/'); if (id == "slow") Thread.sleep(12_000); bytes(id) }
         Api.fake = { method, path, _ ->
             val id = path.removePrefix("/publications/").substringBefore('/')
             when {
@@ -246,6 +246,7 @@ class CodePinDeviceTest {
         val early = button("Full screen")?.visibleBounds?.toString(); shot("40-slow-waiting"); say("full screen button while waiting", early)
         assertNull("the curtain waits for the code", early)
         until("the slow one") { button("Close Slow clock") != null && js("typeof me") == "number" }; Thread.sleep(900); shot("41-slow-open")
+        assertEquals("it has drawn itself before the curtain opens", true, js("document.readyState") == "complete")
         press("Close Slow clock")
         find("Stuck page"); tap(edge, y("Stuck page")!!.toFloat())
         until("the broken one is stopped", 40) { fresh().let { phone }.findObject(By.textContains("stopped responding")) != null || fresh().let { phone }.findObject(By.textContains("crashed")) != null }; Thread.sleep(600); shot("42-stuck")

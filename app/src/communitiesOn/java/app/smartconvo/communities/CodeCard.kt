@@ -172,7 +172,7 @@ internal class CodeRun(val p: Publication, start: PostFile, rowPx: Float) {
         if (now.shown == null) return
         withTimeoutOrNull(DRAWN_BY) { snapshotFlow { there || now.problem != null }.first { it } }
     }
-    private companion object { const val DRAWN_BY = 1_500L }
+    private companion object { const val DRAWN_BY = 8_000L }
 }
 
 /** Home's one stage: the code pin that is open, or the last one, and the one closing behind it. */

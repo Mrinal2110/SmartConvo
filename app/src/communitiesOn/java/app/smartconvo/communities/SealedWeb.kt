@@ -320,7 +320,7 @@ internal class SealedWeb(
         /** Also gives the page a memory for its settings, which a stranger page otherwise lacks. It lasts while the file is open. */
         private const val BEFORE_THE_PAGE =
             // Remembers whether the page listens for swipes, for QUIET.
-            "(()=>{window.__swipes=0;const P=EventTarget.prototype,a=P.addEventListener;P.addEventListener=function(t){if(/^(touch|pointerdown|pointermove|mousedown|mousemove|drag)/.test(t))window.__swipes=1;return a.apply(this,arguments)}})();" +
+            "(()=>{window.__swipes=0;const P=EventTarget.prototype,a=P.addEventListener;P.addEventListener=function(t){if(/^(touchstart|touchmove|pointerdown|pointermove|mousedown|mousemove|drag)/.test(t))window.__swipes=1;return a.apply(this,arguments)}})();" +
             "(()=>{" +
             // Every way of turning text into page parts goes through this one rule, which the browser itself enforces.
             "const no=t=>(''+t).replace(/<([\\w.-]+:)?link(?![\\w-])/gi,'<meta');" +
