@@ -14,21 +14,22 @@ deletes that always reach the server, a code pin's whole row as one button, bloc
 | Home | A person's face is round; a community's is square and says "Community" | done |
 | Home | After "You're all caught up": posts from other hashtags | done |
 | Bar | A feed icon for Home | done |
-| Code pin | One group of buttons when open: code, enlarge, close | |
-| You | No Self/Public switch; Post stands in its place; no round + | |
-| You | Three totals; the hashtags you follow with your own posts, to look at only | |
-| You | Frosted frames over the moving background | |
-| My Space | Tabs Files, Code pins, Bookmarks; Private and Posted; no tags, no rename, no short names | |
-| My Space | A bookmark whose post was deleted stays 24 hours, with the hours left | |
-| Hashtags | At least 7 at sign-up, in a step of its own; never under 7 later | |
-| Hashtags | What a person follows is saved in their account; a new phone has it again | |
-| Hashtags | Under Yours an unticked line stays 5 seconds | |
-| Hashtags | Activity: most posts, rising, quietest | |
-| Community | Replaces Subs: new for you, your kind of people, who you follow, your communities | |
-| Community | "They may see your name", said once before the first follow | |
-| Communities | One name each, checked while it is typed and again at Create | |
-| Posts | The server adds #CodePin and #Article; nobody takes them off; they count towards the 7 a person follows | |
-| Panel | Settings of things that are gone leave the panel | |
-| Text | Privacy policy and help say what the app now does | |
+| Code pin | One group of buttons when open: code, enlarge, close | done |
+| You | No Self/Public switch; Post stands in its place; no round + | done |
+| You | Three totals; the hashtags you follow with your own posts, to look at only | done |
+| You | Frosted frames over the moving background | done |
+| My Space | Tabs Files, Code pins, Bookmarks; Private and Posted; no tags, no rename, no short names | done |
+| My Space | A bookmark whose post was deleted stays 24 hours, with the hours left | done |
+| Hashtags | At least 7 at sign-up, in a step of its own; never under 7 later | done |
+| Hashtags | What a person follows is saved in their account; a new phone has it again | done |
+| Hashtags | Under Yours an unticked line stays 5 seconds | done |
+| Hashtags | Activity: most posts, rising, quietest | done |
+| Community | Replaces Subs: new for you, your kind of people, who you follow, your communities | done |
+| Community | "They may see your name", said once before the first follow | done |
+| Communities | One name each, checked while it is typed and again at Create | done |
+| Posts | The server adds #CodePin and #Article; nobody takes them off; they count towards the 7 a person follows | done |
+| Home | A switch in the panel turns the hashtag filter off: then a tap on a hashtag does nothing | done in the app and the server; the switch itself is on `claude/panel-communities` |
+| Panel | Settings of things that are gone leave the panel | done |
+| Text | Privacy policy and help say what the app now does | done |
 
 Left out, with the owner's yes (25 Dec): short names for files, and the All/Creators/Communities/Yours buttons.

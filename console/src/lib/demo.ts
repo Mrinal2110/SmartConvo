@@ -238,7 +238,7 @@ const hashtags = [
   tag("central limit theorem", "books", 96), tag("free pdf download", "other", 44, { hidden: true }),
 ];
 
-const hashtagList = [{ name: "Kinds of work", tags: ["stories", "study notes", "articles", "games"] }, { name: "Subjects", tags: ["science", "technology", "code", "nature"] }, { name: "Farming and nature", tags: ["forests", "monsoon", "rivers"] }];
+const hashtagList = [{ name: "Kinds of post", tags: ["code pin", "article"] }, { name: "Kinds of work", tags: ["stories", "study notes", "games"] }, { name: "Subjects", tags: ["science", "technology", "code", "nature"] }, { name: "Farming and nature", tags: ["forests", "monsoon", "rivers"] }];
 const words = [["mangroves", 14, 6], ["college fest", 0, 9], ["water cycle", 7, 0], ["kettle", 5, 0], ["tara comics", 0, 3], ["parking", 3, 1]].map(([t, posts, typed]) =>
   ({ id: String(t).replaceAll(" ", "-"), tag: String(t), posts: Number(posts), typed: Number(typed), last: iso(1), state: "open" }));
 

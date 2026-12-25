@@ -13,25 +13,21 @@ const n = (key: string, name: string, help = "", x: Extra = {}): Control => ({ k
 const t = (key: string, name: string, help = "", x: Extra = {}): Control => ({ key, name, help, kind: "switch", ...x });
 const c = (key: string, name: string, help: string, options: Record<string, string>, x: Extra = {}): Control => ({ key, name, help, kind: "choice", options, ...x });
 const fine = { fine: true } as const;
-const sp = { unit: " sp" }, dp = { unit: " dp", fine: true } as const, ms = { unit: " ms", fine: true } as const;
+const dp = { unit: " dp", fine: true } as const;
 
 export const GROUPS: { name: string; sub: string; controls: Control[] }[] = [
   { name: "Posts", sub: "How a post reads on Home.", controls: [
-    n("home.headline_sp", "Headline size", "Only on app builds up to 122. Newer ones use one fixed size.", sp),
     t("home.show_source", "Who posted", "The name on the left."),
     t("home.show_date", "Time", "“2 hours ago” on the right."),
     t("home.show_verified", "Verified tick", "The tick after a verified community. App builds after 122 show no ticks for now."),
     t("home.show_file_size", "File line", "Type and pages under a file’s name."),
-    t("home.file_dots", "Dotted line", "Between a post and its files."),
     t("home.show_pinned", "Pinned label", "On posts a community pinned.", fine),
     t("home.show_type_tag", "File type tile", "The PDF, Word or Excel tile.", fine),
     t("home.show_reason", "Why it’s here", "“Subscribed” above a post.", fine),
     t("home.mark_keywords", "Bold keywords", "The reader’s keywords in bold.", fine),
-    t("home.focus_border", "Stronger edge", "On the posts on screen.", fine),
     n("home.desc_lines", "Headline lines", "Lines before a headline is cut, at least 4. 0 shows the post’s name instead.", fine),
     n("home.card_pad_dp", "Space inside", "Around a post’s content.", dp),
     n("home.gap_dp", "Space between", "From one post to the next.", dp),
-    n("home.side_dp", "Side space", "Room at the edges; builds up to 122 have hashtags there.", dp),
     n("home.corner_dp", "Corners", "How round a post is.", dp),
     n("home.card_min_dp", "Least height", "0 is as tall as the content.", dp),
     c("home.post_box", "Shape", "Full width with lines, or boxes.", { lines: "Lines", boxes: "Boxes" }, fine),
@@ -56,14 +52,8 @@ export const GROUPS: { name: string; sub: string; controls: Control[] }[] = [
     n("home.fx_particles", "Embers", "How many rise from the bulb.", fine),
     n("home.fx_speed", "Speed", "100 is as designed.", { unit: "%", fine: true }),
   ] },
-  { name: "Hashtags", sub: "The reader’s hashtags at both edges of Home.", controls: [
+  { name: "Hashtags", sub: "The hashtags on a post, at its top right.", controls: [
     t("home.keyword_chips", "Hashtags on posts", "Show them at the top right of each post."),
-    c("home.lit_by", "Light up for", "Which posts light their hashtags.", { visible: "All on screen", top: "Top post" }),
-    t("home.led_colours", "Light colors", "Hashtags light up in blue. Off keeps them black and white."),
-    n("home.chip_sp", "Text size", "Edge hashtag size.", sp),
-    t("home.edge_dots", "Dots", "Unlit hashtags become small dots.", fine),
-    n("home.chip_opacity", "Unlit strength", "How visible an unlit one is.", { unit: "%", fine: true }),
-    n("home.chip_lit_scale", "Lit size", "How much a lit one grows.", { unit: "%", fine: true }),
   ] },
   { name: "Home", sub: "Loading, pulling down and the top bar.", controls: [
     t("home.pull_refresh", "Pull for new", "Pull the page down to get new posts."),
@@ -77,17 +67,13 @@ export const GROUPS: { name: string; sub: string; controls: Control[] }[] = [
     n("home.show_again_dp", "Show after", "Scroll up before it returns.", dp),
   ] },
   { name: "Files", sub: "What a file’s details show.", controls: [
-    t("files.expand_in_space", "Open in place", "A My Space row grows into its details."),
     t("files.show_opened", "People opened", "How many people opened it."),
     t("files.show_keywords", "Keywords", "Words found in the file."),
-    t("files.show_top_word", "Top word", "The word used most."),
-    t("files.show_picture_text", "Words in pictures", "Text read inside pictures."),
   ] },
   { name: "Motion", sub: "How things move outside Home.", controls: [
     n("motion.delete_hold_ms", "Hold to delete", "How long Delete must be held.", { unit: " ms" }),
     n("motion.details_ms", "Details open", "How long a row takes to grow.", { unit: " ms" }),
     t("motion.space_lines", "Row lines", "Thin lines between My Space files."),
-    n("motion.row_delay_ms", "Row drop", "Gap between rows dropping in on first open.", ms),
     n("motion.tag_drift_s", "Hashtag drift", "Found hashtags drifting during an upload.", { unit: " s", fine: true }),
   ] },
   { name: "Limits", sub: "What one account can do, and when reports act by themselves.", controls: [
@@ -99,10 +85,11 @@ export const GROUPS: { name: string; sub: string; controls: Control[] }[] = [
   ] },
 ];
 
-/** Settings the server still has for older apps, which the panel no longer offers (Master, 23 Dec). */
+/** Settings the server still has for older apps, which the panel no longer offers (Bru, 23 and 25 Dec). */
 export const LEFT_OUT = [
   "chat.text_sp", "chat.spotlight", "chat.source_line", "motion.type_on", "motion.type_lps", "motion.type_max_ms",
-  "home.show_char_count", "motion.plane_ms", "motion.plane_close_ms", "motion.hide_btn_ms",
+  "home.show_char_count", "home.headline_sp", "home.file_dots", "home.focus_border", "home.side_dp", "home.lit_by", "home.led_colours", "home.chip_sp", "home.edge_dots", "home.chip_opacity", "home.chip_lit_scale",
+  "motion.plane_ms", "motion.plane_close_ms", "motion.hide_btn_ms", "motion.row_delay_ms", "files.expand_in_space", "files.show_top_word", "files.show_picture_text",
 ];
 
 /** The daily limits table under Limits: moderation.limits_new.<kind> and moderation.limits_old.<kind>. */

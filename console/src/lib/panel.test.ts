@@ -69,8 +69,8 @@ describe("app controls", () => {
     expect(s.home.headline_sp).toBe(23);
   });
   it("read as words", () => {
-    expect(show("home.headline_sp", 21)).toBe("21 sp");
-    expect(show("home.lit_by", "top")).toBe("Top post");
+    expect(show("home.gap_dp", 21)).toBe("21 dp");
+    expect(show("home.post_box", "boxes")).toBe("Boxes");
     expect(show("home.show_date", false)).toBe("Off");
   });
 });
@@ -83,7 +83,7 @@ describe("alarms", () => {
 
 describe("record", () => {
   it("says what changed in plain words", () => {
-    expect(changes({ action: "settings.update", target_id: "home", before: s.home, after: { ...s.home, headline_sp: 24 } })).toBe("Headline size 23 sp to 24 sp");
+    expect(changes({ action: "settings.update", target_id: "home", before: s.home, after: { ...s.home, gap_dp: 15 } })).toBe("Space between 14 dp to 15 dp");
     expect(changes({ action: "settings.update", target_id: "switches", before: { premium_gate: false }, after: { premium_gate: true } })).toBe("Lock off to on");
     expect(changes({ action: "access.apply", target_id: "", before: null, after: { what: "community", on: true, people: 19 } })).toBe("Gave Community to 19 people");
     expect(changes({ action: "access.group", target_id: "g", before: { community: true }, after: { community: true }, extra: { removed: ["a"] } })).toBe("Took 1 person out");
