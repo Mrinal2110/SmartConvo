@@ -39,8 +39,6 @@ data class HomeLook(
     // What a post's file details show (Console "Files").
     val showOpened: Boolean = true, val showFileKeywords: Boolean = true,
     val fileDots: Boolean = true,
-    /** How fast the list of hashtags moves under a finger, in percent (Console "List speed"). */
-    val dialSpeed: Int = 100,
     // 0.9.96: the icons in a code pin's description (Console "Post icons"), and how long the name on the own profile stays.
     val iconsOn: Boolean = true, val iconsEveryMs: Int = 1800, val iconsColors: String = "color",
     val iconSet: String = POST_ICONS.take(24).joinToString(",") { it.key }, val nameHoldS: Int = 7,
@@ -533,7 +531,7 @@ object Api {
             markKeywords = b("mark_keywords", x.markKeywords), showBookmark = b("show_bookmark", x.showBookmark),
             showCounts = b("show_counts", x.showCounts),
             showCharCount = b("show_char_count", x.showCharCount), showEnd = b("show_end", x.showEnd),
-            postBox = if (t("post_box", x.postBox) == "boxes") "boxes" else "lines", fileDots = b("file_dots", x.fileDots), dialSpeed = i("tag_list_speed", x.dialSpeed, 40, 200),
+            postBox = if (t("post_box", x.postBox) == "boxes") "boxes" else "lines", fileDots = b("file_dots", x.fileDots),
             showUseful = b("show_useful", x.showUseful), showRepost = b("show_repost", x.showRepost), fxOn = b("fx_on", x.fxOn),
             fxParticles = i("fx_particles", x.fxParticles, 0, 30), fxSpeed = i("fx_speed", x.fxSpeed, 50, 200),
             fxTint = if (t("fx_tint", x.fxTint) == "colour") "colour" else "ink",

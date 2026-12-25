@@ -57,11 +57,10 @@ export const GROUPS: { name: string; sub: string; controls: Control[] }[] = [
     n("home.fx_speed", "Speed", "100 is as designed.", { unit: "%", fine: true }),
   ] },
   { name: "Hashtags", sub: "The reader’s hashtags at both edges of Home.", controls: [
-    t("home.keyword_chips", "Edge hashtags", "Show them at the edges."),
+    t("home.keyword_chips", "Hashtags on posts", "Show them at the top right of each post."),
     c("home.lit_by", "Light up for", "Which posts light their hashtags.", { visible: "All on screen", top: "Top post" }),
     t("home.led_colours", "Light colors", "Hashtags light up in blue. Off keeps them black and white."),
     n("home.chip_sp", "Text size", "Edge hashtag size.", sp),
-    n("home.tag_list_speed", "List speed", "How fast hashtags pass when someone holds a side and slides. Lower is calmer. 100 is as designed.", { unit: "%" }),
     t("home.edge_dots", "Dots", "Unlit hashtags become small dots.", fine),
     n("home.chip_opacity", "Unlit strength", "How visible an unlit one is.", { unit: "%", fine: true }),
     n("home.chip_lit_scale", "Lit size", "How much a lit one grows.", { unit: "%", fine: true }),

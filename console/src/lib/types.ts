@@ -143,7 +143,7 @@ export type Home = {
   page_size: number; pages: number; preload: number; pull_refresh: boolean; pull_dp: number;
   hide_head: boolean; hide_after_dp: number; show_again_dp: number;
   keyword_chips: boolean; edge_dots: boolean; lit_by: "visible" | "top"; led_colours: boolean; chip_sp: number; chip_opacity: number; chip_lit_scale: number;
-  tag_list_speed: number; side_dp: number; gap_dp: number; card_pad_dp: number; corner_dp: number; headline_sp: number; desc_lines: number; card_min_dp: number;
+  side_dp: number; gap_dp: number; card_pad_dp: number; corner_dp: number; headline_sp: number; desc_lines: number; card_min_dp: number;
   focus_border: boolean; show_source: boolean; show_date: boolean; show_verified: boolean; show_pinned: boolean; show_type_tag: boolean;
   show_file_size: boolean; show_reason: boolean; mark_keywords: boolean;
   show_bookmark: boolean; show_counts: boolean; show_char_count: boolean; show_end: boolean;

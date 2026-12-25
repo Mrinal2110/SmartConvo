@@ -70,6 +70,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -113,8 +114,8 @@ import kotlinx.coroutines.launch
  * new from everyone and asks the reader to pick some with #.
  *
  * A plain scroll that stops where the finger leaves it. The top bar (# hashtags, folenzo., bell) hides after a
- * short scroll down and slides back on a small scroll up. Each post has its own hashtags beside it, and a line parts
- * it from the next (Mrinal, 23 Dec; HashtagDial.kt). The next page loads just before the end ("Loading more").
+ * short scroll down and slides back on a small scroll up. Each post has its own hashtags beside it (PostTags.kt), and a
+ * line parts it from the next. The next page loads just before the end ("Loading more").
  * Every part is switched and sized in admin panel > App look (cloud config/home).
  */
 
@@ -426,8 +427,11 @@ internal fun HomeFeed(host: CommunitiesHost) {
         Arrived.post = null
     }
     val still = com.folenzo.app.ui.LocalReduceMotion.current
+    // After the last post of the person's own hashtags: new ones from other hashtags, a page at a time.
+    var others by remember { mutableStateOf<List<HomePost>>(emptyList()) }
+    var othersNext by remember { mutableStateOf<String?>(null) }
     fun postsFor(f: String?): List<HomePost> = (
-        if (f == null) listOfNotNull(linked) + posts.filter { it.p.id != linked?.p?.id } else (posts.filter { matches(it, f) } + ofTag).distinctBy { it.p.id }.sortedByDescending { it.p.publishedAt.orEmpty() }
+        if (f == null) listOfNotNull(linked) + posts.filter { it.p.id != linked?.p?.id } else ((posts + others).filter { matches(it, f) } + ofTag).distinctBy { it.p.id }.sortedByDescending { it.p.publishedAt.orEmpty() }
         ).filter { it.p.id !in PostActs.deleted }
     // A hashtag changes the posts without leaving the page (round 4): it feels like scrolling on. The posts out of sight
     // change first, then the page glides on to the first one that has the hashtag. When the post being read has it, that
@@ -437,6 +441,8 @@ internal fun HomeFeed(host: CommunitiesHost) {
     var applied by remember { mutableStateOf(filter) }
     var heldPost by remember { mutableStateOf<String?>(null) }
     var bridge by remember { mutableStateOf<List<HomePost>?>(null) }
+    // Where Home stood when one hashtag was opened: closing it goes back there.
+    var leftAt by remember { mutableStateOf<Pair<String, Int>?>(null) }
     var onScreen by remember { mutableStateOf<List<HomePost>>(emptyList()) }
     val before = if (Folenzo.configured && loaded && (keywords.isEmpty() || (every && filter == null && posts.isNotEmpty()))) 1 else 0 // the "Pick your hashtags" row, or the one that says theirs have no posts
     if (applied != filter && bridge == null) {
@@ -447,7 +453,10 @@ internal fun HomeFeed(host: CommunitiesHost) {
         val stay = heldPost?.takeIf { it in keys && seen.any { r -> r.key == it } }
             ?: seen.firstOrNull { r -> r.key in keys && r.offset + r.size > room }?.key
         val lastSeen = seen.lastOrNull { r -> onScreen.any { "p:" + it.p.id == r.key } }?.key
-        if (stay == null && lastSeen != null && next.isNotEmpty() && !still) {
+        val back = leftAt?.takeIf { filter == null }?.let { (k, off) -> keys.indexOf(k).takeIf { it >= 0 }?.to(off) }
+        if (filter == null) leftAt = null
+        if (back != null) { list.requestScrollToItem(before + back.first, back.second); applied = filter }
+        else if (stay == null && lastSeen != null && next.isNotEmpty() && !still) {
             val top = onScreen.take(onScreen.indexOfFirst { "p:" + it.p.id == lastSeen } + 1)
             bridge = top + next.filter { n -> top.none { it.p.id == n.p.id } }
         } else {
@@ -467,8 +476,12 @@ internal fun HomeFeed(host: CommunitiesHost) {
         }
     }
     val shown = bridge ?: remember(posts, ofTag, applied, linked, PostActs.deleted.size) { postsFor(applied) }
-    androidx.compose.runtime.SideEffect { onScreen = shown }
-    LaunchedEffect(shown) { stage.onHome(shown.mapTo(HashSet()) { it.p.id }) }
+    val extra = remember(shown, others, applied, bridge, PostActs.deleted.size) {
+        if (applied != null || bridge != null) emptyList() else { val have = shown.mapTo(HashSet()) { it.p.id }; others.filter { it.p.id !in have && it.p.id !in PostActs.deleted } }
+    }
+    val onPage = remember(shown, extra) { shown + extra }
+    androidx.compose.runtime.SideEffect { onScreen = onPage }
+    LaunchedEffect(onPage) { stage.onHome(onPage.mapTo(HashSet()) { it.p.id }) }
     // Home's own icon in the bar: to the newest post, and with the next tap back to the one being read.
     var readAt by remember { mutableStateOf<Pair<Any, Int>?>(null) }
     LaunchedEffect(DockFilter.homeTaps) {
@@ -481,7 +494,8 @@ internal fun HomeFeed(host: CommunitiesHost) {
         } else if (from != null) {
             readAt = null
             val i = onScreen.indexOfFirst { "p:" + it.p.id == from.first }
-            if (i >= 0) { if (still) list.scrollToItem(before + i, from.second) else list.glideTo(before + i, from.second) }
+            val at = before + i + if (i >= shown.size) 1 else 0 // past the line where the other hashtags begin
+            if (i >= 0) { if (still) list.scrollToItem(at, from.second) else list.glideTo(at, from.second) }
         }
     }
     var headHidden by remember { mutableStateOf(false) }
@@ -558,19 +572,39 @@ internal fun HomeFeed(host: CommunitiesHost) {
         }
     }
 
-    // The hashtags on the posts and the clock lines beside them (HashtagDial.kt). Off in Console ("keyword_chips"): neither shows.
+    // The person's own hashtags have ended: ask for every post, and keep the ones Home doesn't have yet.
+    val canGoOn = loaded && applied == null && more == null && !every && !homeLocked && keywords.isNotEmpty() && shown.isNotEmpty() && Folenzo.configured
+    var othersOf by remember { mutableStateOf<Pair<List<String>, Int>?>(null) } // what [others] was asked for
+    LaunchedEffect(nearEnd, canGoOn, keywords, refresh, others.size, busy) {
+        if (!nearEnd || !canGoOn || busy) return@LaunchedEffect
+        val fresh = othersOf != keywords to refresh
+        if (!fresh && othersNext == null) return@LaunchedEffect
+        var at = if (fresh) null else othersNext
+        val got = if (fresh) ArrayList() else ArrayList(others)
+        val had = got.size
+        // Most of a page can be posts Home has already, so it looks a few pages further before it rests.
+        for (n in 0 until 4) {
+            val page = try { Api.posts(emptyList(), at, look.pageSize) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return@LaunchedEffect }
+            val have = (posts + got).mapTo(HashSet()) { it.p.id }
+            got += page.items.filter { it.first.id !in have }.map { (p, _) -> HomePost(Seen.keep(p), "New") }
+            at = page.next
+            if (at == null || got.size - had >= 6) break
+        }
+        othersOf = keywords to refresh; othersNext = at; others = got
+    }
+
+    // The hashtags on the posts (PostTags.kt), and the card a tap on one opens (HashtagCard.kt). Off in the panel ("keyword_chips"): they don't show.
     val motion = remember(list, density) { TagMotion(list, density) }
     LaunchedEffect(motion, still) { motion.run(still) }
-    val dial = remember { DialState() }
+    val about = remember { AboutTag() }
+    if (!DockFilter.front || roll.up || stage.full) androidx.compose.runtime.SideEffect { about.close() }
     val moves = remember { HomeMoves() }
     androidx.compose.runtime.SideEffect { motion.top = headBottomPx; motion.foot = footPx + with(density) { 84.dp.toPx() } }
-    PostViews.Watch(list, top = { headBottomPx }, foot = { footPx }) { DockFilter.front && !stage.full && dial.tags == null && !roll.up }
-    LaunchedEffect(dial.tags != null, stage.full) { DockFilter.covered = dial.tags != null || stage.full }
-    LaunchedEffect(look.dialSpeed) { dial.speed = look.dialSpeed / 100f }
+    PostViews.Watch(list, top = { headBottomPx }, foot = { footPx }) { DockFilter.front && !stage.full && !roll.up }
+    LaunchedEffect(stage.full) { DockFilter.covered = stage.full }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { DockFilter.covered = false } }
-    val postTags = remember(shown) { shown.associate { h -> "p:" + h.p.id to tagsOf(h) } }
+    val postTags = remember(onPage) { onPage.associate { h -> "p:" + h.p.id to tagsOf(h) } }
     val tagsNow by rememberUpdatedState(postTags)
-    val linesHere = animateFloatAsState(if (applied != null) 0f else 1f, tween(if (still) 0 else 150), label = "lines")
     val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val icons = remember(look.iconsOn, look.iconSet) { if (look.iconsOn) iconPool(look.iconSet) else emptyList() }
     if (!still) LaunchedEffect(moves, look.iconsEveryMs, icons, life) {
@@ -579,20 +613,49 @@ internal fun HomeFeed(host: CommunitiesHost) {
                 list, look.iconsEveryMs.toLong(), icons,
                 tags = { if (!look.keywordChips || filter != null) emptyList() else list.layoutInfo.visibleItemsInfo.mapNotNull { v -> val k = v.key as? String; val t = tagsNow[k]; if (k != null && t != null && t.size > 1 && motion.spot(k).out > 0.7f) k to minOf(t.size, ON_LINE) else null } },
                 top = { headBottomPx }, end = { list.layoutInfo.viewportSize.height - footPx - with(density) { 84.dp.toPx() } },
-            ) { !DockFilter.front || !com.folenzo.app.ui.nothingOver() || stage.now?.on == true || stage.busy || dial.tags != null || roll.up || detail != null || sharing != null || talking != null || reporting != null }
+            ) { !DockFilter.front || !com.folenzo.app.ui.nothingOver() || stage.now?.on == true || stage.busy || about.tag != null || roll.up || detail != null || sharing != null || talking != null || reporting != null }
         }
     }
-    /** The hashtags that have posts here: the person's own first, then the ones on most posts. */
-    fun dialTags(): List<String> {
-        val uses = posts.flatMap { tagsOf(it) }.groupingBy { it.lowercase() }.eachCount()
-        return (keywords.map { it.lowercase() }.filter { it in uses } + uses.entries.sortedByDescending { it.value }.map { it.key }).distinct()
+    val onePost: @Composable androidx.compose.foundation.lazy.LazyItemScope.(HomePost) -> Unit = { h ->
+        val key = "p:" + h.p.id
+        val tags = if (look.keywordChips) postTags[key].orEmpty() else emptyList()
+        val run = stage.of(h.p.id)
+        // The open card stands over the sides and over the posts below it. On the full screen only it can be reached.
+        val over by remember(run) { derivedStateOf { run != null && (run.on || run.high.isRunning) } }
+        val seen by remember(h.p.id) { derivedStateOf { list.layoutInfo.visibleItemsInfo.any { it.key == "p:" + h.p.id } } }
+        val marks = CardMarks(h.p.id in useful, countOf(h.p, "useful"), h.p.id in reposted, countOf(h.p, "repost"))
+        // The hashtag that brought this post here goes along, so a subscriber counts for it.
+        fun led() = Came.from(h.p, applied ?: h.matched.firstOrNull())
+        val acts = PostTaps(
+            onUseful = { gated { toggleMark(h.p, "useful") } }, onRepost = { gated { toggleMark(h.p, "repost") } }, onSave = { gated { Saves.toggleAll(h.p) } },
+            onShare = { gated { sharing = h.p } }, onComments = { gated { talking = h.p } },
+        )
+        val code = if (isCodePin(h.p) && filesOf(h.p).none { it.gone }) filesOf(h.p).let { l -> l.firstOrNull { it.index == h.p.mainFile } ?: l.first() } else null
+        FeedRow(
+            (if (still || stage.busy) Modifier else Modifier.animateItem(tween(200, 100, Settle), tween(300, easing = Settle), tween(150, easing = Settle)))
+                .zIndex(if (over) 1f else 0f).then(if (stage.full && run == null) Modifier.clearAndSetSemantics {} else Modifier), over = over,
+            line = look.postBox == "lines", spot = if (tags.isEmpty()) null else motion.spot(key),
+        ) { FeedCard(
+            h, look, ink, keywords = keywords, moves = moves,
+            marks = marks, acts = acts,
+            tags = if (tags.isEmpty()) null else ({ PostTags(tags, motion.spot(key), away = applied != null, moves, key) { tag -> about.open(tag, key) } }),
+            // Something written is a page of its own; a file opens in place.
+            onOpen = { gated { led(); if (code != null) stage.tap(h.p, code) else if (h.p.kind == "text") { Seen.keep(h.p); host.open("publication", h.p.id) } else { detail = h; detailFile = h.p.mainFile } } }, onSource = if (h.p.personal) ({ gated { led(); host.open("person", h.p.communityHandle) } }) else ({ gated { led(); host.open("community", h.p.communityId) } }),
+            onFile = { f -> gated { led(); if (h.p.kind == "text") { Seen.keep(h.p); host.open("publication", h.p.id) } else { detail = h; detailFile = f.index } } }, onReport = { gated { reporting = h.p } },
+            code = if (code == null) null else ({
+                CodeCard(stage, h.p, code, awake = seen && DockFilter.front, onTap = { gated { stage.tap(h.p, code) } }) { r ->
+                    CodeFoot(h.p, r.f, false, { route, arg -> host.open(route, arg) }, { x -> if (runsCode(endingOf(x.mime))) stage.change(x) else { detail = h; detailFile = x.index } }) { PostActions(h.p, look, ink, marks, acts) }
+                }
+            }),
+        ) }
     }
     val pullState = rememberPullToRefreshState()
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(busy) { if (!busy) pulled = false }
     HashtagRoll(roll, vm) { tag -> filter = tag; headHidden = false }
     androidx.activity.compose.BackHandler(DockFilter.front && stage.now?.on == true) { if (stage.full) stage.back() else stage.shut() }
-    Box(Modifier.fillMaxSize().onSizeChanged { stage.sized(it.width, it.height) }.background(Bar).graphicsLayer {
+    androidx.activity.compose.BackHandler(DockFilter.front && about.tag != null) { about.close() }
+    Box(Modifier.fillMaxSize().closes(about).onSizeChanged { stage.sized(it.width, it.height) }.background(Bar).graphicsLayer {
         // Home steps aside, gets a little smaller and dims while the hashtag page rolls in.
         val k = roll.at.value
         if (k > 0f && !still) { translationX = size.width * 0.28f * k; val sc = 1 - 0.04f * k; scaleX = sc; scaleY = sc; alpha = 1 - 0.55f * k }
@@ -610,7 +673,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
             )
             LazyColumn(
                 // The posts follow the finger and slide back when the new ones are in (Bru, 22 Dec: make it smooth).
-                Modifier.fillMaxSize().graphicsLayer { translationY = pullState.distanceFraction.coerceIn(0f, 1.3f) * look.pullDp.dp.toPx() }.then(if (look.keywordChips) motion.lines({ dial.gone * 26 * density.density }) { linesHere.value } else Modifier).nestedScroll(headWatch),
+                Modifier.fillMaxSize().graphicsLayer { translationY = pullState.distanceFraction.coerceIn(0f, 1.3f) * look.pullDp.dp.toPx() }.nestedScroll(headWatch),
                 state = list, userScrollEnabled = !stage.full,
                 contentPadding = PaddingValues(
                     top = with(density) { (statusPx + barPx).toDp() }, bottom = 96.dp + LocalDockSpace.current,
@@ -631,39 +694,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
                     EndText("No posts for your hashtags yet", "They come first as soon as somebody posts. Until then, here is every post.", ink, boxed = true) { roll.open() }
                 } }
                 Posting.now?.let { left -> item(key = "posting") { PostingLine(left, still) { Posting.back(); host.open("publish", "") } } }
-                items(shown, key = { h -> "p:" + h.p.id }) { h ->
-                    val key = "p:" + h.p.id
-                    val tags = if (look.keywordChips) postTags[key].orEmpty() else emptyList()
-                    val run = stage.of(h.p.id)
-                    // The open card stands over the sides and over the posts below it. On the full screen only it can be reached.
-                    val over by remember(run) { derivedStateOf { run != null && (run.on || run.high.isRunning) } }
-                    val seen by remember(h.p.id) { derivedStateOf { list.layoutInfo.visibleItemsInfo.any { it.key == "p:" + h.p.id } } }
-                    val marks = CardMarks(h.p.id in useful, countOf(h.p, "useful"), h.p.id in reposted, countOf(h.p, "repost"))
-                    // The hashtag that brought this post here goes along, so a subscriber counts for it.
-                    fun led() = Came.from(h.p, applied ?: h.matched.firstOrNull())
-                    val acts = PostTaps(
-                        onUseful = { gated { toggleMark(h.p, "useful") } }, onRepost = { gated { toggleMark(h.p, "repost") } }, onSave = { gated { Saves.toggleAll(h.p) } },
-                        onShare = { gated { sharing = h.p } }, onComments = { gated { talking = h.p } },
-                    )
-                    val code = if (isCodePin(h.p) && filesOf(h.p).none { it.gone }) filesOf(h.p).let { l -> l.firstOrNull { it.index == h.p.mainFile } ?: l.first() } else null
-                    FeedRow(
-                        (if (still || stage.busy) Modifier else Modifier.animateItem(tween(200, 100, Settle), tween(300, easing = Settle), tween(150, easing = Settle)))
-                            .zIndex(if (over) 1f else 0f).then(if (stage.full && run == null) Modifier.clearAndSetSemantics {} else Modifier), over = over,
-                        line = look.postBox == "lines", spot = if (tags.isEmpty()) null else motion.spot(key),
-                    ) { FeedCard(
-                        h, look, ink, keywords = keywords, moves = moves,
-                        marks = marks, acts = acts,
-                        tags = if (tags.isEmpty()) null else ({ PostTags(tags, motion.spot(key), dial, away = applied != null, moves, key, all = ::dialTags) { tag -> heldPost = key; filter = tag } }),
-                        // Something written is a page of its own; a file opens in place.
-                        onOpen = { gated { led(); if (code != null) stage.tap(h.p, code) else if (h.p.kind == "text") { Seen.keep(h.p); host.open("publication", h.p.id) } else { detail = h; detailFile = h.p.mainFile } } }, onSource = if (h.p.personal) ({ gated { led(); host.open("person", h.p.communityHandle) } }) else ({ gated { led(); host.open("community", h.p.communityId) } }),
-                        onFile = { f -> gated { led(); if (h.p.kind == "text") { Seen.keep(h.p); host.open("publication", h.p.id) } else { detail = h; detailFile = f.index } } }, onReport = { gated { reporting = h.p } },
-                        code = if (code == null) null else ({
-                            CodeCard(stage, h.p, code, awake = seen && DockFilter.front, onTap = { gated { stage.tap(h.p, code) } }) { r ->
-                                CodeFoot(h.p, r.f, false, { route, arg -> host.open(route, arg) }, { x -> if (runsCode(endingOf(x.mime))) stage.change(x) else { detail = h; detailFile = x.index } }) { PostActions(h.p, look, ink, marks, acts) }
-                            }
-                        }),
-                    ) }
-                }
+                items(shown, key = { h -> "p:" + h.p.id }) { h -> onePost(h) }
                 if (loaded && shown.isEmpty() && applied != null && !looking) item(key = "none") { FeedRow {
                     EndText("Nothing in ${Keywords.tag(applied.orEmpty())} yet", "Tap it in the bar to show every post.", ink, boxed = true) { filter = null }
                 } }
@@ -681,9 +712,15 @@ internal fun HomeFeed(host: CommunitiesHost) {
                     EndText("Open your feed", if (shown.isEmpty()) "You have seen your free posts. Give a few details to see the ones for these hashtags."
                         else "Give a few details to see the rest.", ink, boxed = true) { PlanGate.ask = true }
                 } }
-                else if (shown.isNotEmpty() && look.showEnd) item(key = "end") { FeedRow {
-                    Text(applied?.let { "That's all in ${Keywords.tag(it)}" } ?: "You're all caught up", Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 4.dp), color = ink.muted, fontSize = 12.ds, textAlign = TextAlign.Center)
-                } }
+                else if (shown.isNotEmpty() && (look.showEnd || extra.isNotEmpty())) item(key = "end") { FeedRow { Column {
+                    Text(applied?.let { "That's all in ${Keywords.tag(it)}" } ?: "You're all caught up", Modifier.fillMaxWidth().padding(top = 22.dp, bottom = if (extra.isEmpty()) 4.dp else 22.dp), color = ink.muted, fontSize = 12.ds, textAlign = TextAlign.Center)
+                    if (extra.isNotEmpty()) Column(Modifier.padding(bottom = 14.dp)) {
+                        Text("From other hashtags", fontSize = 15.ds, lineHeight = 20.ds, fontWeight = FontWeight.SemiBold, color = ink.text, modifier = Modifier.semantics { heading() })
+                        Text("New posts outside the ${keywords.size} you follow", fontSize = 13.ds, lineHeight = 18.ds, color = ink.muted, modifier = Modifier.padding(top = 2.dp))
+                    }
+                } } }
+                items(extra, key = { h -> "p:" + h.p.id }) { h -> onePost(h) }
+                if (extra.isNotEmpty() && othersNext != null) item(key = "more-others") { FeedRow { LoadingMore(ink, "Loading more posts…") } }
                 error?.let { e -> item(key = "err") { FeedRow { Status(e, true) } } }
             }
         }
@@ -708,6 +745,10 @@ internal fun HomeFeed(host: CommunitiesHost) {
                     }
                 }
             }
+        }
+        HashtagCard(about, vm, Modifier.align(Alignment.BottomCenter).zIndex(3f)) { tag, post ->
+            if (filter == null) leftAt = list.layoutInfo.visibleItemsInfo.firstOrNull()?.let { v -> (v.key as? String)?.let { it to list.firstVisibleItemScrollOffset } }
+            heldPost = post; filter = tag
         }
         // The status bar strip stays solid.
         Box(Modifier.align(Alignment.TopCenter).zIndex(5f).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Bar))
@@ -737,7 +778,7 @@ private suspend fun androidx.compose.foundation.lazy.LazyListState.glideTo(index
 
 private val GlideEase = androidx.compose.animation.core.CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
 
-/** One row of Home: the strips for the clock lines at both sides, and a line under it when [line]. [spot]: where its hashtags stand. */
+/** One row of Home, with a line under it when [line]. [spot]: where its hashtags stand. */
 @Composable
 private fun FeedRow(modifier: Modifier = Modifier, line: Boolean = false, over: Boolean = false, spot: TagMotion.Spot? = null, content: @Composable () -> Unit) {
     Box(modifier.fillMaxWidth().then(if (spot != null) Modifier.tagRow(spot) else Modifier)) {
@@ -777,12 +818,12 @@ private fun FeedCard(
             .then(postFrame(look, shape, ink))
             // Double tap does nothing (Master, 19 Dec): no hidden gesture, so the Console double_tap_source switch is not read here.
             .combinedClickable(onClick = onOpen, onClickLabel = "Open the post")
-            // Without a box the strips at both sides are already the space beside it.
+            // Without a box the row already leaves the space beside it.
             .padding(horizontal = if (look.postBox == "boxes") look.cardPadDp.dp else 0.dp, vertical = 0.dp)
             // The buttons under a post bring their own room, so there is less below them.
             .padding(top = (look.cardPadDp - 2).dp, bottom = (look.cardPadDp - 10).coerceAtLeast(0).dp),
     ) {
-        // Who posted it: their face, their full name, and city and country under it when they show them. Its hashtags are beside the three dots.
+        // Who posted it: their face and their full name. Its hashtags are beside the three dots.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).then(if (onSource == null) Modifier else Modifier.pressable(label = "Open ${p.communityName}", onClick = onSource)), verticalAlignment = Alignment.CenterVertically) {
                 if (look.showSource) PostFace(p)
@@ -791,7 +832,8 @@ private fun FeedCard(
                         if (look.showSource) Text(p.communityName, fontSize = 14.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (look.showVerified) Verified(p.verified)
                     }
-                    p.place?.let { Text(it, fontSize = 12.ds, lineHeight = 15.ds, color = ink.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    // A person's face is round and a community's is square, and a community says so.
+                    if (look.showSource && !p.personal) Text("Community", fontSize = 12.ds, lineHeight = 15.ds, color = ink.muted)
                 }
             }
             if (tags != null) Box(Modifier.padding(start = 10.dp)) { tags() }
@@ -811,16 +853,17 @@ private fun FeedCard(
         else Column(Modifier.padding(top = 12.dp)) {
             val files = filesOf(p)
             val f = files.firstOrNull { it.index == p.mainFile } ?: files.first()
-            // Several files show as one big number (Bru, 22 Dec): a tap opens them all from the bottom, and the post
-            // never changes size. One file shows its name, type, pages and a bookmark.
+            // Several files stand one behind the other, three at most, beside their number (Bru, 25 Dec): a tap opens them all
+            // from the bottom, and the post never changes size. One file shows its name, type and pages.
             if (files.size > 1) Row(
-                Modifier.fillMaxWidth().edged(10.dp).pressable(label = "Open ${files.size} files") { onFile(f) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().edged(10.dp).pressable(label = "Open ${files.size} files") { onFile(f) }.semantics(mergeDescendants = true) { contentDescription = "${files.size} files" }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                MiniPicture(p, f)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("${files.size} files", fontFamily = com.folenzo.app.ui.Headline, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, lineHeight = 18.ds, color = ink.text)
-                    Text(if (files.size == 2) "${files[0].name}, ${files[1].name}" else "${f.name} and ${files.size - 1} more", fontSize = 12.ds, lineHeight = 16.ds, color = ink.muted, modifier = Modifier.padding(top = 2.dp))
+                val behind = files.filter { it.index != f.index }
+                Stack(p, f, minOf(behind.size, 2))
+                com.folenzo.app.ui.Rolling(files.size, FIGURES.copy(fontSize = 22.ds, lineHeight = 26.ds, fontWeight = FontWeight.Bold, color = ink.text), Modifier.padding(start = 12.dp), key = "files:${p.id}")
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(f.name, fontFamily = com.folenzo.app.ui.Headline, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, lineHeight = 18.ds, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(behind.joinToString(", ") { it.name }, fontSize = 12.ds, lineHeight = 16.ds, color = ink.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                 }
                 FileArrow(ink)
             }
@@ -861,6 +904,18 @@ internal fun AwayActions(p: Publication, onComments: () -> Unit, onShare: () -> 
     if (p.allowDiscussions) FxAction(Fx.TALK, false, PostActs.commentsOn(p).takeIf { look.showCounts }, look, ink, p.id, onClick = onComments)
     FxAction(Fx.SHARE, false, null, look, ink, p.id, onClick = onShare)
     if (filesOf(p).any { !it.gone }) FxAction(Fx.SAVE, Saves.hasAll(p), savesOn(p, look), look, ink, p.id, what = p.title, onClick = { Saves.toggleAll(p) })
+}
+
+/** The post's files as blocks: the main one in front, with [behind] empty ones showing a little above it and to its right. */
+@Composable
+private fun Stack(p: Publication, f: PostFile, behind: Int) {
+    val far = 5.dp
+    val shape = RoundedCornerShape(6.dp)
+    val edge = TextHi.copy(alpha = 0.26f)
+    Box(Modifier.size(40.dp + far * behind).clearAndSetSemantics {}) {
+        for (i in behind downTo 1) Box(Modifier.align(Alignment.BottomStart).offset(far * i, -far * i).size(40.dp).clip(shape).background(Card2).border(1.dp, edge, shape))
+        Box(Modifier.align(Alignment.BottomStart).clip(shape).background(Card)) { MiniPicture(p, f); Box(Modifier.size(40.dp).border(1.dp, edge, shape)) }
+    }
 }
 
 /** A small still picture of the post's main file. It was made when the post went up; an older post shows its type. */

@@ -6,6 +6,8 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import com.folenzo.app.ui.AppViewModel
 import com.folenzo.app.ui.Bg
@@ -45,7 +47,7 @@ class HomeShotTest {
         .put("files", JSONArray(names.mapIndexed { i, n -> file(i, n, 6 + i) }))
 
     private val some = listOf(
-        post("a", "Ward 12 Council", "Who can apply for the housing scheme this year, the income limits, and the form to fill in.", 2, "housing", 214, 63, true, "Housing scheme guidelines", "Application form"),
+        post("a", "Ward 12 Council", "Who can apply for the housing scheme this year, the income limits, and the form to fill in.", 2, "housing", 214, 63, true, "Housing scheme guidelines", "Application form", "Income limits", "List of papers"),
         post("b", "Science with Meera", "Photosynthesis for class 9. Read page 2 before Thursday.", 5, "photosynthesis", 41, 6, false, "Photosynthesis notes"),
         post("c", "Greenfield School", "Term 2 exams start on Tuesday 12 January.", 26, "exams", 96, 18, true, "Term 2 exam timetable"),
         post("d", "Ward 12 Council", "Water will be off on Lake Road on Thursday from 9 am to 1 pm.", 30, "water", 52, 47, true, "Water notice, Lake Road"),
@@ -57,6 +59,7 @@ class HomeShotTest {
                 path.startsWith("/app/look") -> JSONObject().put("home", JSONObject()).put("plan", JSONObject().put("premium_gate", true).put("details", true).put("community", community).put("preview_posts", 20))
                 // The bell is only for people who post or have asked something.
                 path.startsWith("/me/inbox") -> JSONObject().put("show", community).put("items", JSONArray().put(JSONObject().put("id", "n1").put("title", "Water notice, Lake Road").put("community_id", "d").put("kind", "publication").put("read", false)))
+                path.startsWith("/posts") && "keywords=" !in path && posts.isNotEmpty() -> JSONObject().put("items", JSONArray(posts + post("e", "Mehul", "A small dice roller for board games.", 40, "board games", 12, 2, false, "Dice roller").put("personal", true)))
                 path.startsWith("/posts") -> JSONObject().put("items", JSONArray(posts))
                 else -> JSONObject()
             }
@@ -84,6 +87,15 @@ class HomeShotTest {
     @Test fun emptyLight() { show("h3-home-empty-light", false, false, emptyList()); rule.onNodeWithText("No posts yet").assertExists() }
     @Test fun emptyDark() = show("h3-home-empty-dark", true, false, emptyList())
     @Test fun noHashtagsYet() { show("h4-home-no-hashtags-light", false, false, emptyList(), emptyList()); rule.onNodeWithText("There are no posts yet", substring = true).assertExists() }
+
+    @Test fun afterTheLastPostComeOtherHashtags() {
+        show("h6-home-start", false, true, some)
+        repeat(6) { rule.onRoot().performTouchInput { swipeUp(durationMillis = 150) }; repeat(8) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(20) } }
+        rule.onNodeWithText("From other hashtags").assertExists()
+        rule.onNodeWithText("New posts outside the 5 you follow").assertExists()
+        rule.onNodeWithText("dice roller", substring = true).assertExists()
+        rule.onRoot().captureRoboImage("build/screens/h6-home-other-hashtags.png")
+    }
 
     /** The dock's drop, frame by frame: Home to Community, on to My Space, and back. Frames go to build/screens/drop. */
     private fun drop(dark: Boolean) {

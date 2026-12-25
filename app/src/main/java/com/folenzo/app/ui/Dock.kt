@@ -81,7 +81,7 @@ import kotlinx.coroutines.launch
 /** What the tab bar holds besides the places. Home sets the hashtag; the bar or Home clears it. */
 internal object DockFilter {
     var tag by mutableStateOf<String?>(null)
-    /** Home's list of hashtags is open over the page, so the dock and the + step aside. */
+    /** A code pin takes the whole of Home, so the dock and the + step aside. */
     var covered by mutableStateOf(false)
     /** Home is on screen with the bar, so a bookmark can say its word there. */
     var onHome = false
@@ -301,7 +301,7 @@ internal val DropFlow = tween<Float>(460, easing = androidx.compose.animation.co
 private fun placeIcon(name: String): Int = when (name) {
     "My Space" -> com.folenzo.app.R.drawable.nk_stack
     "Communities", "Community" -> com.folenzo.app.R.drawable.nk_people
-    else -> com.folenzo.app.R.drawable.nk_wave
+    else -> com.folenzo.app.R.drawable.nk_feed
 }
 
 /** While the library opens: the launch artwork on black, with its glancing eyes (kit launch art). */

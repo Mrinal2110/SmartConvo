@@ -132,7 +132,7 @@ internal fun CommunityMark(c: Community, width: Int = 44) {
     }
 }
 
-/** The round face at the top of a post: a person's photo or their first letters, or a community's letter. */
+/** The face at the top of a post: a person's photo or first letters, round, or a community's letter on a square. */
 @Composable
 internal fun PostFace(p: Publication, size: Int = 40) {
     var picture by remember(p.communityId, p.photoAt) { mutableStateOf<ImageBitmap?>(null) }
@@ -140,7 +140,7 @@ internal fun PostFace(p: Publication, size: Int = 40) {
     val at = p.photoAt
     if (p.personal && at != null) LaunchedEffect(p.communityHandle, at) { picture = runCatching { Seen.face(p.communityHandle, at, px) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() }
     val paper = MarkPaper; val ink = MarkInk
-    Box(Modifier.size(size.dp).clip(CircleShape).background(paper).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size.dp).clip(if (p.personal) CircleShape else RoundedCornerShape((size * 0.25f).dp)).background(paper).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         val pic = picture
         if (pic != null) Image(pic, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else Text(initials(p.communityName, if (p.personal) 2 else 1), fontSize = (size * 0.36f).ds, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, softWrap = false)

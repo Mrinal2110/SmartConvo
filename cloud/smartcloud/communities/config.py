@@ -91,14 +91,13 @@ DEFAULTS = {
         "hide_head": True,       # the top bar (+ keywords, folenzo., chat, bell) hides on scroll down
         "hide_after_dp": 60,     # ...once the feed has scrolled this far
         "show_again_dp": 4,      # ...and comes back after this much scroll up
-        "keyword_chips": True,   # the reader's keywords at the left and right edges ("LEDs"): the only things that light up
+        "keyword_chips": True,   # a post's hashtags at its top right, in turn
         "edge_dots": False,      # edge keywords as small dots; only lit ones show their word
         "lit_by": "visible",     # visible = every post mostly on screen lights its keywords; top = only the top post
         "led_colours": True,     # edge hashtags in blue; off = in the text colour
         "chip_sp": 9,            # edge keyword text size
         "chip_opacity": 42,      # how visible an unlit edge keyword is (percent)
         "chip_lit_scale": 108,   # how much a lit edge keyword grows (percent)
-        "tag_list_speed": 100,   # how fast hashtags pass when someone holds a side and slides (percent; lower is calmer)
         "side_dp": 32,           # space left and right of the cards (room for the edge keywords)
         "gap_dp": 14,            # space between cards
         "card_pad_dp": 18,       # padding inside a card
@@ -155,7 +154,6 @@ BOUNDS = {
     "chip_sp": (7, 14),
     "chip_opacity": (10, 100),
     "chip_lit_scale": (100, 130),
-    "tag_list_speed": (40, 200),
     "side_dp": (0, 48),
     "gap_dp": (0, 40),
     "card_pad_dp": (6, 32),

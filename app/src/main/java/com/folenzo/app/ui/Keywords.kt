@@ -26,6 +26,8 @@ import kotlinx.coroutines.delay
  */
 object Keywords {
     const val MAX = 21
+    /** Home needs at least this many: a person picks them when they sign up, and can't go under it later (Bru, 25 Dec). */
+    const val LEAST = 7
 
     /** Hashtags with at least one live post, by group, as the cloud last said (Community fills it in); null until it has answered. */
     var cloud by mutableStateOf<List<Pair<String, List<String>>>?>(null)

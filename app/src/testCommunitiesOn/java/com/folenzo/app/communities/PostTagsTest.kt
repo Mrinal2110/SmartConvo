@@ -34,11 +34,11 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
-/** The hashtags beside Home's posts: what a tap, a hold, a slide and a quick swipe do, and the dock at rest. */
+/** The hashtags beside Home's posts: what a tap, the card it opens and a quick swipe do, and the dock at rest. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w390dp-h844dp-xxhdpi", application = Application::class)
-class HashtagDialTest {
+class PostTagsTest {
     @get:Rule val rule = createComposeRule()
     private lateinit var vm: AppViewModel
     private val asked = mutableListOf<String>()
@@ -54,7 +54,7 @@ class HashtagDialTest {
     private fun hasLabel(label: String) = androidx.compose.ui.test.SemanticsMatcher(label) { n ->
         n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsActions.OnClick) { null }?.label == label }
     private fun wait(times: Int = 10) = repeat(times) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(5) }
-    private fun shot(name: String) { rule.onRoot().captureRoboImage("build/screens/dial/$name.png") }
+    private fun shot(name: String) { rule.onRoot().captureRoboImage("build/screens/tags/$name.png") }
 
     @Before fun setUp() {
         FakeAndroidKeyStore.install()
@@ -88,12 +88,14 @@ class HashtagDialTest {
     @Test fun scrollingBringsThemAndTakesThem() {
         show()
         repeat(6) { rule.onRoot().performTouchInput { swipeUpBy(140f) }; wait(3); shot("scroll-$it") }
-        assertTrue(rule.onAllNodesWithContentDescription("Show only", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithContentDescription("About #", substring = true).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test fun aTapShowsOnlyItsPosts() {
         show()
-        rule.onNodeWithContentDescription("Show only #Art").performTouchInput { down(center); advanceEventTime(50); up() }
+        tap("Art"); wait(4); shot("card")
+        assertNull("the first tap changes nothing", DockFilter.tag)
+        rule.onNodeWithText("Show only these posts").performClick()
         repeat(6) { rule.mainClock.advanceTimeBy(60); ShadowLooper.idleMainLooper(); shot("open-$it") }
         wait(20)
         assertEquals("art", DockFilter.tag)
@@ -105,39 +107,39 @@ class HashtagDialTest {
         rule.onNodeWithText("Post number 0", substring = true).assertExists()
     }
 
-    private fun hold(tag: String, by: Offset) {
-        val at = rule.onNodeWithContentDescription("Show only #$tag").fetchSemanticsNode().boundsInRoot.center
-        rule.onRoot().performTouchInput { down(at) }
-        rule.mainClock.advanceTimeBy(400); wait(2); shot("held")
-        rule.onRoot().performTouchInput { repeat(10) { moveBy(by * density / 10f) } }; wait(4); shot("turned")
+    private fun tap(tag: String) = rule.onNodeWithContentDescription("About #$tag").performTouchInput { down(center); advanceEventTime(50); up() }
+
+    @Test fun aTapElsewhereClosesTheCardAndDoesNothingMore() {
+        show(dark = true)
+        tap("Art"); wait(4); shot("card-dark"); rule.onNodeWithText("Show only these posts").assertIsDisplayed()
+        val before = asked.size
+        rule.onNodeWithText("Post number 0", substring = true).performTouchInput { down(center); advanceEventTime(50); up() }; wait(6)
+        rule.onNodeWithText("Show only these posts").assertDoesNotExist()
+        assertNull(DockFilter.tag); assertEquals("the post under the finger didn't open", before, asked.size)
     }
 
-    @Test fun holdAndSlideTurnsTheNamesInTheirPlace() {
+    @Test fun aScrollClosesTheCard() {
         show()
-        hold("Art", Offset(0f, -26f)) // up: the next one
-        assertTrue(DockFilter.covered)
-        rule.onRoot().performTouchInput { up() }; wait(10)
-        assertFalse(DockFilter.covered)
-        assertEquals("the reader's second hashtag comes after the first", "budget", DockFilter.tag)
+        tap("Art"); wait(4)
+        rule.onRoot().performTouchInput { swipeUpBy(200f) }; wait(6)
+        rule.onNodeWithText("Show only these posts").assertDoesNotExist(); assertNull(DockFilter.tag)
     }
 
-    @Test fun holdingWithoutMovingOpensNothing() {
+    @Test fun theCardFollowsAHashtagAndKeepsSeven() {
         show()
-        hold("Art", Offset.Zero)
-        rule.onRoot().performTouchInput { up() }; wait(5)
-        assertNull(DockFilter.tag); assertFalse(DockFilter.covered)
-    }
-
-    @Test fun farAcrossCancels() {
-        show()
-        hold("Art", Offset(-200f, -60f)); shot("cancel")
-        rule.onRoot().performTouchInput { up() }; wait(5)
-        assertNull(DockFilter.tag); assertFalse(DockFilter.covered)
+        tap("Art"); wait(4)
+        rule.onNodeWithText("Following").performClick(); wait(3)
+        assertTrue("under seven nothing is taken off", "art" in vm.keywords)
+        assertEquals("Home needs at least 7. Add another one first.", com.folenzo.app.ui.UndoNote.now?.text)
+        com.folenzo.app.ui.UndoNote.clear()
+        rule.runOnIdle { vm.updateKeywords(names.take(8)) }; wait(3)
+        rule.onNodeWithText("Following").performClick(); wait(3)
+        assertFalse("art" in vm.keywords); rule.onNodeWithText("Follow").assertExists()
     }
 
     @Test fun aQuickSwipeOnAHashtagScrolls() {
         show()
-        val at = rule.onNodeWithContentDescription("Show only #Art").fetchSemanticsNode().boundsInRoot.center
+        val at = rule.onNodeWithContentDescription("About #Art").fetchSemanticsNode().boundsInRoot.center
         rule.onRoot().performTouchInput { down(at); repeat(10) { advanceEventTime(10); moveBy(Offset(0f, -height * 0.03f)) }; up() }
         wait(8)
         assertNull(DockFilter.tag); assertFalse(DockFilter.covered)
@@ -147,8 +149,8 @@ class HashtagDialTest {
     @Test fun aPostShowsTwoOfItsHashtags() {
         show()
         repeat(3) { rule.onRoot().performTouchInput { swipeUpBy(140f) }; wait(3) } // the post with eight is the third
-        assertTrue(rule.onAllNodesWithContentDescription("Show only #MiniTools").fetchSemanticsNodes().isNotEmpty())
-        rule.onNodeWithContentDescription("Show only #SmallProjects").assertDoesNotExist()
+        assertTrue(rule.onAllNodesWithContentDescription("About #MiniTools").fetchSemanticsNodes().isNotEmpty())
+        rule.onNodeWithContentDescription("About #SmallProjects").assertDoesNotExist()
     }
 
     @Test fun theDockKeepsItsSize() {
@@ -163,7 +165,7 @@ class HashtagDialTest {
         show()
         val post = { rule.onNodeWithText("Post number 1,", substring = true).fetchSemanticsNode().boundsInRoot.top }
         val before = post()
-        rule.onNodeWithContentDescription("Show only #Art").performTouchInput { down(center); advanceEventTime(50); up() }
+        tap("Art"); wait(3); rule.onNodeWithText("Show only these posts").performClick()
         wait(12)
         // Only one other post comes before or after it, so it can't stay lower than the page allows.
         assertTrue("$before to ${post()}", post() <= before + 1)
@@ -182,25 +184,6 @@ class HashtagDialTest {
         // My Space, a page to the left, has its own row for the same file.
         rule.onAllNodesWithContentDescription("Remove the bookmark on File 0").let { all -> all[all.fetchSemanticsNodes().indexOfFirst { it.boundsInRoot.left > 0 && it.boundsInRoot.width > 0 }] }.performClick(); wait(6); shot("removed")
         rule.onNodeWithText("Removed").assertExists()
-    }
-
-    @Test fun theNamesFollowTheFinger() {
-        val d = DialState(); val spot = TagMotion.Spot()
-        d.open(listOf("art", "budget", "exams"), "budget", spot)
-        assertEquals("budget", d.current)
-        d.move(26f); assertEquals("down brings the one before", "art", d.current)
-        d.move(-26f); assertEquals("exams", d.current)
-        d.move(-500f); assertEquals("it stops at the last", "exams", d.current)
-        d.speed = 0.5f; d.move(26f); assertEquals("the admin panel's slow", 0.5f, d.to, 0.001f)
-        d.open(listOf("art"), "rare", spot); assertEquals("the held one is always there", "rare", d.current)
-        d.close(); assertNull(d.current); assertEquals(0f, d.gone, 0f)
-    }
-
-    @Test fun theLinesKeepOneEvenStep() {
-        assertEquals(1f, lineLift(0f, 1f), 0.001f)
-        assertTrue("only the lines beside the hashtags grow", lineLift(40f, 1f) < 0.01f)
-        assertEquals(0f, lineLift(0f, 0f), 0f)
-        assertEquals(3f, turned(1f, 15f, 13f), 0.001f); assertEquals(12f, turned(1f, -2f, 13f), 0.001f)
     }
 
     private fun androidx.compose.ui.test.TouchInjectionScope.swipeUpBy(dp: Float) {
