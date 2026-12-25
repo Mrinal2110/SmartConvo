@@ -55,12 +55,13 @@ def _fs():
 
 class Caller:
     def __init__(self, uid: str, anonymous: bool, moderator: bool, unverified: bool = False, official: bool = False,
-                 email: str = "", role: str = "", name: str = "", provider: str = ""):
+                 email: str = "", role: str = "", name: str = "", provider: str = "", signed_in: float = 0):
         self.uid, self.anonymous, self.moderator, self.unverified = uid, anonymous, moderator, unverified
         # Verified email and staff role claim, only used to recognise DoRe admins for admin-only app features.
         self.email, self.role = email, role
         # What the sign-in itself says: the account's name, and google.com or password.
         self.name, self.provider = name, provider
+        self.signed_in = signed_in  # when, in seconds
         # Set only by the DoRe Console API (admin/official.py) for dore's own content: no daily limits.
         self.official = official
 
@@ -89,8 +90,21 @@ def caller(authorization: str | None = Header(default=None)) -> Caller:
     unverified = (provider == "password" and not claims.get("email_verified", False)
                   and not os.environ.get("SC_ALLOW_UNVERIFIED"))
     email = str(claims.get("email") or "").lower() if claims.get("email_verified") else ""
-    return Caller(claims["uid"], provider == "anonymous", bool(claims.get("moderator")), unverified,
-                  email=email, role=str(claims.get("role") or ""), name=str(claims.get("name") or ""), provider=provider)
+    return Caller(claims["uid"], provider == "anonymous", _moderates(claims), unverified,
+                  email=email, role=str(claims.get("role") or ""), name=str(claims.get("name") or ""), provider=provider,
+                  signed_in=float(claims.get("auth_time", 0)))
+
+
+def _moderates(claims: dict) -> bool:
+    """The token's word is not enough: the panel's own checks decide (admin/auth.py), so taking a role away in the panel
+    works here on the next call too."""
+    if not claims.get("moderator"):
+        return False
+    from ..admin.auth import staff_role
+    try:
+        return bool(staff_role(claims))
+    except HTTPException:
+        return False
 
 
 def full_account(c: Caller = Depends(caller)) -> Caller:
@@ -112,6 +126,9 @@ def publishing_open() -> None:
 def moderator(c: Caller = Depends(caller)) -> Caller:
     if not c.moderator:
         raise HTTPException(403, "moderators only")
+    from ..admin.auth import too_old
+    if too_old(c.signed_in):
+        raise HTTPException(401, "sign in again")
     return c
 
 

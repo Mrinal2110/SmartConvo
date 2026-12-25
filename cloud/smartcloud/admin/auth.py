@@ -8,7 +8,8 @@ Every route takes `Depends(staff(...))`. A call passes only when all of these ho
      without waiting for the token to expire (403);
   5. the sign-in is under SESSION_HOURS old (401 "sign in again");
   6. for destructive routes (fresh=True), the sign-in is under FRESH_MINUTES old (401 "reauth").
-The browser only hides what a role can't use; this is the only place that decides.
+The browser only hides what a role can't use; this is the only place that decides. The app's server asks staff_role()
+and too_old() too, before it lets anyone act as a moderator (communities/api.py).
 """
 
 import os
@@ -46,28 +47,38 @@ def _verify(authorization: str | None) -> dict:
         raise HTTPException(401, "sign-in expired, sign in again")
 
 
+def staff_role(claims: dict) -> str:
+    """Points 2 to 4 above: the role of a verified token's owner, or a 403."""
+    provider = (claims.get("firebase") or {}).get("sign_in_provider", "")
+    if provider not in PROVIDERS or not claims.get("email_verified"):
+        raise HTTPException(403, "staff sign in with a verified Google account")
+    role = claims.get("role")
+    if role not in ROLES:
+        raise HTTPException(403, "staff only")
+    doc = backend.get().db.collection("staff").document(claims["uid"]).get()
+    d = doc.to_dict() if doc.exists else {}
+    if not d.get("active") or d.get("role") != role:
+        raise HTTPException(403, "staff only")
+    return role
+
+
+def too_old(auth_time: float) -> bool:
+    return time.time() - auth_time > SESSION_HOURS * 3600
+
+
 def staff(*allowed: str, fresh: bool = False):
     roles = allowed or ROLES
     assert all(r in ROLES for r in roles)
 
     def dep(authorization: str | None = Header(default=None)) -> Staff:
         claims = _verify(authorization)
-        provider = (claims.get("firebase") or {}).get("sign_in_provider", "")
-        if provider not in PROVIDERS or not claims.get("email_verified"):
-            raise HTTPException(403, "staff sign in with a verified Google account")
-        role = claims.get("role")
-        if role not in ROLES:
-            raise HTTPException(403, "staff only")
-        doc = backend.get().db.collection("staff").document(claims["uid"]).get()
-        d = doc.to_dict() if doc.exists else {}
-        if not d.get("active") or d.get("role") != role:
-            raise HTTPException(403, "staff only")
+        role = staff_role(claims)
         if role not in roles:
             raise HTTPException(403, "admins only" if roles == ("admin",) else "not allowed for this role")
-        age = time.time() - float(claims.get("auth_time", 0))
-        if age > SESSION_HOURS * 3600:
+        signed_in = float(claims.get("auth_time", 0))
+        if too_old(signed_in):
             raise HTTPException(401, "sign in again")
-        if fresh and age > FRESH_MINUTES * 60:
+        if fresh and time.time() - signed_in > FRESH_MINUTES * 60:
             raise HTTPException(401, "reauth")
         return Staff(claims["uid"], claims.get("email", ""), role, claims.get("name", ""))
     return dep

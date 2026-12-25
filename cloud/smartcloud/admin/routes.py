@@ -551,6 +551,8 @@ def grant(body: GrantIn, s: Staff = Depends(admin_fresh)) -> dict:
         raise HTTPException(409, "you can't change your own role")
     if "google.com" not in {p.provider_id for p in rec.provider_data} and "google.com" in _providers():
         raise HTTPException(422, "staff need a Google account")
+    if not rec.email_verified:  # anyone can write another person's address on their own account
+        raise HTTPException(422, "this address isn't confirmed: the person signs in to the app with Google first")
     db = backend.get().db
     ref = db.collection("staff").document(rec.uid)
     snap = ref.get()

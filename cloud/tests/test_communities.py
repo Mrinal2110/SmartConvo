@@ -7,6 +7,7 @@ Skipped when the emulators are not running.
 """
 
 import hashlib
+import json
 import os
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -69,13 +70,16 @@ class Account:
             email = f"{name}-{uuid.uuid4().hex[:6]}@example.test"
             r = httpx.post(_auth_url("accounts:signUp"), json={"email": email, "password": "secret123",
                                                                "returnSecureToken": True}).json()
-            if moderator:
-                from firebase_admin import auth
-
+            if moderator:  # as the panel makes one: a Google account, the role on it and in staff/{uid}
+                from smartcloud.admin.routes import set_role
                 from smartcloud.communities import backend
-                auth.set_custom_user_claims(r["localId"], {"moderator": True}, app=backend.get().app)
-                r = httpx.post(_auth_url("accounts:signInWithPassword"),
-                               json={"email": email, "password": "secret123", "returnSecureToken": True}).json()
+                token = json.dumps({"sub": uuid.uuid4().hex, "email": f"g-{email}", "email_verified": True, "name": name})
+                google = {"postBody": f"id_token={token}&providerId=google.com", "requestUri": "http://localhost",
+                          "returnSecureToken": True}
+                uid = httpx.post(_auth_url("accounts:signInWithIdp"), json=google).json()["localId"]
+                set_role(uid, "moderator")
+                backend.get().db.collection("staff").document(uid).set({"role": "moderator", "active": True})
+                r = httpx.post(_auth_url("accounts:signInWithIdp"), json=google).json()
         self.uid, self.token = r["localId"], r["idToken"]
         if old:
             from smartcloud.communities import backend

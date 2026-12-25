@@ -28,6 +28,9 @@ def main() -> int:
         print(f"No account for that address: sign in to the app with Google once first.", file=sys.stderr)
         return 1
     role = None if a.role == "none" else a.role
+    if role and not (rec.email_verified and "google.com" in {p.provider_id for p in rec.provider_data}):
+        print("That address isn't confirmed with Google: sign in to the app with Google first.", file=sys.stderr)
+        return 1
     set_role(rec.uid, role)
     ref = be.db.collection("staff").document(rec.uid)
     now = datetime.now(timezone.utc)
