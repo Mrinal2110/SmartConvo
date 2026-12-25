@@ -45,7 +45,6 @@ THEIRS = {
     "DELETE /questions/{qid}": None,
     "POST /questions/{qid}/answer": {"text": "not from the publisher"},
     "POST /me/inbox/{item_id}/read": {},
-    "DELETE /me/hashtags/{tag}": None,
 }
 # For any reader while the post is up, and for nobody else once it isn't.
 WHILE_UP = {

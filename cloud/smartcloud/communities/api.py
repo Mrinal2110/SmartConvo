@@ -1531,8 +1531,9 @@ def inbox(every: bool = False, c: Caller = Depends(caller)) -> dict:
     db = backend.get().db
     q = (db.collection("users").document(c.uid).collection("inbox")
          .order_by("created_at", direction=_fs().Query.DESCENDING).limit(100))
+    rows = [s for s in q.stream() if every or s.to_dict().get("kind") in OLD_ALERTS]
     items = [{"id": s.id, **{k: (_iso(v) if isinstance(v, datetime) else v) for k, v in s.to_dict().items() if k != "by"}}
-             for s in (rows := [s for s in q.stream() if every or s.to_dict().get("kind") in OLD_ALERTS])]
+             for s in rows]
     # One new subscriber is named (Bru, 25 Dec); more than one stays a number.
     alone = {s.id: d["by"][-1] for s in rows if (d := s.to_dict()).get("kind") == "new_follower" and d.get("count", 1) == 1 and d.get("by")}
     if alone:
