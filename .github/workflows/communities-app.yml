@@ -1,6 +1,6 @@
 name: Communities app build
 
-# On demand only (Actions budget), from the Run button. It holds the key that signs dore's app, so a push can't start it.
+# On demand only (Actions budget), from the Run button. It holds the key that signs folenzo's app, so a push can't start it.
 on:
   workflow_dispatch:
     inputs:
@@ -48,24 +48,24 @@ jobs:
       - name: Communities build compiles (flag on)
         env:
           KEYSTORE_B64: ${{ secrets.DORE_KEYSTORE_B64 }}
-          DORE_KEYSTORE_PASSWORD: ${{ secrets.DORE_KEYSTORE_PASSWORD }}
-          DORE_KEY_ALIAS: ${{ secrets.DORE_KEY_ALIAS }}
+          FOLENZO_KEYSTORE_PASSWORD: ${{ secrets.DORE_KEYSTORE_PASSWORD }}
+          FOLENZO_KEY_ALIAS: ${{ secrets.DORE_KEY_ALIAS }}
           OTHER_API: ${{ inputs.api_url }}
         run: |
           # The fixed signing key (only when the secrets exist), written outside the repo and never logged.
           if [ -n "$KEYSTORE_B64" ]; then
-            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dore.jks"
-            export DORE_KEYSTORE_FILE="$RUNNER_TEMP/dore.jks"
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/folenzo.jks"
+            export FOLENZO_KEYSTORE_FILE="$RUNNER_TEMP/folenzo.jks"
           fi
           aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
-          # Testers update over the installed app, so the build must carry the DoRe key, never a throwaway one.
-          if [ -z "$KEYSTORE_B64" ]; then echo "::error::DORE_KEYSTORE_B64 secret missing: testers could not install this build over theirs"; exit 1; fi
+          # Testers update over the installed app, so the build must carry the folenzo key, never a throwaway one.
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::Signing key secret missing: testers could not install this build over theirs"; exit 1; fi
           task=assembleRelease; [ "$BUILD_TYPE" = debug ] && task=assembleDebug
-          # Sideloaded tester builds skip Play Integrity (it only vouches for Google Play installs): -Pdore.appCheck=off.
-          props=(--console=plain -Pdore.communities=true -Pdore.appCheck=off -Pdore.buildNumber="$GITHUB_RUN_NUMBER" -Pdore.apiUrl="${OTHER_API:-$API_URL}" -Pdore.publicUrl="$PUBLIC_URL")
+          # Sideloaded tester builds skip Play Integrity (it only vouches for Google Play installs): -Pfolenzo.appCheck=off.
+          props=(--console=plain -Pfolenzo.communities=true -Pfolenzo.appCheck=off -Pfolenzo.buildNumber="$GITHUB_RUN_NUMBER" -Pfolenzo.apiUrl="${OTHER_API:-$API_URL}" -Pfolenzo.publicUrl="$PUBLIC_URL")
           printf '%s\n' "${props[@]}" > "$RUNNER_TEMP/props.txt"
           # "plain": this app came from the QR code. It only counts installs; nothing in the app opens Community.
-          ./gradlew ":app:$task" "${props[@]}" -Pdore.installCode=plain
+          ./gradlew ":app:$task" "${props[@]}" -Pfolenzo.installCode=plain
           apk=$(ls app/build/outputs/apk/$BUILD_TYPE/*.apk | head -1)
           [ -f app/build/outputs/mapping/release/mapping.txt ] && cp app/build/outputs/mapping/release/mapping.txt "$RUNNER_TEMP/mapping.txt"
           # A release build must not be debuggable (that is what made the old tester builds slow).
@@ -86,13 +86,13 @@ jobs:
       - name: Same build for the emulator (x86_64; same code, same shrinking)
         env:
           KEYSTORE_B64: ${{ secrets.DORE_KEYSTORE_B64 }}
-          DORE_KEYSTORE_PASSWORD: ${{ secrets.DORE_KEYSTORE_PASSWORD }}
-          DORE_KEY_ALIAS: ${{ secrets.DORE_KEY_ALIAS }}
+          FOLENZO_KEYSTORE_PASSWORD: ${{ secrets.DORE_KEYSTORE_PASSWORD }}
+          FOLENZO_KEY_ALIAS: ${{ secrets.DORE_KEY_ALIAS }}
         run: |
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dore.jks"; export DORE_KEYSTORE_FILE="$RUNNER_TEMP/dore.jks"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/folenzo.jks"; export FOLENZO_KEYSTORE_FILE="$RUNNER_TEMP/folenzo.jks"
           task=assembleRelease; [ "$BUILD_TYPE" = debug ] && task=assembleDebug
           mapfile -t props < "$RUNNER_TEMP/props.txt"
-          ./gradlew ":app:$task" "${props[@]}" -Pdore.installCode=plain -Psmartconvo.abis=x86_64
+          ./gradlew ":app:$task" "${props[@]}" -Pfolenzo.installCode=plain -Pfolenzo.abis=x86_64
           cp "$(ls app/build/outputs/apk/$BUILD_TYPE/*.apk | head -1)" smoke.apk
       - name: Smoke test on an emulator (opens, survives 30 s, no crash) before anyone is offered the build
         uses: reactivecircus/android-emulator-runner@v2

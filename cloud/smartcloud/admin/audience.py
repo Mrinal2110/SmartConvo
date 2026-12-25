@@ -1,4 +1,4 @@
-"""Who uses dore, for the console's Audience panel: accounts, questions per person, countries, time in app.
+"""Who uses folenzo, for the console's Audience panel: accounts, questions per person, countries, time in app.
 
 Accounts come from Firebase Auth (everyone who signed in). Questions per person come from the opt-in usage
 events (communities/usage.py) and are shown only as a spread: how many people asked 1-5, 6-20, 21-50 or more
@@ -20,7 +20,7 @@ import httpx
 from ..communities import backend
 from .analytics import QUESTION_EVENTS, SMALL
 
-log = logging.getLogger("dore.audience")
+log = logging.getLogger("folenzo.audience")
 GA4_PROPERTY = os.environ.get("SC_GA4_PROPERTY_ID", "").strip()
 BQ_PROJECT = os.environ.get("SC_FIREBASE_PROJECT", "").strip()
 BQ_DATASET = os.environ.get("SC_BQ_ANALYTICS_DATASET", "").strip()  # found by itself when empty: analytics_<id>

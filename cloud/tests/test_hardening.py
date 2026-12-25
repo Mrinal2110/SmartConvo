@@ -55,7 +55,7 @@ def test_only_so_much_is_read_from_one_file():
 
 
 @pytest.mark.parametrize("name", ["dory", "dory_support", "dory_official", "dore_help"])
-def test_nobody_can_call_themselves_dory(name):
+def test_nobody_can_call_themselves_folenzo(name):
     assert rules.handle_problem(name)
     assert rules.handle_problem(name, official=True) is None
 

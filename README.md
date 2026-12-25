@@ -1,6 +1,6 @@
-# dore
+# folenzo
 
-**Your files and hashtags, on your phone.** dore is an Android app that keeps your PDFs, Office files, spreadsheets,
+**Your files and hashtags, on your phone.** folenzo is an Android app that keeps your PDFs, Office files, spreadsheets,
 slides, books, scans and notes in one place, lets you read them or listen to them, tag them, and find posts by
 hashtag on Home. No generative AI is used, on the phone or in the cloud.
 
@@ -11,7 +11,7 @@ the unfinished answering work, were taken off GitHub on 24 December 2026. The ow
 
 ## How it works
 
-| | On the phone | In dore cloud |
+| | On the phone | In folenzo cloud |
 |---|---|---|
 | Your documents | Imported, read and stored encrypted. They leave the phone only when you post them | Only what you post |
 | Reading | PDF, DOCX, XLSX, PPTX, ODT/ODS/ODP, EPUB, RTF, DOC/XLS/PPT, TXT, CSV/TSV; OCR for scans (ML Kit, offline) | None |
@@ -28,7 +28,7 @@ The console still shows some answering numbers and settings. Nothing in this ver
 | `app/` | Android app (Jetpack Compose). `src/communitiesOn` holds Communities; `src/communitiesOff` holds no-op stubs |
 | `cloud/` | Python FastAPI service (`smartcloud/`), Firebase rules, deploy scripts, tests. See `cloud/README.md` |
 | `testdata/` | Made-up look-alike documents. Real user documents are never committed |
-| `design/` | Brand, tokens and `version.json` (one version for every dore app) |
+| `design/` | Brand, tokens and `version.json` (one version for every folenzo app) |
 | `docs/handover/CONTINUE-DORY-0.9.95.md` | **Start here to carry on:** what is built, live, designed and parked |
 | `docs/HANDOFF.md` | Full handoff: build, cloud setup, CI, product rules |
 
@@ -39,12 +39,12 @@ You need JDK 17 and the Android SDK (compileSdk 36, minSdk 26). The engine needs
 ```
 ./gradlew :engine:test                                   # engine tests
 ./gradlew :app:assembleDebug                             # offline build (emulator tests only)
-./gradlew :app:assembleDebug -Pdore.communities=true \
-   -Pdore.apiUrl=<cloud URL>                             # the build people install
+./gradlew :app:assembleDebug -Pfolenzo.communities=true \
+   -Pfolenzo.apiUrl=<cloud URL>                             # the build people install
 cd cloud && pip install -r requirements-dev.txt && python -m pytest -q tests
 ```
 
-Phones are arm64 only; emulator builds pass `-Psmartconvo.abis=x86_64`. The signed Community build is
+Phones are arm64 only; emulator builds pass `-Pfolenzo.abis=x86_64`. The signed Community build is
 published by the "Communities app build" workflow. The cloud deploys to Cloud Run (`folenzo-api`, in the
 Google project named in `cloud/project.env`) from `main`, by hand, through `deploy-cloud.yml`. See `docs/HANDOFF.md` for secrets,
 signing and the one-time GCP setup.
@@ -53,5 +53,5 @@ signing and the one-time GCP setup.
 
 - No generative AI and no GPU.
 - Documents and their text stay on the phone unless the person posts them.
-- Firebase Analytics and dore's own usage analytics are kept. No training on private documents.
+- Firebase Analytics and folenzo's own usage analytics are kept. No training on private documents.
 - Free tiers and scale-to-zero. No paid AI APIs.

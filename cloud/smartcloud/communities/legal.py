@@ -1,4 +1,4 @@
-"""The Privacy policy and the Terms (Bru, 22 Dec): first drafts, edited by admins in DoRe Console (Settings).
+"""The Privacy policy and the Terms (Bru, 22 Dec): first drafts, edited by admins in admin panel (Settings).
 
 They are public, because they are read before signing in and app stores ask for a link. The app gets the text as JSON
 (/v1/legal/privacy); a browser gets a plain page (/privacy). A line starting with "# " is a heading.

@@ -1,4 +1,4 @@
-"""DoRe Console API against the Firebase emulators: every admin route checked for each kind of caller,
+"""admin panel API against the Firebase emulators: every admin route checked for each kind of caller,
 plus moderation (soft remove, restore, dismiss), settings, the rollup, the purge and account erasure.
 
 Run:  cd cloud/firebase && firebase emulators:exec --only auth,firestore,storage \
@@ -17,7 +17,7 @@ import pytest
 
 pytestmark = pytest.mark.skipif(not os.environ.get("FIRESTORE_EMULATOR_HOST"), reason="Firebase emulators not running")
 
-PROJECT = "demo-dore"
+PROJECT = "demo-folenzo"
 os.environ.setdefault("SC_FIREBASE_PROJECT", PROJECT)
 os.environ.setdefault("SC_COMMUNITY_BUCKET", f"{PROJECT}.appspot.com")
 os.environ["SC_COMMUNITIES"] = "1"
@@ -475,26 +475,26 @@ def test_erase_account(w):
 def test_official_community_and_posts(w):
     import hashlib
     boss, mod, user = w["boss"], w["mod"], w["user"]
-    body = {"handle": "dore_guides", "name": "dore guides", "description": "How to get the most out of dore.",
+    body = {"handle": "folenzo_guides", "name": "folenzo guides", "description": "How to get the most out of folenzo.",
             "kind": "books"}
     assert mod.post("/official/communities", body).status_code == 403
     assert user.post("/official/communities", body).status_code == 403
     r = boss.post("/official/communities", body)
     assert r.status_code == 201, r.text
     com = r.json()["community"]
-    assert com["verified"] and com["handle"] == "dore_guides"
+    assert com["verified"] and com["handle"] == "folenzo_guides"
     cid = com["id"]
     d = w["be"].db.collection("communities").document(cid).get().to_dict()
     assert d["owner_uid"] == "folenzo-official" and d["official"] is True
 
     # a text update is published at once
     r = boss.post(f"/official/communities/{cid}/publications",
-                  {"title": "Welcome to dore", "kind": "text", "text": "Ask anything about your documents."})
+                  {"title": "Welcome to folenzo", "kind": "text", "text": "Ask anything about your documents."})
     assert r.status_code == 201, r.text
     assert r.json()["publication"]["status"] == "ready"
 
     # a file: draft, bytes, publish (the same checks as the app)
-    data = b"Getting started with dore.\nImport a file, then ask a question.\n"
+    data = b"Getting started with folenzo.\nImport a file, then ask a question.\n"
     meta = {"title": "Getting started", "kind": "file", "mime": "text/plain", "size": len(data),
             "sha256": hashlib.sha256(data).hexdigest(), "category": "notes"}
     r = boss.post(f"/official/communities/{cid}/publications", meta)
@@ -515,7 +515,7 @@ def test_official_community_and_posts(w):
 
     listed = boss.get("/official").json()["items"]
     mine = [x for x in listed if x["community"]["id"] == cid][0]
-    assert {p["title"] for p in mine["publications"]} == {"Welcome to dore", "Getting started"}
+    assert {p["title"] for p in mine["publications"]} == {"Welcome to folenzo", "Getting started"}
 
     # people see it: verified communities come first in Discover
     disc = user.c("GET", "/discover").json()

@@ -1,4 +1,4 @@
-"""What waits for staff: files dore couldn't understand (admins and moderators), and break-out alarms (admins only)."""
+"""What waits for staff: files folenzo couldn't understand (admins and moderators), and break-out alarms (admins only)."""
 
 from datetime import datetime, timezone
 from typing import Literal
@@ -56,7 +56,7 @@ class FileDecisionIn(BaseModel):
 
 @router.post("/waiting-files/{pid}")
 def decide_file(pid: str, body: FileDecisionIn, s: Staff = Depends(any_staff)) -> dict:
-    """post: it goes live as if dore had understood it. refuse: it is removed, and kept for 30 days like any removed
+    """post: it goes live as if folenzo had understood it. refuse: it is removed, and kept for 30 days like any removed
     post, so it can be put back in this list. The person who posted it is told either way."""
     db = backend.get().db
     fs = _fs()

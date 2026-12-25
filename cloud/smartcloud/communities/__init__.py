@@ -1,4 +1,4 @@
-"""DoRe Communities: publishers share documents, followers read, listen and ask about them on their own
+"""folenzo Communities: publishers share documents, followers read, listen and ask about them on their own
 phones, and a relevant question a publication can't answer goes privately to the publisher.
 
 Same Cloud Run service and Firebase project as the answer helper. The app never writes to Firestore or

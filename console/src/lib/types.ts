@@ -36,7 +36,7 @@ export type ReportItem = {
   photo_url?: string | null;
 };
 
-/** A post dore couldn't understand. Nobody but its poster and staff can see it until staff decide. */
+/** A post folenzo couldn't understand. Nobody but its poster and staff can see it until staff decide. */
 export type WaitingFile = {
   id: string; title: string; description: string; kind: string; reason: "cant_open" | "unknown_type"; since: string;
   community_name: string | null; files: { index: number; name: string; mime: string | null; size: number | null }[];
@@ -234,7 +234,7 @@ export type TickRow = {
 export type Used = Partial<Record<"reads" | "writes" | "dbsize" | "down" | "store" | "dops" | "uops" | "cpu" | "req", number | null>>;
 export type Capacity = {
   connected: boolean; google: Used;
-  /** What dore counts itself. */
+  /** What folenzo counts itself. */
   ours: { files: number; bytes: number; bytes_30_days: number; people: number; accounts: number };
   at: string; day_from: string; month_from: string;
 };

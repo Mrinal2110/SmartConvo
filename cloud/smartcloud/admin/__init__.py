@@ -1,4 +1,4 @@
-"""DoRe Console API: analytics, moderation, accounts and settings for DoRe staff, under /v1/admin.
+"""admin panel API: analytics, moderation, accounts and settings for folenzo staff, under /v1/admin.
 
 Runs as its own Cloud Run service (folenzo-admin-api, SC_APP=smartcloud.admin_app:app), so the public app API
 never carries these routes. Firebase Hosting serves the console and rewrites /v1/admin/** here.

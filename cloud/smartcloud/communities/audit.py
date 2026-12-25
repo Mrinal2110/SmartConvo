@@ -1,4 +1,4 @@
-"""Append-only record of every staff action (DoRe Console and the in-app moderation endpoint).
+"""Append-only record of every staff action (admin panel and the in-app moderation endpoint).
 
 Written only by the server; no endpoint edits or deletes an entry. Kept for a year (Firestore TTL on
 expire_at). Entries name items and accounts by id, never by content, and never carry an email address.

@@ -17,7 +17,7 @@ import io
 import sys
 from datetime import datetime, timedelta, timezone
 
-DEMO_UID = "dore-demo"
+DEMO_UID = "demo-folenzo"
 MAX_FOLLOWERS = 50
 
 # (handle, name, kind, description, verified, follow, posts). A post is (title, kind, category, description, body).
@@ -561,7 +561,7 @@ def people(username: str, be=None) -> dict:
         if not db.collection("users").document(uid).get().exists:
             made["people"] += 1
         db.collection("users").document(uid).set({"name": full, "username": uname, "demo": True,
-                                                  "bio": "Made-up person for testing dore.", "created_at": _now()}, merge=True)
+                                                  "bio": "Made-up person for testing folenzo.", "created_at": _now()}, merge=True)
         db.collection("handles").document(uname).set({"user_uid": uid, "demo": True, "created_at": _now()})
         if i < len(owned):
             db.collection("communities").document(owned[i]).update({"owner_uid": uid})

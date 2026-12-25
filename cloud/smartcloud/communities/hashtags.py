@@ -253,7 +253,7 @@ def pick(title: str, description: str, blocks: list[dict], hidden: frozenset[str
 
 def of_post(p: dict, blocks: list[dict], hidden: frozenset[str] | set[str] = frozenset()) -> list[str]:
     """A post's hashtags: the person's own one first ("my_hashtag", already folded and checked when it was made), then
-    the ones they confirmed or typed, or dore's own picks from it when none were."""
+    the ones they confirmed or typed, or folenzo's own picks from it when none were."""
     mine = p.get("my_hashtag")
     listed = own([t for t in p.get("own_hashtags") or [] if t != mine], hidden) or pick(p.get("title", ""), p.get("description", ""), blocks, hidden)
     # Their own #tech stays theirs, and the post is found under #technology as well.

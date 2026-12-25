@@ -131,7 +131,7 @@ def test_a_role_isnt_given_to_an_unconfirmed_address(w):  # noqa: F811
 def test_the_database_is_shut_to_a_browser(w):  # noqa: F811
     """Straight at the database and past the server, with a real sign-in: also an admin's."""
     import os
-    at = f"http://{os.environ['FIRESTORE_EMULATOR_HOST']}/v1/projects/demo-dore/databases/(default)/documents"
+    at = f"http://{os.environ['FIRESTORE_EMULATOR_HOST']}/v1/projects/demo-folenzo/databases/(default)/documents"
     role = {"fields": {"role": {"stringValue": "admin"}, "active": {"booleanValue": True}}}
     for p in (w["user"], w["boss"]):
         assert httpx.get(f"{at}/staff/{w['boss'].uid}", headers=p.h()).status_code == 403

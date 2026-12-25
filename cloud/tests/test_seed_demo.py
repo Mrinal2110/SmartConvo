@@ -7,7 +7,7 @@ import pytest
 
 pytestmark = pytest.mark.skipif(not os.environ.get("FIRESTORE_EMULATOR_HOST"), reason="Firebase emulators not running")
 
-PROJECT = "demo-dore"
+PROJECT = "demo-folenzo"
 os.environ.setdefault("SC_FIREBASE_PROJECT", PROJECT)
 os.environ.setdefault("SC_COMMUNITY_BUCKET", f"{PROJECT}.appspot.com")
 

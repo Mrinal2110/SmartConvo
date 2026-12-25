@@ -196,7 +196,7 @@ function Groups({ list, by, bulk }: { list: Item[]; by: By; bulk: ReturnType<typ
   );
 }
 
-/** How full and how fast dore is, in four numbers. Each opens its own page. */
+/** How full and how fast folenzo is, in four numbers. Each opens its own page. */
 function Strip() {
   const c = useCapacity(), sp = useSpeed(7).data;
   const d = c.data?.data, top = c.data?.rows.find((r) => r.full !== null);

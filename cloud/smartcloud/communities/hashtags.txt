@@ -1,4 +1,4 @@
-# Dory's one shared list of hashtags. The words after the colon make Dory suggest it.
+# folenzo's one shared list of hashtags. The words after the colon make folenzo suggest it.
 # "hashtag: words that suggest it". Words are lowercase and singular; a line in [brackets] starts a group.
 # The app has the same file (engine/src/main/resources/hashtags.txt); cloud/tests/test_hashtags.py keeps the two equal.
 [Kinds of work]

@@ -23,7 +23,7 @@ jobs:
           (cd cloud/firebase/rules-test && npm install --no-audit --no-fund)
       - name: Security rules (direct phone access, fake accounts)
         working-directory: cloud/firebase
-        run: firebase emulators:exec --project demo-dore-rules --only firestore,storage "cd rules-test && node --test rules.test.mjs"
-      - name: Server authorization (Communities roles, and DoRe Console staff roles)
+        run: firebase emulators:exec --project demo-folenzo-rules --only firestore,storage "cd rules-test && node --test rules.test.mjs"
+      - name: Server authorization (Communities roles, and admin panel staff roles)
         working-directory: cloud/firebase
-        run: firebase emulators:exec --project demo-dore --only auth,firestore,storage "cd .. && python -m pytest -v tests/test_communities.py tests/test_admin.py"
+        run: firebase emulators:exec --project demo-folenzo --only auth,firestore,storage "cd .. && python -m pytest -v tests/test_communities.py tests/test_admin.py"

@@ -1,4 +1,4 @@
-"""Demo data from DoRe Console: count, load and remove the made-up Community data (cloud/tools/seed_demo.py).
+"""Demo data from admin panel: count, load and remove the made-up Community data (cloud/tools/seed_demo.py).
 
 Everything it makes is tagged demo=true and skipped by the learning loop. Big jobs run in steps of about 40
 seconds: each call does what fits and says whether it is done, and the Console calls again until it is.

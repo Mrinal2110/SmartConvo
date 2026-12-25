@@ -22,7 +22,7 @@ RESERVED = {
 
 # Files a post can carry, by the type the phone declares; the value is also the ending a download gets. The bytes are
 # checked too (sniff), never only the name.
-UNKNOWN = "application/octet-stream"  # a kind dore doesn't know: a person at dore looks at it before it goes live
+UNKNOWN = "application/octet-stream"  # a kind folenzo doesn't know: a person at folenzo looks at it before it goes live
 MIME = {
     "application/pdf": "pdf",
     "text/plain": "txt",

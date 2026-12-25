@@ -57,7 +57,7 @@ def test_everything_reads_the_name_of_today(monkeypatch):
     page = legal.page("privacy", config.DEFAULTS["legal"]["privacy"])
     assert "Privacy policy · Tom &amp; Jo" in page and "{name}" not in page and "what Tom &amp; Jo collects" in page
     assert 'd="M0 0h9v9z"' in brand.svg() and 'aria-label="Tom &amp; Jo"' in brand.svg()
-    assert rules.handle_problem("tomjo_help") and rules.handle_problem("folenzo_help") and rules.handle_problem("dore_help")
+    assert rules.handle_problem("tomjo_help") and rules.handle_problem("folenzo_help") and rules.handle_problem("folenzo_help")
     assert rules.handle_problem("tomato") is None
 
 

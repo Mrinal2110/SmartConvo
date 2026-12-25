@@ -1,4 +1,4 @@
-"""dore's own content, posted from the DoRe Console: official communities and what they publish.
+"""folenzo's own content, posted from the admin panel: official communities and what they publish.
 
 Official communities are owned by one shared system account (OFFICIAL_UID), so every Console admin can manage
 them, are verified from the start (Discover lists verified communities first) and skip the daily limits that
@@ -6,7 +6,7 @@ keep people's own posting in check. Everything else goes through the same code a
 handle rules, file checks (size, SHA-256, real file type), text extraction and the follower notification.
 
 Staff can also post as themselves (Master, 23 Dec): then it goes on that admin's own page, like a post from their phone,
-with the tick admins always have. Which admin posted something as dore stands only in the audit log.
+with the tick admins always have. Which admin posted something as folenzo stands only in the audit log.
 
 Posting a file takes three calls, like the app: create the draft (title, mime, size, sha256), send the bytes (and what a
 web page brings along), publish. A text update is created and published in one go.
@@ -42,7 +42,7 @@ def _official() -> Caller:
 
 
 def _poster(db, cid: str, s: Staff) -> Caller:
-    """Who a post in [cid] is by: dore for its own communities, the admin for their own page. No other place is open."""
+    """Who a post in [cid] is by: folenzo for its own communities, the admin for their own page. No other place is open."""
     if cid == ownpage.page_id(s.uid):
         return Caller(s.uid, anonymous=False, moderator=True, official=True)
     d = db.collection("communities").document(cid).get().to_dict()

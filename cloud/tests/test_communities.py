@@ -1,4 +1,4 @@
-"""DoRe Communities against the Firebase emulators (Auth, Firestore, Storage), with fake accounts:
+"""folenzo Communities against the Firebase emulators (Auth, Firestore, Storage), with fake accounts:
 owner, admin, follower, stranger, a second community's owner, a guest (anonymous) and a moderator.
 
 Run:  cd cloud/firebase && firebase emulators:exec --only auth,firestore,storage \
@@ -17,7 +17,7 @@ import pytest
 
 pytestmark = pytest.mark.skipif(not os.environ.get("FIRESTORE_EMULATOR_HOST"), reason="Firebase emulators not running")
 
-PROJECT = "demo-dore"
+PROJECT = "demo-folenzo"
 os.environ.setdefault("SC_FIREBASE_PROJECT", PROJECT)
 os.environ["SC_COMMUNITIES"] = "1"
 os.environ["SC_SIGN_IN_PROVIDERS"] = "google.com,password"  # the emulator accounts use email + password
@@ -661,10 +661,10 @@ def test_app_latest_needs_sign_in_and_returns_a_signed_link(env, world):
     be.delete_blob("app/latest.json")
     assert world["follower"].get("/app/latest").status_code == 404
     apk = b"PK fake apk"
-    be.write_blob("app/dore-0.9.3-41.apk", apk, "application/vnd.android.package-archive")
+    be.write_blob("app/folenzo-0.9.3-41.apk", apk, "application/vnd.android.package-archive")
     be.write_blob("app/latest.json", _json.dumps({
         "build": 41, "version_name": "0.9.3", "commit": "abcdef1234567890", "sha256": hashlib.sha256(apk).hexdigest(),
-        "size": len(apk), "path": "app/dore-0.9.3-41.apk"}).encode(), "application/json")
+        "size": len(apk), "path": "app/folenzo-0.9.3-41.apk"}).encode(), "application/json")
     r = world["follower"].get("/app/latest")
     assert r.status_code == 200, r.text
     j = r.json()
@@ -672,7 +672,7 @@ def test_app_latest_needs_sign_in_and_returns_a_signed_link(env, world):
     assert "path" not in j
     # The testers' QR link: no sign-in, straight to the newest APK.
     g = client.get("/get", follow_redirects=False)
-    assert g.status_code == 302 and "dore-0.9.3-41.apk" in g.headers["location"]
+    assert g.status_code == 302 and "folenzo-0.9.3-41.apk" in g.headers["location"]
 
 
 # ------------------------------------------------------------------ round 1 (20 Dec): bulb, repost, several files

@@ -1,4 +1,4 @@
-# dore's server: CPU only, no AI model. Runs on Cloud Run (scale to zero) or any small Linux VM.
+# folenzo's server: CPU only, no AI model. Runs on Cloud Run (scale to zero) or any small Linux VM.
 FROM python:3.13-slim
 
 WORKDIR /srv

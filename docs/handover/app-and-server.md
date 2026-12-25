@@ -47,7 +47,7 @@ Next steps, in order, each with the owner's yes: merge, put the server live (bef
 - `ChatParts.kt`: the chat menu has Read file and Clear chat. Rename and Post to Community moved to a long press in My Space.
 - `Account.kt`: Continue with Google only, with a quiet link for older email accounts.
 - `PublicationPage.kt`: `pieces()` shows tables in the reader.
-- `InstallCode.kt` and `BuildConfig.INSTALL_CODE` (`-Pdore.installCode`): counting only.
+- `InstallCode.kt` and `BuildConfig.INSTALL_CODE` (`-Pfolenzo.installCode`): counting only.
 
 - The engine's lists are packed at build time (`engine/build.gradle.kts` and `engine/knowledge/Packed.kt` must match). The
   readable files stay in `engine/src/main/resources/knowledge`.
@@ -83,6 +83,6 @@ The made-up people, communities and posts were removed on 22 December (`seed-dem
 
 ## How to test
 
-- App: `./gradlew :app:testDebugUnitTest -Pdore.communities=true`. Screens are drawn to `app/build/screens/`.
+- App: `./gradlew :app:testDebugUnitTest -Pfolenzo.communities=true`. Screens are drawn to `app/build/screens/`.
 - Server: the Firestore and Storage emulators, then `pytest` in `cloud/` (see `.github/workflows/communities.yml`).
 - Known and unrelated: `test_seed_demo` can fail at random.

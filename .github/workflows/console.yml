@@ -1,8 +1,8 @@
-name: DoRe Console (web)
+name: admin panel (web)
 
 on:
   push:
-    branches: [ main, dore/beta, "claude/**" ]
+    branches: [ main, "claude/**" ]
     paths: [ "console/**", "design/tokens.json", ".github/workflows/console.yml" ]
   pull_request:
     paths: [ "console/**", "design/tokens.json", ".github/workflows/console.yml" ]

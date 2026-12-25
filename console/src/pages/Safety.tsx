@@ -1,4 +1,4 @@
-// Files dore couldn't understand, and posted code that tried to leave its box.
+// Files folenzo couldn't understand, and posted code that tried to leave its box.
 import { File } from "../components/File";
 import { Drawer, KV } from "../components/ui";
 import { useModeration, useRoom } from "../lib/desk";

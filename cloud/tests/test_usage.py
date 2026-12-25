@@ -17,7 +17,7 @@ emulators = pytest.mark.skipif(not os.environ.get("FIRESTORE_EMULATOR_HOST"), re
 
 
 def _server_events():
-    os.environ.setdefault("SC_FIREBASE_PROJECT", "demo-dore")
+    os.environ.setdefault("SC_FIREBASE_PROJECT", "demo-folenzo")
     from smartcloud.communities import usage
     return usage
 
@@ -27,7 +27,7 @@ def _server_events():
 def test_contract_server_and_android_use_the_same_event_names():
     contract = json.loads((ROOT / "design/analytics.json").read_text())
     names = [e["name"] for e in contract["events"]]
-    kotlin = (ROOT / "app/src/main/java/app/smartconvo/communities/Event.kt").read_text()
+    kotlin = (ROOT / "app/src/main/java/com/folenzo/app/communities/Event.kt").read_text()
     body = re.search(r"enum class Event \{(.*?)[;}]", kotlin, re.S).group(1)
     android = [n.strip().lower() for n in body.split(",") if n.strip()]
     assert names == android, "Android Event enum and design/analytics.json differ"

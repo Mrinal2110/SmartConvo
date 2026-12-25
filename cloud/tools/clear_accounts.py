@@ -1,4 +1,4 @@
-"""Clears the test data before real use (Bru, 22 Dec 2026): every account that isn't an admin of DoRe Console, with all it
+"""Clears the test data before real use (Bru, 22 Dec 2026): every account that isn't an admin of admin panel, with all it
 made, and all made-up demo data. Admin accounts keep everything they made themselves.
 
     python -m tools.clear_accounts list          # counts only, changes nothing

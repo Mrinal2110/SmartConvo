@@ -1,5 +1,5 @@
 """Who gets in where: the details a person registers with, the lock on Home, and the permission for Community
-("dore feed lock plan", 21 Dec; Bru 22 Dec: keep what Google gives, ask only for what is missing).
+("folenzo feed lock plan", 21 Dec; Bru 22 Dec: keep what Google gives, ask only for what is missing).
 
 Everything here waits behind one switch, config/switches "premium_gate". Off: nobody is refused. On:
   Home       shows the newest posts, up to config/access "preview_posts", to anyone signed in; the rest opens once
@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import require_app
 from . import backend, config, rules
-from .api import Caller, _dore_admin, _fs, _now, _profile, caller
+from .api import Caller, _folenzo_admin, _fs, _now, _profile, caller
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
@@ -82,7 +82,7 @@ def problems(d: dict) -> dict[str, str]:
 
 def register(db, c: Caller, me: dict) -> dict:
     """The person's registration. Made the first time they are seen, from what the sign-in gives (name and email) and
-    what they already told dore. The Google photo is not kept."""
+    what they already told folenzo. The Google photo is not kept."""
     have = me.get("registration")
     if have:
         return have
@@ -111,7 +111,7 @@ def place_of(me: dict) -> str | None:
 
 @router.get("/me/details")
 def my_details(c: Caller = Depends(caller)) -> dict:
-    """"Open your feed": what dore already has, to confirm, and which boxes are still empty."""
+    """"Open your feed": what folenzo already has, to confirm, and which boxes are still empty."""
     db = backend.get().db
     me = db.collection("users").document(c.uid).get().to_dict() or {}
     return {**details_out(register(db, c, me)), "states": list(STATES), "show_place": me.get("show_place") is True}
@@ -207,7 +207,7 @@ def preview_limit(db, c: Caller) -> int | None:
     if not config.get("switches")["premium_gate"]:
         return None
     limit = plan(db.collection("users").document(c.uid).get().to_dict() or {})["preview_posts"]
-    return None if limit is None or _dore_admin(db, c) else limit
+    return None if limit is None or _folenzo_admin(db, c) else limit
 
 
 def take_preview(db, uid: str, pids: list[str], limit: int) -> set[str]:
@@ -287,7 +287,7 @@ def check(request: Request, c: Caller = Depends(caller)) -> None:
     now = plan(db.collection("users").document(c.uid).get().to_dict() or {})
     if key in PREVIEW_POST and (now["details"] or _shown(db, c.uid, request.path_params["pid"])):
         return
-    if now["details"] or _dore_admin(db, c):
+    if now["details"] or _folenzo_admin(db, c):
         return
     raise HTTPException(403, detail={"code": "details_needed", "message": "open your feed first: a few details are missing"})
 

@@ -1,4 +1,4 @@
-"""Settings staff can change from DoRe Console without a deploy: moderation thresholds, pause switches and the
+"""Settings staff can change from admin panel without a deploy: moderation thresholds, pause switches and the
 Home's look.
 
 Stored in Firestore config/moderation, config/switches and config/home, written only by the admin API. Every instance
@@ -48,10 +48,10 @@ DEFAULTS = {
     "legal": {"privacy": PRIVACY, "terms": TERMS},
     # With the lock on: how many of the newest posts Home shows before the person gives their details (Bru, 22 Dec).
     "access": {"preview_posts": 20},
-    # Motion outside Home (Master 20 Dec): dore's chat answers, the paper-plane upload drawer and My Space rows.
+    # Motion outside Home (Master 20 Dec): folenzo's chat answers, the paper-plane upload drawer and My Space rows.
     # Sent to every app with the Home look; phones with animations turned off skip the motion either way.
     "motion": {
-        "type_on": True,             # dore's chat answers type in letter by letter (off = they appear at once)
+        "type_on": True,             # folenzo's chat answers type in letter by letter (off = they appear at once)
         "type_lps": 45,              # letters a second
         "type_max_ms": 1800,         # long answers speed up so typing never takes longer than this
         "plane_ms": 900,             # the paper plane's glide from one step to the next
@@ -88,7 +88,7 @@ DEFAULTS = {
         "preload": 4,            # posts before the end when the next page loads ("Loading more" spinner)
         "pull_refresh": True,    # pull down at the top to reload
         "pull_dp": 60,           # how far to pull before it reloads
-        "hide_head": True,       # the top bar (+ keywords, dore., chat, bell) hides on scroll down
+        "hide_head": True,       # the top bar (+ keywords, folenzo., chat, bell) hides on scroll down
         "hide_after_dp": 60,     # ...once the feed has scrolled this far
         "show_again_dp": 4,      # ...and comes back after this much scroll up
         "keyword_chips": True,   # the reader's keywords at the left and right edges ("LEDs"): the only things that light up

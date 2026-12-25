@@ -114,7 +114,7 @@ def _delete_query(db, query, limit: int = 5000) -> int:
 
 
 def erase(uid: str) -> dict:
-    """Deletes an account and everything DoRe holds about it on the server (DPDP Act / GDPR erasure).
+    """Deletes an account and everything folenzo holds about it on the server (DPDP Act / GDPR erasure).
 
     Removes: Firebase Auth user, users/{uid} and its inbox, usage events, follows (follower counts fixed),
     the person's own notes and reports, push tokens, and the communities they own with all their

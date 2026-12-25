@@ -1,4 +1,4 @@
-"""/v1/admin: the DoRe Console API. Every route names the roles it allows (auth.py); every change is audited.
+"""/v1/admin: the admin panel API. Every route names the roles it allows (auth.py); every change is audited.
 
 Errors follow the Communities pattern: 401 sign in (again), 403 not allowed, 404 missing, 409 conflict,
 422 invalid. Messages are short and generic; nothing internal is echoed back.

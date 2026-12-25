@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android 12+ launch frame: plain launch black, no icon, so the animated dore wordmark follows without a flash. -->
-    <style name="Theme.SmartConvo" parent="android:Theme.Material.Light.NoActionBar">
+    <!-- Android 12+ launch frame: plain launch black, no icon, so the animated folenzo wordmark follows without a flash. -->
+    <style name="Theme.Folenzo" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/folenzo_bg</item>
         <item name="android:windowSplashScreenBackground">@color/launch_black</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/transparent</item>

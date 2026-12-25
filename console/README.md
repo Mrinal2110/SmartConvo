@@ -1,10 +1,10 @@
-# dore admin panel
+# folenzo admin panel
 
-The staff-only web app for dore: people and access, reports, posts, app settings and numbers.
+The staff-only web app for folenzo: people and access, reports, posts, app settings and numbers.
 
 | Page | Who |
 | --- | --- |
-| Post (an article, a file or a code pin, as dore or as yourself) | admin |
+| Post (an article, a file or a code pin, as folenzo or as yourself) | admin |
 | Waiting (files to check, reports, tick requests; alarms from posted code are for admins) | admin, moderator |
 | People: Give access, Find a person, Groups, QR code | admin |
 | Content: Posts, Communities, Hashtags, Ticks | admin, moderator |

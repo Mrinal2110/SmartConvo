@@ -30,11 +30,11 @@ sourceSets["test"].resources.srcDir(rootProject.file("testdata"))
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
-    systemProperty("smartconvo.debugPdf", providers.gradleProperty("smartconvo.debugPdf").getOrElse(""))
-    systemProperty("smartconvo.probeQ", providers.gradleProperty("smartconvo.probeQ").getOrElse(""))
-    systemProperty("smartconvo.debugPage", providers.gradleProperty("smartconvo.debugPage").getOrElse("1"))
-    systemProperty("smartconvo.layout", providers.gradleProperty("smartconvo.layout").getOrElse(""))
-    testLogging.showStandardStreams = providers.gradleProperty("smartconvo.showTestOutput").isPresent
+    systemProperty("folenzo.debugPdf", providers.gradleProperty("folenzo.debugPdf").getOrElse(""))
+    systemProperty("folenzo.probeQ", providers.gradleProperty("folenzo.probeQ").getOrElse(""))
+    systemProperty("folenzo.debugPage", providers.gradleProperty("folenzo.debugPage").getOrElse("1"))
+    systemProperty("folenzo.layout", providers.gradleProperty("folenzo.layout").getOrElse(""))
+    testLogging.showStandardStreams = providers.gradleProperty("folenzo.showTestOutput").isPresent
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 

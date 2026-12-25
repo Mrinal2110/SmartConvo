@@ -65,7 +65,7 @@ function fills(key: FreeKey, used: number, c: Capacity): string {
 
 export function rows(c: Capacity): CapRow[] {
   return KEYS.map((key) => {
-    // Files and people are counted by dore too, so those two never wait for Google.
+    // Files and people are counted by folenzo too, so those two never wait for Google.
     const used = key === "mau" ? c.ours.people : c.google[key] ?? (key === "store" ? c.ours.bytes : null);
     return { ...FREE[key], key, used, full: used === null ? null : used / FREE[key].cap * 100, when: used === null ? "" : fills(key, used, c) };
   }).sort((a, b) => (b.full ?? -1) - (a.full ?? -1));

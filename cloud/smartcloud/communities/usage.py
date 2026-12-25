@@ -1,4 +1,4 @@
-"""Opt-in usage analytics for every DoRe app (Android, iOS, Windows), one contract: design/analytics.json.
+"""Opt-in usage analytics for every folenzo app (Android, iOS, Windows), one contract: design/analytics.json.
 
 The apps send fixed event names only, and only after the person turns "Share usage stats" on. Each event
 is kept for SC_USAGE_DAYS (Firestore TTL on expire_at), counted per day and platform in usage_daily, and
@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from . import backend, config
 from .api import Caller, _counter_ref, _fs, _now, caller, moderator, router
 
-log = logging.getLogger("dore.usage")
+log = logging.getLogger("folenzo.usage")
 
 # Same list, same order as design/analytics.json and the Android Event enum (checked by tests/test_usage.py).
 EVENTS = (
@@ -124,7 +124,7 @@ def usage(body: UsageIn, c: Caller = Depends(caller)) -> dict:
     wrong = next((w for w in (bad_props(e.name, e.props) for e in body.events) if w), None)
     if wrong:
         raise HTTPException(422, f"unknown prop: {wrong}")
-    if config.get("switches")["usage_paused"]:  # paused from DoRe Console: accept and drop, apps stay quiet
+    if config.get("switches")["usage_paused"]:  # paused from admin panel: accept and drop, apps stay quiet
         return {"accepted": 0, "paused": True}
     db, fs = backend.get().db, _fs()
     now = time.time()

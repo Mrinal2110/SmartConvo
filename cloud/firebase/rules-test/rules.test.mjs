@@ -12,7 +12,7 @@ const asGuest = (uid) => env.authenticatedContext(uid, { firebase: { sign_in_pro
 
 before(async () => {
   env = await initializeTestEnvironment({
-    projectId: "demo-dore-rules",
+    projectId: "demo-folenzo-rules",
     firestore: { rules: readFileSync("../firestore.rules", "utf8") },
     storage: { rules: readFileSync("../storage.rules", "utf8") },
   });

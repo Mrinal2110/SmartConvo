@@ -1,4 +1,4 @@
-"""The tick of a person. Off for everyone, except dore and its admins (Master, 23 Dec). A person applies, staff look at
+"""The tick of a person. Off for everyone, except folenzo and its admins (Master, 23 Dec). A person applies, staff look at
 the details they registered with, and only a yes from staff shows it (admin/ticks.py).
 
 It is stored where a community's tick is: "verified" on the person's own page (ownpage.py) and on every post there, so
@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import require_app
 from . import backend, ownpage
-from .api import Caller, _dore_admin, _fs, _now, _profile, caller, full_account
+from .api import Caller, _folenzo_admin, _fs, _now, _profile, caller, full_account
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 AGAIN_DAYS = 7  # after "not now", before the same person can ask once more
@@ -44,7 +44,7 @@ def has(db, uid: str) -> bool:
 
 
 def _state(db, c: Caller) -> str:
-    if has(db, c.uid) or _dore_admin(db, c):
+    if has(db, c.uid) or _folenzo_admin(db, c):
         return "on"
     asked = db.collection("tick_requests").document(c.uid).get().to_dict()
     return "off" if not asked else "later" if asked.get("later_at") else "asked"

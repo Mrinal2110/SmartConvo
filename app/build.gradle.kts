@@ -7,11 +7,11 @@ plugins {
 }
 
 /*
- * DoRe Communities is OFF by default: the normal APK stays offline-only (no INTERNET permission, no
- * Firebase). Build it in with -Pdore.communities=true. Firebase app ids come from app/google-services.json
- * (public ids, no secrets) when present; the API address from -Pdore.apiUrl=https://...
+ * folenzo Communities is OFF by default: the normal APK stays offline-only (no INTERNET permission, no
+ * Firebase). Build it in with -Pfolenzo.communities=true. Firebase app ids come from app/google-services.json
+ * (public ids, no secrets) when present; the API address from -Pfolenzo.apiUrl=https://...
  */
-val communities = (findProperty("dore.communities") as String?) == "true"
+val communities = (findProperty("folenzo.communities") as String?) == "true"
 val firebaseIds: Map<String, String> = run {
     val f = file("google-services.json")
     if (!communities || !f.exists()) return@run emptyMap()
@@ -29,24 +29,24 @@ val firebaseIds: Map<String, String> = run {
         "APP_ID" to (client["client_info"] as Map<*, *>)["mobilesdk_app_id"].toString(),
         "API_KEY" to ((client["api_key"] as List<Map<*, *>>).first()["current_key"]).toString(),
         // The web client id (public, it ships inside every APK); a file downloaded before Google
-        // sign-in was turned on has none, so -Pdore.webClientId can supply it.
+        // sign-in was turned on has none, so -Pfolenzo.webClientId can supply it.
         "WEB_CLIENT_ID" to ((oauth.firstOrNull { it["client_type"].toString() == "3" }?.get("client_id") ?: "").toString()
-            .ifEmpty { (findProperty("dore.webClientId") as String?).orEmpty() }),
+            .ifEmpty { (findProperty("folenzo.webClientId") as String?).orEmpty() }),
     )
 }
 
 /*
  * User decision 2026-12-15: the app opens only after Google sign-in, no skip. A release APK must therefore
  * be the Communities build with its Firebase ids and web client id. The offline build stays for the
- * emulator tests and CI's release check only (-Pdore.offlineCheck=true).
+ * emulator tests and CI's release check only (-Pfolenzo.offlineCheck=true).
  */
-val offlineCheck = (findProperty("dore.offlineCheck") as String?) == "true"
+val offlineCheck = (findProperty("folenzo.offlineCheck") as String?) == "true"
 tasks.matching { it.name in setOf("assembleRelease", "bundleRelease", "packageRelease") }.configureEach {
     doFirst {
         if (!offlineCheck) check(communities && firebaseIds["APP_ID"].orEmpty().isNotEmpty() && firebaseIds["WEB_CLIENT_ID"].orEmpty().isNotEmpty()
-            && (findProperty("dore.apiUrl") as String?).orEmpty().isNotEmpty()) {
-            "A release APK needs Google sign-in: build with -Pdore.communities=true, app/google-services.json, " +
-                "-Pdore.webClientId and -Pdore.apiUrl (or -Pdore.offlineCheck=true for CI's offline check)."
+            && (findProperty("folenzo.apiUrl") as String?).orEmpty().isNotEmpty()) {
+            "A release APK needs Google sign-in: build with -Pfolenzo.communities=true, app/google-services.json, " +
+                "-Pfolenzo.webClientId and -Pfolenzo.apiUrl (or -Pfolenzo.offlineCheck=true for CI's offline check)."
         }
     }
 }
@@ -80,10 +80,10 @@ val communitiesManifest: File = layout.buildDirectory.file("generated/communitie
             // Crash reports wait on the phone until the person says yes (CrashReports.kt).
             "        <meta-data android:name=\"firebase_crashlytics_collection_enabled\" android:value=\"false\" />\n" +
             // Draws other people's PDFs in a process with no rights of its own.
-            "        <service android:name=\"app.smartconvo.communities.PdfDrawing\" android:exported=\"false\" android:isolatedProcess=\"true\" android:process=\":pdf\" />\n" +
+            "        <service android:name=\"com.folenzo.app.communities.PdfDrawing\" android:exported=\"false\" android:isolatedProcess=\"true\" android:process=\":pdf\" />\n" +
             // Deletes what the person deleted, also with the app closed. Only Android itself may start it.
-            "        <service android:name=\"app.smartconvo.communities.RemovalJob\" android:exported=\"false\" android:permission=\"android.permission.BIND_JOB_SERVICE\" />\n" +
-            "        <service android:name=\"app.smartconvo.communities.PushService\" android:exported=\"false\">\n" +
+            "        <service android:name=\"com.folenzo.app.communities.RemovalJob\" android:exported=\"false\" android:permission=\"android.permission.BIND_JOB_SERVICE\" />\n" +
+            "        <service android:name=\"com.folenzo.app.communities.PushService\" android:exported=\"false\">\n" +
                 "            <intent-filter><action android:name=\"com.google.firebase.MESSAGING_EVENT\" /></intent-filter>\n" +
                 "        </service>\n    </application>",
         )
@@ -111,7 +111,7 @@ val communitiesManifest: File = layout.buildDirectory.file("generated/communitie
  */
 val crashRes: File = layout.buildDirectory.dir("generated/crashRes").get().asFile.also { dir ->
     if (!communities) return@also
-    val seed = "folenzo-" + file("../design/version.json").readText().hashCode() + "-" + (findProperty("dore.buildNumber") ?: "local")
+    val seed = "folenzo-" + file("../design/version.json").readText().hashCode() + "-" + (findProperty("folenzo.buildNumber") ?: "local")
     val id = MessageDigest.getInstance("MD5").digest(seed.toByteArray()).joinToString("") { "%02x".format(it) }
     val out = File(dir, "values/crash_mapping.xml")
     val text = """<?xml version="1.0" encoding="utf-8"?>
@@ -129,66 +129,66 @@ val crashRes: File = layout.buildDirectory.dir("generated/crashRes").get().asFil
 }
 
 android {
-    namespace = "app.smartconvo"
+    namespace = "com.folenzo.app"
     compileSdk = 36
 
     defaultConfig {
         applicationId = "com.folenzo.app"
         minSdk = 26
         targetSdk = 36
-        // One version for every DoRe app: design/version.json ("dore beta 0.8.0").
+        // One version for every folenzo app: design/version.json ("folenzo beta 0.8.0").
         @Suppress("UNCHECKED_CAST")
         val shared = groovy.json.JsonSlurper().parse(rootProject.file("design/version.json")) as Map<String, Any?>
         versionCode = (shared["versionCode"] as Number).toInt()
         versionName = shared["versionName"].toString()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         fun quoted(v: String?) = "\"" + (v ?: "").replace("\\", "").replace("\"", "") + "\""
-        // Beta builds start with "Phone and dore cloud" selected. Set dore.betaCloudDefault=false before public launch
+        // Beta builds start with "Phone and folenzo cloud" selected. Set folenzo.betaCloudDefault=false before public launch
         // so neither storage choice is preselected (DPDP).
-        buildConfigField("boolean", "BETA_CLOUD_DEFAULT", (findProperty("dore.betaCloudDefault") as String? ?: "true"))
+        buildConfigField("boolean", "BETA_CLOUD_DEFAULT", (findProperty("folenzo.betaCloudDefault") as String? ?: "true"))
         // Tester builds: CI passes its run number, so Settings > Check for updates can tell builds of one version apart.
-        buildConfigField("int", "BUILD_NUMBER", ((findProperty("dore.buildNumber") as String?)?.toIntOrNull() ?: 0).toString())
+        buildConfigField("int", "BUILD_NUMBER", ((findProperty("folenzo.buildNumber") as String?)?.toIntOrNull() ?: 0).toString())
         // App Check in release builds: "play" (Play Integrity, for copies installed from Google Play) or "off"
         // (sideloaded tester builds, which Play Integrity can't vouch for; the cloud must stay in monitor mode).
-        buildConfigField("String", "APP_CHECK", quoted((findProperty("dore.appCheck") as String?) ?: "play"))
+        buildConfigField("String", "APP_CHECK", quoted((findProperty("folenzo.appCheck") as String?) ?: "play"))
         // "plain" in the app behind the QR code, so installs can be counted; empty in a local build. It opens nothing.
-        buildConfigField("String", "INSTALL_CODE", quoted((findProperty("dore.installCode") as String?)))
-        buildConfigField("String", "DORE_API_URL", quoted(findProperty("dore.apiUrl") as String?))
-        // Where shared links point: the site's own address (-Pdore.publicUrl), else the server's.
-        buildConfigField("String", "PUBLIC_URL", quoted((findProperty("dore.publicUrl") ?: findProperty("dore.apiUrl")) as String?))
-        // DoRe Console (staff only): -Pdore.consoleUrl, else the project's Hosting site <project>-console.web.app.
-        buildConfigField("String", "DORE_CONSOLE_URL", quoted((findProperty("dore.consoleUrl") as String?)
+        buildConfigField("String", "INSTALL_CODE", quoted((findProperty("folenzo.installCode") as String?)))
+        buildConfigField("String", "FOLENZO_API_URL", quoted(findProperty("folenzo.apiUrl") as String?))
+        // Where shared links point: the site's own address (-Pfolenzo.publicUrl), else the server's.
+        buildConfigField("String", "PUBLIC_URL", quoted((findProperty("folenzo.publicUrl") ?: findProperty("folenzo.apiUrl")) as String?))
+        // admin panel (staff only): -Pfolenzo.consoleUrl, else the project's Hosting site <project>-console.web.app.
+        buildConfigField("String", "FOLENZO_CONSOLE_URL", quoted((findProperty("folenzo.consoleUrl") as String?)
             ?: firebaseIds["PROJECT_ID"]?.takeIf { it.isNotEmpty() }?.let { "https://$it-console.web.app" }))
         for (k in listOf("PROJECT_ID", "SENDER_ID", "BUCKET", "APP_ID", "API_KEY", "WEB_CLIENT_ID")) {
             buildConfigField("String", "FIREBASE_$k", quoted(firebaseIds[k]))
         }
-        // Phones: 64-bit ARM only (ML Kit's native OCR library). Emulator builds pass -Psmartconvo.abis=x86_64.
-        val abis = (findProperty("smartconvo.abis") as String?) ?: "arm64-v8a"
+        // Phones: 64-bit ARM only (ML Kit's native OCR library). Emulator builds pass -Pfolenzo.abis=x86_64.
+        val abis = (findProperty("folenzo.abis") as String?) ?: "arm64-v8a"
         ndk { abiFilters += abis.split(',').map { it.trim() } }
     }
 
 
-    // One fixed key for every APK when CI provides it (GitHub secrets DORE_KEYSTORE_*), so Google sign-in,
+    // One fixed key for every APK when CI provides it (GitHub secrets FOLENZO_KEYSTORE_*), so Google sign-in,
     // App Check and updates keep working. Without it, builds use the usual throwaway debug key.
-    val doreKeystore = System.getenv("DORE_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
-    if (doreKeystore != null) {
-        signingConfigs.create("dore") {
-            storeFile = doreKeystore
-            storePassword = System.getenv("DORE_KEYSTORE_PASSWORD")
-            keyAlias = System.getenv("DORE_KEY_ALIAS") ?: "dore"
-            keyPassword = System.getenv("DORE_KEYSTORE_PASSWORD")
+    val folenzoKeystore = System.getenv("FOLENZO_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+    if (folenzoKeystore != null) {
+        signingConfigs.create("folenzo") {
+            storeFile = folenzoKeystore
+            storePassword = System.getenv("FOLENZO_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("FOLENZO_KEY_ALIAS") ?: "folenzo"
+            keyPassword = System.getenv("FOLENZO_KEYSTORE_PASSWORD")
         }
     }
 
     buildTypes {
         debug {
-            if (doreKeystore != null) signingConfig = signingConfigs.getByName("dore")
+            if (folenzoKeystore != null) signingConfig = signingConfigs.getByName("folenzo")
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             // Installable test build: signed with the debug key until a release key exists.
-            signingConfig = signingConfigs.getByName(if (doreKeystore != null) "dore" else "debug")
+            signingConfig = signingConfigs.getByName(if (folenzoKeystore != null) "folenzo" else "debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

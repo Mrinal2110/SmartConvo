@@ -1,1 +1,1 @@
-"""SmartConvo cloud helper (CPU-only secondary intelligence)."""
+"""Folenzo cloud helper (CPU-only secondary intelligence)."""

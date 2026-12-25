@@ -159,12 +159,12 @@ const reactPage = (code: string, styles: Loose[]) => `${HEAD}<script src="https:
 
 // The same words as MOUNT in CodeBox.kt, so a pin made here and one made on a phone are the same file.
 const MOUNT = "(()=>{const code=document.getElementById('folenzo-code').textContent;" +
-  "const shown=({types:t})=>{const put=x=>t.expressionStatement(t.assignmentExpression('=',t.memberExpression(t.identifier('window'),t.identifier('doreApp')),x));" +
+  "const shown=({types:t})=>{const put=x=>t.expressionStatement(t.assignmentExpression('=',t.memberExpression(t.identifier('window'),t.identifier('folenzoApp')),x));" +
   "return{visitor:{ExportDefaultDeclaration(p){const d=p.node.declaration;if(d.id)p.replaceWithMultiple([d,put(t.cloneNode(d.id))]);else p.replaceWith(put(t.toExpression(d)))}," +
   "ExportNamedDeclaration(p){if(p.node.declaration)p.replaceWith(p.node.declaration);else if(!p.node.source)p.remove()}}}};" +
   "const made=Babel.transform(code,{filename:'app.tsx',plugins:[shown],presets:[['react',{runtime:'automatic'}],['typescript',{allExtensions:true,isTSX:true}]]}).code;" +
   "const s=document.createElement('script');s.type='module';s.textContent=made+" +
-  "\"\\n;{const c=window.doreApp||(typeof App!=='undefined'?App:null);if(c)Promise.all([import('react'),import('react-dom/client')]).then(([r,d])=>d.createRoot(document.getElementById('root')).render(r.createElement(c)))}\";" +
+  "\"\\n;{const c=window.folenzoApp||(typeof App!=='undefined'?App:null);if(c)Promise.all([import('react'),import('react-dom/client')]).then(([r,d])=>d.createRoot(document.getElementById('root')).render(r.createElement(c)))}\";" +
   "s.onerror=()=>console.error('A library this code uses could not be loaded');document.body.append(s)})()";
 
 // ---------------------------------------------------------------- one file to post
@@ -239,7 +239,7 @@ export function shown(p: Extract<Pin, { page: string }>): string {
 const before = (page: string, what: string) => { const d = /^\s*<!doctype[^>]*>/i.exec(page)?.[0] ?? ""; return d + what + page.slice(d.length); };
 
 /** A sealed page has no storage and no message boxes. The app gives it a memory while it is open, and so does Preview. */
-const LIKE_THE_APP = `{const tell=t=>parent.postMessage({doreError:String(t).slice(0,300)},"*");
+const LIKE_THE_APP = `{const tell=t=>parent.postMessage({folenzoError:String(t).slice(0,300)},"*");
 addEventListener("error",e=>{const t=e.target;t&&t!==window&&(t.src||t.href)?tell("Couldn’t load "+String(t.src||t.href).slice(0,120)):tell(e.message)},true);
 addEventListener("unhandledrejection",e=>tell(e.reason&&e.reason.message||e.reason));
 for(const k of ["localStorage","sessionStorage"]){const m=new Map(),f={getItem:n=>m.has(""+n)?m.get(""+n):null,setItem:(n,v)=>{m.set(""+n,""+v)},removeItem:n=>{m.delete(""+n)},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null};

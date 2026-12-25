@@ -4,7 +4,7 @@ import { File } from "../components/File";
 import { Drawer, Empty, Find, Head, KV, Loaded, Pager, Seg, usePages, useSettled } from "../components/ui";
 import { get, qs } from "../lib/api";
 import { useCapacity } from "../lib/capacity";
-import { DORE, reasonText, useModeration, useRoom } from "../lib/desk";
+import { OURS, reasonText, useModeration, useRoom } from "../lib/desk";
 import { bytes, fileType, num, when } from "../lib/format";
 import type { Page, Publication } from "../lib/types";
 import { stateName } from "./Communities";
@@ -54,7 +54,7 @@ export function Posts({ find }: { find: string }) {
 export function PostDrawer({ p, onClose }: { p: Publication; onClose: () => void }) {
   const { admin, open } = useRoom();
   const m = useModeration();
-  const ours = p.author === DORE;
+  const ours = p.author === OURS;
   const author = ours ? app() : p.author_name || p.author || "–";
   const gone = !!p.purged_at;
   return (

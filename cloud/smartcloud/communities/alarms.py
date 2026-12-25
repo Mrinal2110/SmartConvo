@@ -54,7 +54,7 @@ def blocked(body: BlockedIn, c: Caller = Depends(full_account)) -> dict:
     known = _now() - _profile(db, c.uid)["created_at"] >= timedelta(days=REPORTER_DAYS)
     aref = db.collection("alarms").document(pid or f"preview_{c.uid}")
     counter = _counter_ref(db, c.uid, "blocked")
-    # Staff try hostile files on purpose, and dore's own posts belong to no person: the alarm rings, nobody is paused.
+    # Staff try hostile files on purpose, and folenzo's own posts belong to no person: the alarm rings, nobody is paused.
     staff = bool((db.collection("staff").document(poster).get().to_dict() or {}).get("active"))
     person = not staff and (own or db.collection("users").document(poster).get().exists)
     group = db.collection("communities").document(p["community_id"]).get().to_dict() or {} if pid else {}

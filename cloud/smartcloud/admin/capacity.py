@@ -102,7 +102,7 @@ def _google(m, now: datetime) -> dict:
 
 
 def _ours(db, now: datetime) -> dict:
-    """What dore counts itself: posted files and how big they are, and different people who opened dore."""
+    """What folenzo counts itself: posted files and how big they are, and different people who opened folenzo."""
     from firebase_admin import auth
     files = size = lately = 0
     for s in db.collection("publications").where(filter=_fs().FieldFilter("status", "in", ["ready", "hidden", "waiting", "private"])) \

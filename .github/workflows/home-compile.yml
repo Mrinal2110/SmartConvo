@@ -25,6 +25,6 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - name: Community app code compiles
-        run: ./gradlew :app:compileDebugKotlin --console=plain -Pdore.communities=true
+        run: ./gradlew :app:compileDebugKotlin --console=plain -Pfolenzo.communities=true
       - name: Community test code compiles (not run)
-        run: ./gradlew :app:compileDebugUnitTestKotlin --console=plain -Pdore.communities=true
+        run: ./gradlew :app:compileDebugUnitTestKotlin --console=plain -Pfolenzo.communities=true

@@ -1,4 +1,4 @@
-"""dore's server: accounts, posts and files, hashtags, saving, following, comments and reports.
+"""folenzo's server: accounts, posts and files, hashtags, saving, following, comments and reports.
 
 CPU only, no AI model. The files in My Space stay on the phone; only what a person posts comes here. Answering
 questions about files is parked on the branch parked/question-answering, with its server parts.
@@ -11,11 +11,11 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 
 from .auth import MAX_BODY, RateLimiter, limiter
 
-app = FastAPI(title="dore", version="0.9.4", docs_url=None, redoc_url=None, openapi_url=None,
+app = FastAPI(title="folenzo", version="0.9.4", docs_url=None, redoc_url=None, openapi_url=None,
               max_body_size=MAX_BODY)
 light = limiter(RateLimiter(per_minute=30, burst=10))
 
-if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off until the project exists
+if os.environ.get("SC_COMMUNITIES") == "1":  # folenzo Communities (Firebase); off until the project exists
     from .communities import access, alarms, api, config, legal, numbers, ownpage, pages, people, sharepage, social, tagstore, ticks
     app.include_router(api.jobs)
     for part in (api, alarms, access, social, people, pages, ownpage, tagstore, ticks, numbers):

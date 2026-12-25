@@ -3,7 +3,7 @@
 import json
 import os
 
-os.environ.setdefault("SC_FIREBASE_PROJECT", "demo-dore")
+os.environ.setdefault("SC_FIREBASE_PROJECT", "demo-folenzo")
 
 from smartcloud.communities.api import parse_latest  # noqa: E402
 
@@ -11,14 +11,14 @@ SHA = "a" * 64
 
 
 def _raw(**kw):
-    d = {"build": 41, "version_name": "0.9.3", "commit": "abc1234", "sha256": SHA, "size": 10, "path": "app/dore-41.apk"}
+    d = {"build": 41, "version_name": "0.9.3", "commit": "abc1234", "sha256": SHA, "size": 10, "path": "app/folenzo-41.apk"}
     d.update(kw)
     return json.dumps(d).encode()
 
 
 def test_good_file_is_read():
     got = parse_latest(_raw())
-    assert got["build"] == 41 and got["path"] == "app/dore-41.apk" and got["sha256"] == SHA
+    assert got["build"] == 41 and got["path"] == "app/folenzo-41.apk" and got["sha256"] == SHA
 
 
 def test_bad_files_mean_no_update():

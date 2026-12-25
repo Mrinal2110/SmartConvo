@@ -2,7 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Drawer, Empty, Find, Head, KV, Loaded, Seg, Tick, useSettled } from "../components/ui";
 import { get, qs } from "../lib/api";
-import { DORE, reasonText, useModeration, useRoom } from "../lib/desk";
+import { OURS, reasonText, useModeration, useRoom } from "../lib/desk";
 import { num, when } from "../lib/format";
 import { COMMUNITY_KINDS, type Community, type CommunityKind, type Page } from "../lib/types";
 import { app } from "../lib/brand";
@@ -36,7 +36,7 @@ export function Communities({ find }: { find: string }) {
             <tbody>{items.map((c) => (
               <tr key={c.id}>
                 <td><button className="link" onClick={() => open({ kind: "community", item: c })}>{c.name}</button> {c.verified && <Tick />}<br /><span className="meta">@{c.handle}</span></td>
-                <td className="hide">{kindName(c.kind)}</td><td className="hide">{(c.owner === DORE && app()) || c.owner_name || c.owner || "–"}</td>
+                <td className="hide">{kindName(c.kind)}</td><td className="hide">{(c.owner === OURS && app()) || c.owner_name || c.owner || "–"}</td>
                 <td className="n num hide">{num(c.followers)}</td><td className="n num hide">{num(c.publications)}</td>
                 <td className="n">{wantsTick(c) ? <mark>Wants tick</mark> : stateName(c.status)}</td>
               </tr>
@@ -52,7 +52,7 @@ export function Communities({ find }: { find: string }) {
 export function CommunityDrawer({ c, onClose }: { c: Community; onClose: () => void }) {
   const { admin, open } = useRoom();
   const m = useModeration();
-  const owner = (c.owner === DORE && app()) || c.owner_name || c.owner || "–";
+  const owner = (c.owner === OURS && app()) || c.owner_name || c.owner || "–";
   return (
     <Drawer title={<>{c.name} {c.verified && <Tick />}</>} sub={`@${c.handle} · ${kindName(c.kind)} · ${stateName(c.status)}`} onClose={onClose}>
       {c.description && <p>{c.description}</p>}
@@ -64,7 +64,7 @@ export function CommunityDrawer({ c, onClose }: { c: Community; onClose: () => v
         </div>
       )}
       <KV rows={[
-        ["Run by", admin && c.owner_uid && c.owner !== DORE ? <button className="link" onClick={() => open({ kind: "person", uid: c.owner_uid! })}>{owner}</button> : owner],
+        ["Run by", admin && c.owner_uid && c.owner !== OURS ? <button className="link" onClick={() => open({ kind: "person", uid: c.owner_uid! })}>{owner}</button> : owner],
         ["Subscribers", num(c.followers)],
         ["Posts", <a className="link" href={`#posts?q=${encodeURIComponent(c.name)}`} onClick={onClose}>{num(c.publications)}</a>],
         ["Made", when(c.created_at)],
@@ -72,7 +72,7 @@ export function CommunityDrawer({ c, onClose }: { c: Community; onClose: () => v
       ]} />
       <div className="acts2">
         {c.status === "removed" ? <button className="b k" onClick={() => m.putBack("community", c.id, c.name)}>Put back</button> : <>
-          {c.owner === DORE ? null : c.verified ? <button className="b" onClick={() => m.tick(c, false)}>Take tick away</button> : <button className="b k" onClick={() => m.tick(c, true)}>Give the tick</button>}
+          {c.owner === OURS ? null : c.verified ? <button className="b" onClick={() => m.tick(c, false)}>Take tick away</button> : <button className="b k" onClick={() => m.tick(c, true)}>Give the tick</button>}
           <button className="b stop" onClick={() => m.removeCommunity(c)}>Remove community</button>
         </>}
       </div>

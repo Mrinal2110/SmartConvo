@@ -115,7 +115,7 @@ def test_the_one_code(crowd):
     """The QR code only counts installs. Community needs no code and no admin (Master, 24 Dec)."""
     be, boss = crowd["be"], crowd["boss"]
     be.write_blob("app/latest.json", json.dumps({
-        "build": 9, "version_name": "1.0", "sha256": "a" * 64, "path": "app/dore-9.apk"}).encode(), "application/json")
+        "build": 9, "version_name": "1.0", "sha256": "a" * 64, "path": "app/folenzo-9.apk"}).encode(), "application/json")
     n = boss.get("/installs?days=7").json()
     assert n["code"] == {"url": n["code"]["url"], "total": 0, "in_range": 0} and n["code"]["url"].endswith("/get")
     app = crowd["user"]

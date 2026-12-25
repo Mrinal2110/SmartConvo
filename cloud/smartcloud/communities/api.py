@@ -22,12 +22,12 @@ from ..auth import MAX_FILE_BODY, RateLimiter, require_app
 from . import audit, backend, brand, config, pdfread, rules, safety
 from . import hashtags as tagrules
 
-log = logging.getLogger("dore.communities")
+log = logging.getLogger("folenzo.communities")
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 jobs = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])  # called by Google's scheduler, not by a person
 
 # Daily limits, the new-account window, strikes and the auto-hide threshold live in config.py (defaults there),
-# so staff can change them from DoRe Console without a deploy.
+# so staff can change them from admin panel without a deploy.
 REMOVED_HOLD_DAYS = 30    # a removed publication's file is kept this long, so a mistaken takedown can be undone
 FEED_PAGE = 20
 ID = r"^[A-Za-z0-9_-]+$"  # ids and usernames sent inside a call: never empty, no slash
@@ -57,12 +57,12 @@ class Caller:
     def __init__(self, uid: str, anonymous: bool, moderator: bool, unverified: bool = False, official: bool = False,
                  email: str = "", role: str = "", name: str = "", provider: str = "", signed_in: float = 0):
         self.uid, self.anonymous, self.moderator, self.unverified = uid, anonymous, moderator, unverified
-        # Verified email and staff role claim, only used to recognise DoRe admins for admin-only app features.
+        # Verified email and staff role claim, only used to recognise folenzo admins for admin-only app features.
         self.email, self.role = email, role
         # What the sign-in itself says: the account's name, and google.com or password.
         self.name, self.provider = name, provider
         self.signed_in = signed_in  # when, in seconds
-        # Set only by the DoRe Console API (admin/official.py) for dore's own content: no daily limits.
+        # Set only by the admin panel API (admin/official.py) for folenzo's own content: no daily limits.
         self.official = official
 
 
@@ -118,7 +118,7 @@ def full_account(c: Caller = Depends(caller)) -> Caller:
 
 
 def publishing_open() -> None:
-    """Staff can pause new communities and publications from DoRe Console (config/switches)."""
+    """Staff can pause new communities and publications from admin panel (config/switches)."""
     if config.get("switches")["publishing_paused"]:
         raise HTTPException(503, "publishing is paused for maintenance, try again later")
 
@@ -152,7 +152,7 @@ def _profile(db, uid: str) -> dict:
     return {**have, **data}
 
 
-OFFICIAL_LIMIT = 500  # dore's own content, posted by staff from the Console
+OFFICIAL_LIMIT = 500  # folenzo's own content, posted by staff from the Console
 
 
 def usernames(db, uids) -> dict[str, str | None]:
@@ -1055,7 +1055,7 @@ class PublishIn(BaseModel):
 @router.post("/publications/{pid}/publish", dependencies=[Depends(publishing_open)])
 def publish(pid: str, c: Caller = Depends(full_account), body: PublishIn | None = None) -> dict:
     """Checks the uploaded file (size, SHA-256, real file type), reads its words for hashtags and search,
-    marks it ready and tells followers once through the community's push topic. A file dore can't understand
+    marks it ready and tells followers once through the community's push topic. A file folenzo can't understand
     is marked waiting instead, for its poster and staff only, until staff decide (admin/safety.py)."""
     be = backend.get()
     db = be.db
@@ -1598,7 +1598,7 @@ def _moderate_photo(be, actor_uid: str, body: ModerateIn) -> tuple[str, str]:
 
 
 def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> dict:
-    """Takedown, restore, dismiss and the verified badge, shared by the app endpoint and DoRe Console.
+    """Takedown, restore, dismiss and the verified badge, shared by the app endpoint and admin panel.
 
     remove: hidden from everyone at once; a publication's file is kept REMOVED_HOLD_DAYS and then purged by
     the daily job, so restore works within the hold. dismiss: the reports were not upheld; an auto-hidden
@@ -1679,7 +1679,7 @@ def _close_reports(db, actor_uid: str, role: str, body: ModerateIn, before: str,
 @router.post("/moderation")
 def moderate(body: ModerateIn, c: Caller = Depends(moderator)) -> dict:
     """Moderators are Firebase accounts with the custom claim "moderator": true, set only from the Admin SDK
-    (DoRe Console or cloud/deploy/make-admin.sh)."""
+    (admin panel or cloud/deploy/make-admin.sh)."""
     return apply_moderation(c.uid, "moderator", body, via="app")
 
 
@@ -1891,20 +1891,20 @@ def parse_latest(raw: bytes | None) -> dict | None:
 
 @router.get("/app/look")
 def app_look(c: Caller = Depends(caller)) -> dict:
-    """Home's look, set by admins in DoRe Console (config/home), and what is open for this person: "home" and
+    """Home's look, set by admins in admin panel (config/home), and what is open for this person: "home" and
     "community" in plan (see access.py). The app asks for this before its first page."""
     from . import access
     db = backend.get().db
     me = db.collection("users").document(c.uid).get().to_dict() or {}
     access.register(db, c, me)
-    admin = _dore_admin(db, c)
+    admin = _folenzo_admin(db, c)
     return {"home": config.get("home"), "plan": access.plan(me, admin),
             "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat"),
             "brand": brand.now()}
 
 
-def _dore_admin(db, c: Caller) -> bool:
-    """A DoRe Console admin, however they signed in to the app: the same account (staff/{uid}), or another account
+def _folenzo_admin(db, c: Caller) -> bool:
+    """A admin panel admin, however they signed in to the app: the same account (staff/{uid}), or another account
     with the same verified email as an active admin (e.g. Google in Console, email and password in the app)."""
     staff = db.collection("staff").document(c.uid).get().to_dict() or {}
     if staff.get("active") and staff.get("role") == "admin":
@@ -1918,7 +1918,7 @@ def _dore_admin(db, c: Caller) -> bool:
 
 
 class PremiumSignUpIn(BaseModel):
-    """The dore sign-up behind the Premium gate (Master, 20 Dec): name, mobile and city. No OTP, no email check,
+    """The folenzo sign-up behind the Premium gate (Master, 20 Dec): name, mobile and city. No OTP, no email check,
     no payment. Kept on the person's own users document and erased with the account (DELETE /me)."""
     name: str = Field(min_length=2, max_length=80)
     mobile: str = Field(min_length=7, max_length=20)

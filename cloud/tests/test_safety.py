@@ -75,7 +75,7 @@ def waiting(s, who="mod"):
 
 # ------------------------------------------------------------------ files that wait
 
-def test_a_file_dore_understands_goes_live_at_once(s):
+def test_a_file_folenzo_understands_goes_live_at_once(s):
     assert post(s, s["ann"])["status"] == "ready"
 
 

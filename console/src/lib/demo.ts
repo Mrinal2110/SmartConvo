@@ -219,8 +219,8 @@ let staff = [
   { uid: "d00e5a11b2c3", email: "owner@example.com", role: "admin", active: true, granted_at: iso(30), granted_by: "cli", revoked_at: null },
   { uid: "9e1f22aa33", email: "moderator@example.com", role: "moderator", active: true, granted_at: iso(4), granted_by: "d00e5a11", revoked_at: null },
 ];
-const official = [{ community: { id: "o1", handle: "dore_guides", name: "folenzo guides", description: "", kind: "books", verified: true, followers: 231, publications: 2 },
-  publications: [{ id: "op1", title: "How to ask a file a question", kind: "text", status: "ready", published_at: iso(1) }, { id: "op2", title: "What dore can read", kind: "file", mime: PDF, status: "ready", published_at: iso(13) }] }];
+const official = [{ community: { id: "o1", handle: "folenzo_guides", name: "folenzo guides", description: "", kind: "books", verified: true, followers: 231, publications: 2 },
+  publications: [{ id: "op1", title: "How to ask a file a question", kind: "text", status: "ready", published_at: iso(1) }, { id: "op2", title: "What folenzo can read", kind: "file", mime: PDF, status: "ready", published_at: iso(13) }] }];
 const mine: (typeof official)[number]["publications"] = [];
 const tag = (name: string, kind: string, uses: number, x: { pinned?: boolean; hidden?: boolean } = {}) =>
   ({ id: name.replaceAll(" ", "-"), tag: name, kind, uses, pinned: !!x.pinned, hidden: !!x.hidden, last_used: iso(1) });

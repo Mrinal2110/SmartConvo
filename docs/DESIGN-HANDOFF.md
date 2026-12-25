@@ -1,8 +1,8 @@
-# dore design: handoff note
+# folenzo design: handoff note
 
 Last updated: 22 December 2026, design round 4 with Headline-style posts on Home, the printed profile photo and no hashtag animation.
 
-Read this first if you work on dore in another project. It says what the design is now, what is built and what isn't.
+Read this first if you work on folenzo in another project. It says what the design is now, what is built and what isn't.
 
 ## The files
 

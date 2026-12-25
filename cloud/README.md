@@ -1,4 +1,4 @@
-# dore's server
+# folenzo's server
 
 One Python (FastAPI) service for everything people share: accounts, posts and their files, hashtags, saving,
 following, comments, private questions to a publisher, reports, and the admin console's own API. CPU only, no AI
@@ -51,5 +51,5 @@ python -m pytest -q tests                 # tests that need Firebase are skipped
 uvicorn smartcloud.app:app --port 8080
 
 # all of them, against the Firebase emulators (Java and firebase-tools):
-cd firebase && firebase emulators:exec --project demo-dore --only auth,firestore,storage "cd .. && python -m pytest -q tests"
+cd firebase && firebase emulators:exec --project demo-folenzo --only auth,firestore,storage "cd .. && python -m pytest -q tests"
 ```

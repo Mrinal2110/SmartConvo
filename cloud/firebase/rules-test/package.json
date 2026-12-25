@@ -1,5 +1,5 @@
 {
-  "name": "dore-rules-test",
+  "name": "folenzo-rules-test",
   "private": true,
   "type": "module",
   "scripts": { "test": "node --test rules.test.mjs" },

@@ -1,4 +1,4 @@
-"""Holding a file dore can't understand, and pausing a person whose posted code tried to leave its box.
+"""Holding a file folenzo can't understand, and pausing a person whose posted code tried to leave its box.
 
 Plain helpers with no routes in them, so api.py can use them: the phone's report is in alarms.py, and what staff decide
 is in admin/safety.py.

@@ -19,7 +19,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Engine tests
-        run: ./gradlew :engine:test --console=plain -Psmartconvo.showTestOutput
+        run: ./gradlew :engine:test --console=plain -Pfolenzo.showTestOutput
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --console=plain
       - name: Check the APK is offline-only and has no on-device models
@@ -34,19 +34,19 @@ jobs:
           if unzip -l "$apk" | grep -qE "\.onnx$|libonnxruntime"; then echo "::error::0.9.3 ships no ONNX models or runtime"; exit 1; fi
           ls -l "$apk"
       - name: Community code compiles (compile only, nothing is published or offered to testers)
-        run: ./gradlew :app:compileDebugKotlin --console=plain -Pdore.communities=true
+        run: ./gradlew :app:compileDebugKotlin --console=plain -Pfolenzo.communities=true
       - name: Screen tests on the JVM (offline build, then Community build)
         continue-on-error: true
         run: |
           ./gradlew :app:testDebugUnitTest --console=plain --continue -Proborazzi.test.record=true --tests '*ScreensShotTest*' || echo "::warning::offline screen tests had failures"
           mkdir -p shots-out && cp app/build/screens/*.png shots-out/ 2>/dev/null || true
-          ./gradlew :app:testDebugUnitTest --console=plain --continue -Pdore.communities=true -Proborazzi.test.record=true --tests '*CommunityShotTest*' || echo "::warning::community screen tests had failures"
+          ./gradlew :app:testDebugUnitTest --console=plain --continue -Pfolenzo.communities=true -Proborazzi.test.record=true --tests '*CommunityShotTest*' || echo "::warning::community screen tests had failures"
           cp app/build/screens/*.png shots-out/ 2>/dev/null || true
           for x in app/build/test-results/testDebugUnitTest/*.xml; do grep -o 'testsuite name="[^"]*" tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' "$x"; grep -A3 '<failure' "$x" | head -20; done
           ls -la shots-out
           for f in shots-out/*.png; do echo "=====BEGIN $(basename "$f")====="; base64 -w 0 "$f"; echo; echo "=====END $(basename "$f")====="; done
       - name: Build the shrunk release APK (arm64, R8, signed with the debug key)
-        run: ./gradlew :app:assembleRelease --console=plain -Pdore.offlineCheck=true
+        run: ./gradlew :app:assembleRelease --console=plain -Pfolenzo.offlineCheck=true
       - name: APK size breakdown
         run: |
           rel=$(ls app/build/outputs/apk/release/*.apk | head -1)

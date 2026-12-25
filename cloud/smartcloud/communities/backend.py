@@ -8,7 +8,7 @@ import threading
 from datetime import timedelta
 from urllib.parse import quote, urlencode
 
-PROJECT = os.environ.get("SC_FIREBASE_PROJECT", os.environ.get("GOOGLE_CLOUD_PROJECT", "demo-dore"))
+PROJECT = os.environ.get("SC_FIREBASE_PROJECT", os.environ.get("GOOGLE_CLOUD_PROJECT", "demo-folenzo"))
 BUCKET = os.environ.get("SC_COMMUNITY_BUCKET", f"{PROJECT}.firebasestorage.app")
 # Which Firestore database: "(default)" now (US, for testing); later a named database in asia-south1,
 # switched here without code changes before any real data exists.
@@ -64,7 +64,7 @@ class Backend:
 
         with _lock:
             try:
-                self.app = firebase_admin.get_app("dore")
+                self.app = firebase_admin.get_app("folenzo")
             except ValueError:
                 opts = {"projectId": PROJECT, "storageBucket": BUCKET}
                 cred = None
@@ -75,7 +75,7 @@ class Backend:
                         def get_credential(self):
                             return AnonymousCredentials()
                     cred = _EmuCred()
-                self.app = firebase_admin.initialize_app(cred, opts, name="dore")
+                self.app = firebase_admin.initialize_app(cred, opts, name="folenzo")
         self.db = firestore.client(self.app, database_id=DATABASE)
         if os.environ.get("STORAGE_EMULATOR_HOST"):
             from google.auth.credentials import AnonymousCredentials

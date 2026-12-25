@@ -21,7 +21,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "SmartConvo"
+rootProject.name = "Folenzo"
 
 // The document engine is plain Kotlin/JVM so it can be built and unit tested
 // without the Android SDK. The Android app is included whenever an SDK is
@@ -32,6 +32,6 @@ val localProps = file("local.properties")
 val hasSdk = System.getenv("ANDROID_HOME") != null ||
     System.getenv("ANDROID_SDK_ROOT") != null ||
     (localProps.exists() && localProps.readText().contains("sdk.dir"))
-if (hasSdk || providers.gradleProperty("smartconvo.forceApp").isPresent) {
+if (hasSdk || providers.gradleProperty("folenzo.forceApp").isPresent) {
     include(":app")
 }

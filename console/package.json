@@ -1,8 +1,8 @@
 {
-  "name": "dore-console",
+  "name": "folenzo-console",
   "private": true,
   "version": "1.0.0",
-  "description": "The dore admin panel: staff only. People and access, reports, posts, app settings and numbers",
+  "description": "The folenzo admin panel: staff only. People and access, reports, posts, app settings and numbers",
   "type": "module",
   "license": "UNLICENSED",
   "scripts": {

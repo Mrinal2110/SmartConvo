@@ -16,7 +16,7 @@
     </queries>
 
     <application
-        android:name=".SmartConvoApp"
+        android:name=".FolenzoApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
@@ -24,7 +24,7 @@
         android:roundIcon="@mipmap/ic_app"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.SmartConvo"
+        android:theme="@style/Theme.Folenzo"
         android:enableOnBackInvokedCallback="true"
         tools:targetApi="31">
         <!-- Ask Google Play services to fetch the Hindi (Devanagari) text model at install, so it is ready for the first scan. -->
@@ -65,7 +65,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Share to dore: one or several files (or copied text) from any app. Image files are not taken. -->
+            <!-- Share to folenzo: one or several files (or copied text) from any app. Image files are not taken. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
@@ -89,7 +89,7 @@
                 <data android:mimeType="application/csv" />
                 <data android:mimeType="text/tab-separated-values" />
             </intent-filter>
-            <!-- Open with dore: a file tapped in Files, WhatsApp, Gmail or a browser download. -->
+            <!-- Open with folenzo: a file tapped in Files, WhatsApp, Gmail or a browser download. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

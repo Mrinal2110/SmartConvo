@@ -1,9 +1,9 @@
-# DoRe (ex-SmartConvo): project handoff
+# folenzo (earlier names: dore, SmartConvo): project handoff
 
 > **2026-12-23: answering questions about files is parked** (taken off GitHub on 24 December 2026; the owner keeps the backup). What this page says about
 > chat, answers and the learning branch describes 0.9.94, not the current app. See `PROJECT_STATE.md`.
 
-This file explains how to keep working on DoRe from any tool or machine. It covers what is where, how to build and test it, what the cloud needs, and the product rules to keep.
+This file explains how to keep working on folenzo from any tool or machine. It covers what is where, how to build and test it, what the cloud needs, and the product rules to keep.
 
 ## 0. Continue here (2026-12-21)
 
@@ -24,7 +24,7 @@ The live app is pre-release `dore-0.9.91-7b20bd3`. Merged into `main` but not re
 
 ## 1. What the product is
 
-DoRe is an Android app that answers questions about your own documents, fully on the phone. It reads PDF, Office and text files, runs OCR on scans, and answers in chat or by voice. It is extractive: answers come from the document's own words, and no generative AI model runs, on the phone or in the cloud.
+folenzo is an Android app that answers questions about your own documents, fully on the phone. It reads PDF, Office and text files, runs OCR on scans, and answers in chat or by voice. It is extractive: answers come from the document's own words, and no generative AI model runs, on the phone or in the cloud.
 
 On top of that, one optional part:
 
@@ -52,15 +52,15 @@ Versions: AGP 8.13.0, Kotlin 2.2.21, Gradle 8.14.3 (wrapper), Compose BOM 2025.1
 ```
 ./gradlew :engine:test                                # engine tests (no Android SDK needed)
 ./gradlew :app:assembleDebug                          # offline app (no network permission)
-./gradlew :app:assembleDebug -Pdore.communities=true \
-   -Pdore.apiUrl=<the server address: API_URL in cloud/deploy/names.sh>
+./gradlew :app:assembleDebug -Pfolenzo.communities=true \
+   -Pfolenzo.apiUrl=<the server address: API_URL in cloud/deploy/names.sh>
 ```
 
 - `settings.gradle.kts` includes `:app` only when an Android SDK is found.
 - The Communities build needs `app/google-services.json`, which is git-ignored. Download it from Firebase console, then Project settings, then Your apps.
-- Signing uses the env vars `DORE_KEYSTORE_FILE`, `DORE_KEYSTORE_PASSWORD` and `DORE_KEY_ALIAS`. Without them, the debug key is used. The DoRe keystore (`dore.jks`, alias `dore`) is kept privately by the owner and is never committed.
+- Signing uses the env vars `FOLENZO_KEYSTORE_FILE`, `FOLENZO_KEYSTORE_PASSWORD` and `FOLENZO_KEY_ALIAS`. Without them, the debug key is used. The app's keystore (`dore.jks`, alias `dore`) is kept privately by the owner and is never committed.
 - Since 0.9.3 the app ships no ML models and no ONNX Runtime; CI fails if any are packaged.
-- Phones are arm64 only. Emulator builds pass `-Psmartconvo.abis=x86_64`.
+- Phones are arm64 only. Emulator builds pass `-Pfolenzo.abis=x86_64`.
 
 Cloud service:
 
@@ -76,10 +76,10 @@ Communities tests against the Firebase emulators:
 ```
 npm i -g firebase-tools
 cd cloud/firebase
-firebase emulators:exec --project demo-dore --only auth,firestore,storage \
+firebase emulators:exec --project demo-folenzo --only auth,firestore,storage \
   "cd .. && python -m pytest -q tests"
 (cd rules-test && npm install)
-firebase emulators:exec --project demo-dore-rules --only firestore,storage "cd rules-test && npm test"
+firebase emulators:exec --project demo-folenzo-rules --only firestore,storage "cd rules-test && npm test"
 ```
 
 ## 4. Cloud and Firebase

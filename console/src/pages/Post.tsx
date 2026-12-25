@@ -1,4 +1,4 @@
-// Post as dore or as yourself: an article, a file, or a code pin. The same rules and checks as a post from a phone.
+// Post as folenzo or as yourself: an article, a file, or a code pin. The same rules and checks as a post from a phone.
 import { Code, FileText, type LucideIcon, TextAlignStart, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { type DragEvent, type FormEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -28,7 +28,7 @@ export type Writing = {
   kind: Kind; title: string; text: string; about: string; code: string; tags: string[]; as: string; tell: boolean; file: File | null;
   /** What was dropped or chosen for a code pin, and what came of it after Preview. */
   given: Loose[] | null; pin: Pin | null; brought: Brought | null;
-  /** Of [tags], those dore picked from the content; and the picks this person took out, which don't come back by themselves. */
+  /** Of [tags], those folenzo picked from the content; and the picks this person took out, which don't come back by themselves. */
   picked: string[]; refused: string[];
 };
 export const NOTHING: Writing = { kind: "article", title: "", text: "", about: "", code: "", tags: [], as: "", tell: true, file: null, given: null, pin: null, brought: null, picked: [], refused: [] };
@@ -166,7 +166,7 @@ async function content(c: Content): Promise<{ data: ArrayBuffer; mime: string } 
 const PICKING = new WeakMap<Content, number>(); // files are too big for a name in the cache, so each content gets a number
 let last = 0;
 
-/** dore reads the content and puts in up to seven hashtags of the list. The person takes out what doesn't fit and adds their own. */
+/** folenzo reads the content and puts in up to seven hashtags of the list. The person takes out what doesn't fit and adds their own. */
 function Tags({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writing) => void }) {
   const [typed, setTyped] = useState("");
   const { kind, title, text, about, code, given, pin, file } = w;
@@ -190,7 +190,7 @@ function Tags({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writing) => v
   };
   const takeOut = (t: string) => setW((v) => ({ ...v, tags: v.tags.filter((x) => x !== t), picked: v.picked.filter((x) => x !== t), refused: v.picked.includes(t) ? [...v.refused, t] : v.refused }));
   const list = useQuery({ queryKey: ["hashtag list"], queryFn: () => get<{ groups: HashtagGroup[] }>("/hashtags/list"), staleTime: 600_000 });
-  // While someone types, the list's hashtags that hold it. Otherwise what dore picked and isn't on the post.
+  // While someone types, the list's hashtags that hold it. Otherwise what folenzo picked and isn't on the post.
   const all = list.data?.groups.flatMap((g) => g.tags) ?? [];
   const more = (typed.trim() ? holding(all, typed) : items ?? []).filter((t) => !w.tags.some((x) => same(x, t)));
   return (
@@ -257,9 +257,9 @@ function Running({ pin, onError }: { pin: Extract<Pin, { page: string }>; onErro
     const hear = (e: MessageEvent) => {
       const to = ref.current?.contentWindow;
       if (!to || e.source !== to) return;
-      const d = e.data as { pinReady?: boolean; doreError?: string } | null;
+      const d = e.data as { pinReady?: boolean; folenzoError?: string } | null;
       if (d?.pinReady) to.postMessage({ pin: shown(pin) }, "*"); // a sealed frame has no name to send to
-      if (typeof d?.doreError === "string") onError(`The code has a problem: ${d.doreError.slice(0, 160)}.`);
+      if (typeof d?.folenzoError === "string") onError(`The code has a problem: ${d.folenzoError.slice(0, 160)}.`);
     };
     addEventListener("message", hear);
     return () => removeEventListener("message", hear);

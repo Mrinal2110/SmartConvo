@@ -16,7 +16,7 @@
 
 package com.darkrockstudios.libs.rtfparserkmp.parser.standard
 
-// dore: the JVM actual from jvmCommonMain, inlined (the engine is a plain JVM module).
+// folenzo: the JVM actual from jvmCommonMain, inlined (the engine is a plain JVM module).
 internal fun platformDecodeBytes(bytes: ByteArray, offset: Int, length: Int, charsetName: String): String =
     String(bytes, offset, length, java.nio.charset.Charset.forName(charsetName))
 

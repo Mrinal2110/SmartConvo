@@ -1,4 +1,4 @@
-# Dory's longer list, beside the short one in hashtags.txt. Names only, separated by commas, under a [group].
+# folenzo's longer list, beside the short one in hashtags.txt. Names only, separated by commas, under a [group].
 # A post gets one of these suggested when its title or description says it. Readers see one once a post carries it.
 # The app has the same file (engine/src/main/resources); cloud/tests/test_hashtags.py keeps the two equal.
 [More kinds of work]

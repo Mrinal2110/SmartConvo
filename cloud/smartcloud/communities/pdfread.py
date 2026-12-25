@@ -1,5 +1,5 @@
 """Reads one PDF in a process of its own, with a limit on time and memory, so a broken or huge file can only cost its own
-process. Run as a script it imports nothing from dore: the PDF comes in on stdin and one line of JSON per page goes out."""
+process. Run as a script it imports nothing from folenzo: the PDF comes in on stdin and one line of JSON per page goes out."""
 
 import json
 import subprocess

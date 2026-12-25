@@ -94,7 +94,7 @@ def photo_path(uid: str) -> str:
 
 
 def _photo(be, uid: str, viewer: str | None = None) -> dict:
-    """The photo a person added in dore. Without one there is none: the Google account's photo is never used or shown
+    """The photo a person added in folenzo. Without one there is none: the Google account's photo is never used or shown
     (Bru, 22 Dec). A photo hidden by reports or by staff is shown to its owner only."""
     d = be.db.collection("users").document(uid).get().to_dict() or {}
     if not d.get("photo_at") or (d.get("photo_hidden") and viewer != uid):

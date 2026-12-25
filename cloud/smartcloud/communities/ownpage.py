@@ -24,7 +24,7 @@ router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 KIND = "person"  # not one of api.KINDS, so nobody can make a community of this kind
 PAGE = 30
 ABOUT = 60  # posts of one person under one hashtag, on their page
-# What a person sees of their own posts. "waiting": someone at dore looks at the file first. "private":
+# What a person sees of their own posts. "waiting": someone at folenzo looks at the file first. "private":
 # its hashtag was deleted; only they can open it, and they can post it again.
 MINE = ("draft", "waiting", "ready", "private", "hidden", "removed")
 
@@ -212,7 +212,7 @@ def make_hashtag(body: HashtagIn, c: Caller = Depends(full_account)) -> dict:
 
 @router.delete("/me/hashtags/{tag}")
 def delete_hashtag(tag: str, c: Caller = Depends(caller)) -> dict:
-    """The hashtag goes and my posts in it go from dore; their files stay mine, private, and can be posted again
+    """The hashtag goes and my posts in it go from folenzo; their files stay mine, private, and can be posted again
     (Mrinal, 23 Dec). Other people's posts under the same hashtag are theirs and stay."""
     db = backend.get().db
     fs = _fs()
