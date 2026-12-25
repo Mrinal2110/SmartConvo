@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from ..auth import require_app
 from . import backend, blocks, config, rules
 from .api import (Caller, _folenzo_admin, _fs, _iso, _now, caller, community_out, full_account, publication_out, shown_name,
-                  tally)
+                  still_up, tally)
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 LIST_MAX = 500
@@ -211,7 +211,7 @@ def my_subs(c: Caller = Depends(caller)) -> dict:
     def last(row: dict) -> dict:
         q = (db.collection("publications").where(filter=fs.FieldFilter("community_id", "==", row["page"]))
              .where(filter=fs.FieldFilter("status", "==", "ready")).order_by("published_at", direction=fs.Query.DESCENDING).limit(1))
-        got = [publication_out(s.id, s.to_dict()) for s in q.stream()]
+        got = [publication_out(i, d) for i, d in still_up(db, [(s.id, s.to_dict()) for s in q.stream()])]
         return {**{k: v for k, v in row.items() if k != "page"}, "last": got[0] if got else None}
 
     with ThreadPoolExecutor(max_workers=12) as pool:

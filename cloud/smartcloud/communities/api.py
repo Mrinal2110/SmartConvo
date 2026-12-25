@@ -338,6 +338,13 @@ def _community(db, cid: str, include_hidden: bool = False) -> dict:
     return d
 
 
+def still_up(db, rows: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
+    """[rows] (post id, post) without the posts of a community or page that staff took down: those stay "ready" themselves."""
+    refs = [db.collection("communities").document(i) for i in {d["community_id"] for _, d in rows}]
+    up = {s.id for s in (db.get_all(refs, ["status"]) if refs else []) if (s.to_dict() or {}).get("status") == "active"}
+    return [r for r in rows if r[1]["community_id"] in up]
+
+
 def _is_admin(d: dict, uid: str) -> bool:
     return uid == d.get("owner_uid") or uid in (d.get("admins") or [])
 
@@ -647,7 +654,7 @@ def feed(before: str | None = Query(default=None, max_length=40), limit: int = Q
     page = items[:limit]
     nxt = _iso(page[-1][1]["published_at"]) if len(items) > limit else None
     away = blocks.hidden(db, c.uid)
-    return {"items": [publication_out(pid, d) for pid, d in page if d.get("author_uid") not in away], "next_before": nxt}
+    return {"items": [publication_out(pid, d) for pid, d in still_up(db, page) if d.get("author_uid") not in away], "next_before": nxt}
 
 
 KEYWORDS_EVERY = timedelta(hours=6)

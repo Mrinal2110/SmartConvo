@@ -17,7 +17,7 @@ from . import backend, blocks, numbers, rules
 from .api import (_community, _counter_ref, _fs, _is_admin, _iso, _limit_for, _now, _profile, _readable,
                   _take, alert, tally, Caller, caller, community_out, drain_outbox, full_account, ID, KIND_PATTERN, KINDS,
                   publication_out,
-                  shown_name, still_there, usernames)
+                  shown_name, still_there, still_up, usernames)
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
@@ -123,6 +123,7 @@ def discover(kind: str = Query(default="all", pattern=KIND_PATTERN.replace("^(",
               .where(filter=fs.FieldFilter("status", "==", "ready"))
               .where(filter=fs.FieldFilter("published_at", ">=", since))
               .order_by("published_at", direction=fs.Query.DESCENDING).limit(200).stream()]
+    recent = still_up(db, recent)
     if kind != "all":
         # One batched read for the kinds of all the communities involved (was one read per upload).
         cids = sorted({r[1]["community_id"] for r in recent})
@@ -370,7 +371,7 @@ def my_saves(c: Caller = Depends(caller)) -> dict:
     rows = [s.to_dict() for s in db.collection("saves").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(300).stream()]
     rows.sort(key=lambda r: _iso(r.get("created_at")) or "", reverse=True)
     refs = [db.collection("publications").document(r["publication_id"]) for r in rows]
-    got = {s.id: s.to_dict() for s in (db.get_all(refs) if refs else []) if s.exists}
+    got = dict(still_up(db, [(s.id, s.to_dict()) for s in (db.get_all(refs) if refs else []) if s.exists]))
     away = blocks.hidden(db, c.uid)
     items = [{**publication_out(r["publication_id"], got[r["publication_id"]]),
               "saved_files": saved_files(r, got[r["publication_id"]]), "saved_at": _iso(r.get("created_at"))} for r in rows
