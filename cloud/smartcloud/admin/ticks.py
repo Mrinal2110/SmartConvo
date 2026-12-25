@@ -1,6 +1,6 @@
 """Ticks for people: who asked, who has one, and the decision (communities/ticks.py says how a tick is stored).
 
-Moderators see the name, the place and what the person wrote. The other registration details are for admins, on the
+Moderators see the name and what the person wrote. The other registration details are for admins, on the
 person's own page in the console, as everywhere else."""
 
 from datetime import datetime, timezone
@@ -49,7 +49,7 @@ def list_ticks(show: str = Query(default="asked", pattern="^(asked|on)$"), s: St
     refs = [db.collection("users").document(u) for u in rows]
     who = {x.id: x.to_dict() or {} for x in (db.get_all(refs) if refs else []) if x.exists}
     pages = {x.id: x.to_dict() or {} for x in (db.get_all([db.collection("communities").document(ownpage.page_id(u)) for u in rows]) if rows else []) if x.exists}
-    return {"items": [{**{k: v for k, v in grants.person("", who.get(u, {})).items() if k in ("name", "username", "place")},
+    return {"items": [{**{k: v for k, v in grants.person("", who.get(u, {})).items() if k in ("name", "username")},
                        "uid": u, "at": users._iso(d.get("at")), "say": d.get("say", ""), "proof": d.get("proof", ""),
                        "strikes": int(who.get(u, {}).get("strikes") or 0), "admin": u in always,
                        "posts": pages.get(ownpage.page_id(u), {}).get("publications", 0)} for u, d in rows.items()]}

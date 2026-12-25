@@ -392,10 +392,6 @@ def test_users_masked_and_reveal_is_logged(w):
     r = w["boss"].post(f"/users/{w['victim'].uid}/reveal-email", {"reason": "erasure request"})
     assert r.json()["email"] == w["victim"].email
     assert w["boss"].get("/audit", params={"action": "user.reveal_email"}).json()["items"]
-    db = w["be"].db
-    db.collection("users").document(w["victim"].uid).set({"registration": {"mobile": "+919845012345"}}, merge=True)
-    r = w["boss"].post(f"/users/{w['victim'].uid}/reveal-mobile", {"reason": "erasure request"})
-    assert r.status_code == 200 and w["boss"].get("/audit", params={"action": "user.reveal_mobile"}).json()["items"]
     for on in (True, False):
         assert w["boss"].post(f"/users/{w['victim'].uid}/access", {"community": on, "reason": "tester"}).status_code == 200
     assert len(w["boss"].get("/audit", params={"action": "user.access"}).json()["items"]) == 2
@@ -602,14 +598,14 @@ def test_a_person_applies_and_only_staff_give_the_tick(w):
     assert tick() == "off"
     assert p.c("POST", "/me/tick", ask).status_code == 403  # no details yet: they are what staff check
     db.collection("users").document(p.uid).set({"name": "Asha Rao", "username": "asha_t", "registration": {
-        "first_name": "Asha", "last_name": "Rao", "city": "Hubli", "completed_at": datetime.now(timezone.utc)}}, merge=True)
+        "first_name": "Asha", "last_name": "Rao", "completed_at": datetime.now(timezone.utc)}}, merge=True)
     assert p.c("POST", "/me/tick", {**ask, "proof": "javascript:alert(1)"}).status_code == 422
     r = p.c("POST", "/me/publications", {"title": "Rain", "kind": "text", "text": "It rained all night.", "rights_confirmed": True})
     pid = r.json()["publication"]["id"]
     assert p.c("POST", f"/publications/{pid}/publish").status_code == 200
     assert p.c("POST", "/me/tick", ask).json() == {"state": "asked"} and tick() == "asked"
     row = next(x for x in w["mod"].get("/ticks").json()["items"] if x["uid"] == p.uid)
-    assert (row["name"], row["place"], row["say"], row["posts"]) == ("Asha Rao", "Hubli", ask["say"], 1) and "mobile" not in json.dumps(row)
+    assert (row["name"], row["say"], row["posts"]) == ("Asha Rao", ask["say"], 1) and "email" not in json.dumps(row)
     assert w["user"].get("/ticks").status_code == 403 and w["user"].post(f"/ticks/{p.uid}", {"decision": "give"}).status_code == 403
 
     assert w["mod"].post(f"/ticks/{p.uid}", {"decision": "later"}).status_code == 200

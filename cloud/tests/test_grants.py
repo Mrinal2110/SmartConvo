@@ -15,13 +15,13 @@ pytestmark = pytest.mark.skipif(not os.environ.get("FIRESTORE_EMULATOR_HOST"), r
 
 @pytest.fixture(scope="module")
 def crowd(w):  # noqa: F811
-    """Thirty people: even ones in Mysuru, odd ones in Pune; the first ten joined this week and have files."""
+    """Thirty people: the first ten joined this week and have files."""
     db, now = w["be"].db, datetime.now(timezone.utc)
     for i in range(30):
         db.collection("users").document(f"p{i:02d}").set({
             "name": f"Person{i:02d} Rao", "username": f"person_{i:02d}", "created_at": now - timedelta(days=i % 30, hours=1),
             "space": {"a" * 16: {"files": 2, "pages": 3}} if i < 10 else {},
-            "registration": {"city": "mysuru" if i % 2 == 0 else "Pune", "email": f"p{i}@example.test", "completed_at": now}})
+            "registration": {"email": f"p{i}@example.test", "completed_at": now}})
     yield w
     for i in range(30):
         db.collection("users").document(f"p{i:02d}").delete()
@@ -48,13 +48,12 @@ def _has(w, uid, what="community"):  # noqa: F811
 
 
 def test_describe_people(crowd):
-    got = _match(crowd, place="Mysuru", joined_days=7, did="files")
-    assert [p["uid"] for p in got["people"]] == ["p00", "p02", "p04", "p06"] and got["matches"] == 4
-    assert [p["uid"] for p in _match(crowd, place="pune", order="old", limit=2)["people"]] == ["p29", "p27"]
-    one, two = (_match(crowd, place="Pune", order="random", seed=n)["people"] for n in (1, 2))
-    assert one != two and one == _match(crowd, place="Pune", order="random", seed=1)["people"]
+    got = _match(crowd, joined_days=7, did="files")
+    assert [p["uid"] for p in got["people"]] == [f"p{i:02d}" for i in range(7)] and got["matches"] == 7
+    assert [p["uid"] for p in _match(crowd, joined_days=30, order="old", limit=2)["people"]] == ["p29", "p28"]
+    one, two = (_match(crowd, order="random", seed=n)["people"] for n in (1, 2))
+    assert one != two and one == _match(crowd, order="random", seed=1)["people"]
     assert "example.test" not in json.dumps(got)
-    assert set(crowd["boss"].get("/access/options").json()["places"]) == {"Mysuru", "Pune"}
 
 
 def test_paste_a_list(crowd):
@@ -104,7 +103,7 @@ def test_users_page(crowd):
     get = lambda **q: crowd["boss"].get("/users", params=q).json()  # noqa: E731
     assert get(q="person_1")["total"] == 10
     one = get(q="person_12")["items"][0]
-    assert (one["name"], one["place"], one["community"], one["came_by"]) == ("Person12 Rao", "Mysuru", False, None)
+    assert (one["name"], one["community"], one["came_by"]) == ("Person12 Rao", False, None)
     _apply(crowd, uids=["p12"])
     assert "p12" in [u["uid"] for u in get(show="community")["items"]] and get(q="person_12", show="none")["total"] == 0
     first = get()
@@ -123,7 +122,7 @@ def test_the_one_code(crowd):
     config.invalidate()
     give = lambda p, code: p.c("PUT", "/me/came-by", {"code": code}).json()["came_by"]  # noqa: E731
     look = lambda p: p.c("GET", "/app/look").json()["plan"]["community"]  # noqa: E731
-    details = {"first_name": "Asha", "last_name": "Rao", "mobile": "98450 12367", "country": "India", "state": "Karnataka", "city": "Hubli"}
+    details = {"first_name": "Asha", "last_name": "Rao"}
     assert app.c("PUT", "/me/details", details).status_code == 200
     for guess in ("community", "admin", "k" * 40, ""):
         assert give(app, guess) is None
@@ -131,7 +130,7 @@ def test_the_one_code(crowd):
     be.db.collection("users").document(app.uid).update({"created_at": datetime.now(timezone.utc)})
     assert give(app, "plain") == "plain" and give(app, "plain") == "plain" and look(app) is True
     n = boss.get("/installs?days=7").json()
-    assert (n["code"]["total"], n["code"]["in_range"], n["places"]) == (1, 1, [{"place": "Hubli", "count": 1}])
+    assert (n["code"]["total"], n["code"]["in_range"]) == (1, 1)
     assert len(n["series"]) == 7 and n["series"][-1]["count"] == 1
     _apply(crowd, uids=[app.uid])
     assert look(app) is True

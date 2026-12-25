@@ -14,21 +14,7 @@ from test_communities import Account, env  # noqa: F401 - env is the shared fixt
 
 emulated = pytest.mark.skipif(not os.environ.get("FIRESTORE_EMULATOR_HOST"), reason="Firebase emulators not running")
 
-GIVEN = {"first_name": "Asha", "last_name": "Rao", "mobile": "98450 12367", "country": "India", "state": "karnataka", "city": "Mysuru"}
-
-
-@pytest.mark.parametrize("raw,kept", [
-    ("9845012367", "+919845012367"), ("98450 12367", "+919845012367"), ("+91 98450-12367", "+919845012367"),
-    ("919845012367", "+919845012367"), ("09845012367", "+919845012367"), ("6000000001", "+916000000001"),
-    ("5845012367", None), ("984501236", None), ("98450123678", None), ("9999999999", None), ("+1 9845012367", None),
-    ("98450x2367", None), ("", None), ("98450+12367", None)])
-def test_an_indian_mobile_number(raw, kept):
-    assert access.clean_mobile(raw, "India") == kept
-
-
-def test_a_number_from_elsewhere():
-    assert access.clean_mobile("+44 20 7946 0958", "United Kingdom") == "+442079460958"
-    assert access.clean_mobile("12345", "United Kingdom") is None
+GIVEN = {"first_name": "Asha", "last_name": "Rao"}
 
 
 def test_official_links():
@@ -103,38 +89,22 @@ def _gate(w, on):
 
 
 @emulated
-def test_details_start_from_what_is_known_and_ask_for_the_rest(town):
+def test_only_a_name_is_asked(town):
     r = town["reader"]
     d = r.get("/me/details").json()
-    assert d["first_name"] == "Asha" and d["last_name"] == "Devi Rao" and d["country"] == "India"
-    assert d["missing"] == ["mobile", "state", "city"] and d["complete"] is False and "Karnataka" in d["states"]
+    assert set(d) == {"first_name", "last_name", "email", "missing", "complete"}  # no phone number, no city, no state
+    assert (d["first_name"], d["last_name"], d["missing"], d["complete"]) == ("Asha", "Devi Rao", [], False)
 
-    bad = r.put("/me/details", {"mobile": "1234567890", "state": "Atlantis", "city": "Mysuru"})
-    assert bad.status_code == 422 and set(bad.json()["detail"]["fields"]) == {"mobile", "state"}
-    assert r.get("/me/details").json()["city"] == ""  # nothing is half saved
+    bad = r.put("/me/details", {"first_name": "123", "last_name": " "})
+    assert bad.status_code == 422 and set(bad.json()["detail"]["fields"]) == {"first_name", "last_name"}
+    assert r.get("/me/details").json()["first_name"] == "Asha"  # nothing is half saved
 
-    done = r.put("/me/details", {k: GIVEN[k] for k in ("mobile", "state", "city")})
+    # An app from before 25 Dec still sends them: they are not kept.
+    done = r.put("/me/details", {"first_name": "Asha", "last_name": "Devi Rao", "mobile": "98450 12367", "state": "Karnataka", "city": "Mysuru"})
     assert done.status_code == 200 and done.json()["complete"] and done.json()["missing"] == []
-    assert done.json()["mobile"] == "+919845012367" and done.json()["state"] == "Karnataka"
+    kept = town["be"].db.collection("users").document(r.uid).get().to_dict()["registration"]
+    assert kept["country"] == "United States" and not {"mobile", "state", "city"} & set(kept)
     assert r.get("/me/profile").json()["name"] == "Asha Devi Rao"
-    assert "9845012367" not in town["helper"].get("/people/asha_reads").text
-
-
-@emulated
-def test_the_place_shows_only_when_the_person_turns_it_on(town):
-    from smartcloud.communities import api
-    r, db = town["reader"], town["be"].db
-    assert r.put("/me/details", GIVEN).status_code == 200
-    me = lambda: db.collection("users").document(r.uid).get().to_dict()
-    assert r.get("/me/details").json()["show_place"] is False and access.place_of(me()) is None
-    assert r.put("/me/place", {"show": True}).json() == {"show_place": True}
-    assert r.get("/me/details").json()["show_place"] is True
-    assert access.place_of(me()) == f"{GIVEN['city']}, India"
-    db.collection("communities").document("own_place").set({"status": "active", "personal": True, "owner_uid": r.uid})
-    assert api._post_top(db, "own_place")["place"] == f"{GIVEN['city']}, India"
-    r.put("/me/place", {"show": False})
-    assert api._post_top(db, "own_place")["place"] is None
-    db.collection("communities").document("own_place").delete()
 
 
 @emulated
@@ -164,8 +134,8 @@ def test_the_lock(town):
         assert helper.get("/app/look").json()["plan"] == {"premium_gate": True, "signed_up": False, "details": False,
                                                           "home": False, "community": False, "preview_posts": 20}
         # Details given: Home and Community are open at once (Master, 24 Dec: one app for everyone).
-        r = helper.put("/me/details", {k: v for k, v in GIVEN.items() if k != "mobile"})  # the number may stay empty
-        assert r.status_code == 200 and r.json()["complete"] and r.json()["mobile"] == ""
+        r = helper.put("/me/details", GIVEN)
+        assert r.status_code == 200 and r.json()["complete"]
         assert helper.get("/posts").status_code == 200 and helper.get(f"/publications/{pid}").status_code == 200
         assert helper.put(f"/publications/{pid}/save?file=0").status_code == 200
         for r in (helper.get("/discover"), helper.get(f"/communities/{cid}"), helper.put(f"/communities/{cid}/follow"),

@@ -66,7 +66,7 @@ import kotlinx.coroutines.launch
 
 // ------------------------------------------------------------------ sign in (kit 18)
 
-/** First launch: the folenzo name, two lines, and Continue with Google. Documents stay on the phone. */
+/** First launch, after the age: the name, two lines, the box to agree, and Continue with Google. Documents stay on the phone. */
 @Composable
 internal fun SignInScreen() {
     val context = LocalContext.current
@@ -74,6 +74,7 @@ internal fun SignInScreen() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var email by remember { mutableStateOf(false) }
+    var asked by remember { mutableStateOf(false) } // tapped Google with the box still empty
     var reading by remember { mutableStateOf<String?>(null) } // the Terms or the Privacy policy, open over this page
     var second by remember { mutableStateOf("") } // what is open over it, kept while it slides away
     if (email) second = "" else reading?.let { second = it }
@@ -97,11 +98,13 @@ internal fun SignInScreen() {
             Text("Keep your files in one place. Post the ones you want to share.", fontSize = 14.ds, lineHeight = 20.ds, color = com.folenzo.app.ui.Muted, modifier = Modifier.padding(top = 14.dp, end = 24.dp))
         }
         Column(Modifier.padding(top = 32.dp, bottom = 12.dp)) {
+            AgreeBox(Agreed.ticked, asked, { Agreed.ticked = it; asked = false }, Modifier.padding(bottom = 14.dp)) { reading = it }
             val line = com.folenzo.app.ui.Line
             Row(
                 Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp)).background(Color.White)
                     .then(if (dark) Modifier else Modifier.border(1.dp, line, RoundedCornerShape(8.dp)))
                     .pressable(enabled = !busy, label = "Continue with Google") {
+                        if (!Agreed.ticked) { asked = true; return@pressable }
                         scope.work({ busy = it }, { error = it }) {
                             Folenzo.signInWithGoogle(context)
                             if (!Folenzo.signedIn.value) error = "Google sign-in didn't finish. Try again."
@@ -117,18 +120,6 @@ internal fun SignInScreen() {
                 Modifier.fillMaxWidth().padding(top = 16.dp).height(3.dp).clip(CircleShape), color = com.folenzo.app.ui.Pill, trackColor = com.folenzo.app.ui.Card2,
             )
             error?.let { Text(it, color = com.folenzo.app.ui.Danger, fontSize = 13.ds, modifier = Modifier.padding(top = 10.dp)) }
-            Text(
-                androidx.compose.ui.text.buildAnnotatedString {
-                    fun link(label: String, name: String) {
-                        pushLink(androidx.compose.ui.text.LinkAnnotation.Clickable(name, androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))) { reading = name })
-                        append(label); pop()
-                    }
-                    append("By continuing you agree to the "); link("Terms", "terms"); append(" and "); link("Privacy policy", "privacy")
-                    append(".")
-                },
-                color = com.folenzo.app.ui.Muted, fontSize = 12.ds, lineHeight = 18.ds,
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-            )
             // New people come in with Google only. Someone who made an email account earlier still gets to their things.
             Text(
                 "I signed up with email before", color = com.folenzo.app.ui.Muted, fontSize = 12.ds,
@@ -194,7 +185,7 @@ private val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]{2,}$")
 // ------------------------------------------------------------------ setup after sign-in (kit 20)
 
 /**
- * Check your details (round 4), once per account: what Google gave is filled in, and only the rest is asked. It takes the
+ * Check your details (round 4), once per account: what Google gave is filled in, and only a username is asked. It takes the
  * place of the old profile page and of the form on Home. Hashtags come right after.
  */
 @Composable
@@ -229,16 +220,13 @@ internal fun SetupScreen(vm: AppViewModel) {
     fun set(k: String, v: String) { values = values + (k to v); wrong = wrong - k; error = null }
     val d = have
     @Composable fun box(k: String, name: String, modifier: Modifier = Modifier, note: String? = null, field: @Composable () -> Unit) = Column(modifier) {
-        Text(androidx.compose.ui.text.buildAnnotatedString {
-            append(name.substringBefore(" ("))
-            if ("(" in name) { pushStyle(androidx.compose.ui.text.SpanStyle(color = Muted, fontWeight = FontWeight.Normal)); append(" (" + name.substringAfter("(")); pop() }
-        }, fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(bottom = 6.dp))
+        Text(name, fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(bottom = 6.dp))
         field()
         wrong[k]?.let { Text(it, fontSize = 13.ds, color = Danger, modifier = Modifier.padding(top = 5.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) }
             ?: note?.let { Text(it, fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 5.dp)) }
     }
     val words = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words)
-    @Composable fun text(k: String, hint: String, most: Int = 40, keyboard: KeyboardOptions = words) = KitField(values[k].orEmpty(), { set(k, it.take(most)) }, hint, keyboard = keyboard, labelled = true)
+    @Composable fun text(k: String, hint: String) = KitField(values[k].orEmpty(), { set(k, it.take(40)) }, hint, keyboard = words, labelled = true)
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 20.dp)) {
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
             Text("Check your details", style = Type.title.copy(fontSize = 22.ds, lineHeight = 27.ds), modifier = Modifier.padding(top = 40.dp))
@@ -259,20 +247,12 @@ internal fun SetupScreen(vm: AppViewModel) {
                         Text("Not shown to others", fontSize = 12.ds, color = Muted, modifier = Modifier.padding(start = 10.dp))
                     }
                 }
-                Text("Add the rest", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(top = 26.dp, bottom = 14.dp))
+                Text("Choose a username", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(top = 26.dp, bottom = 14.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     val taken = if (username.isNotEmpty() && !handleOk) "Use 3 to 30 small letters, numbers or _" else free?.takeIf { !it.first }?.let { it.second?.replaceFirstChar(Char::uppercase) ?: "This one is taken" }
                     box("username", "Username", note = taken ?: if (free?.first == true) "This one is free. Others see it." else "Others see this one.") {
                         KitField(username, { username = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' }.take(30); wrong = wrong - "username" }, "Username", prefix = "@", labelled = true)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        box("country", "Country", Modifier.weight(1f)) { com.folenzo.app.ui.Choice("Country", values["country"].orEmpty(), com.folenzo.app.ui.COUNTRIES, labelled = true) { if (it != values["country"]) set("state", ""); set("country", it) } }
-                        box("state", "State", Modifier.weight(1f)) {
-                            if (values["country"] == com.folenzo.app.ui.INDIA) com.folenzo.app.ui.Choice("State", values["state"].orEmpty(), d.states, labelled = true) { set("state", it) } else text("state", "State")
-                        }
-                    }
-                    box("city", "City") { text("city", "City") }
-                    box("mobile", "Mobile (optional)", note = "Not shown to others.") { text("mobile", "Mobile", 20, KeyboardOptions(keyboardType = KeyboardType.Phone)) }
                 }
             }
             Status(error, true)
@@ -280,7 +260,7 @@ internal fun SetupScreen(vm: AppViewModel) {
         }
         if (d == null) { if (error != null) PillButton("Try again", modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), visual = 52.dp) { tries++ } }
         else PillButton("Save and pick hashtags", modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), visual = 52.dp, enabled = !busy, busy = busy) {
-            wrong = com.folenzo.app.ui.detailProblems(values, com.folenzo.app.ui.DETAILS) + when {
+            wrong = com.folenzo.app.ui.detailProblems(values) + when {
                 !handleOk -> mapOf("username" to "Use 3 to 30 small letters, numbers or _")
                 free?.first == false -> mapOf("username" to (free?.second?.replaceFirstChar(Char::uppercase) ?: "This one is taken"))
                 else -> emptyMap()

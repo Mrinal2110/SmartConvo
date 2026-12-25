@@ -18,11 +18,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..auth import MAX_PICTURE_BODY, require_app
-from . import backend, rules
+from . import backend, blocks, rules
 from .api import (ART_PATTERN, COLOUR_PATTERN, OFFICIAL_LIMIT, Caller, _community, _counter_ref, _fs, _is_admin, _iso, _limit_for,
                   _now, _profile, _take, caller,
                   community_out, alert, drain_outbox, full_account, usernames)
-from .people import _uid_for
+from .people import seen_uid
 from .rules import image_size
 from .social import COVER_MAX, COVER_MIME, _person, file_no
 
@@ -118,7 +118,7 @@ async def put_photo(request: Request, c: Caller = Depends(full_account)) -> dict
     hidden = _profile(be.db, c.uid).get("photo_hidden")
     be.write_blob(photo_path(c.uid), data, mime)
     be.db.collection("users").document(c.uid).set(
-        {"photo_at": _now(), **({"photo_hidden": None} if hidden == "staff" else {})}, merge=True)
+        {"photo_at": _now(), "urgent_kept": False, **({"photo_hidden": None} if hidden == "staff" else {})}, merge=True)
     # After staff took one down, a new photo is shown again. While reports wait for staff, a new one stays hidden too.
     return _photo(be, c.uid, c.uid)
 
@@ -141,7 +141,7 @@ def drop_photo(c: Caller = Depends(full_account)) -> dict:
 @router.get("/people/{username}/photo")
 def person_photo(username: str, c: Caller = Depends(caller)) -> dict:
     be = backend.get()
-    return _photo(be, _uid_for(be.db, username), c.uid)
+    return _photo(be, seen_uid(be.db, username, c), c.uid)
 
 
 # ---------------------------------------------------------------- settings
@@ -278,7 +278,8 @@ def _question_out(qid: str, q: dict, me: str, username: str | None) -> dict:
 def community_questions(cid: str, c: Caller = Depends(caller)) -> dict:
     db = backend.get().db
     _community(db, cid)
-    rows = sorted(_in(db, "community_questions", "community_id", [cid], ROWS_MAX),
+    away = blocks.hidden(db, c.uid)
+    rows = sorted((r for r in _in(db, "community_questions", "community_id", [cid], ROWS_MAX) if r[1]["uid"] not in away),
                   key=lambda r: r[1]["created_at"], reverse=True)
     at = usernames(db, [q["uid"] for _, q in rows[:LIST_MAX]])
     return {"items": [_question_out(i, q, c.uid, at.get(q["uid"])) for i, q in rows[:LIST_MAX]], "total": len(rows),
@@ -291,6 +292,8 @@ def ask_community(cid: str, body: QuestionIn, c: Caller = Depends(full_account))
     db = backend.get().db
     fs = _fs()
     d = _community(db, cid)
+    if d["owner_uid"] in blocks.hidden(db, c.uid):
+        raise HTTPException(404, "community not found")
     if rules.abusive(body.text):
         raise HTTPException(422, "please keep it kind")
     limit = _limit_for(_profile(db, c.uid), "note")
@@ -529,17 +532,16 @@ def my_analytics(c: Caller = Depends(caller)) -> dict:
 # ---------------------------------------------------------------- erase
 
 def erase(be, uid: str) -> None:
-    """Called by DELETE /me: the questions this person asked communities, and their photo."""
+    """Called when an account is deleted (erase.py): the questions this person asked communities, and their photo."""
     db = be.db
     be.delete_blob(photo_path(uid))
-    for s in db.collection("community_questions").where(filter=_fs().FieldFilter("uid", "==", uid)).limit(2000).stream():
+    for s in db.collection("community_questions").where(filter=_fs().FieldFilter("uid", "==", uid)).stream():
         s.reference.delete()
 
 
 def erase_community(be, cid: str) -> None:
     """Called when a community is deleted: its questions, its private check answers and its poster."""
-    for s in (be.db.collection("community_questions").where(filter=_fs().FieldFilter("community_id", "==", cid))
-              .limit(ROWS_MAX).stream()):
+    for s in (be.db.collection("community_questions").where(filter=_fs().FieldFilter("community_id", "==", cid)).stream()):
         s.reference.delete()
     be.db.collection("community_checks").document(cid).delete()
     from . import numbers

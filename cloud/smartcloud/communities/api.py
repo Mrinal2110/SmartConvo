@@ -34,6 +34,9 @@ ID = r"^[A-Za-z0-9_-]+$"  # ids and usernames sent inside a call: never empty, n
 NOTE_MAX = 600
 # Reports from accounts younger than this still reach staff, but don't hide anything by themselves: otherwise a few
 # accounts made this minute could take down any post.
+URGENT = ("intimate", "minor")  # looked at first, within 48 hours (Take It Down Act), and hidden while it waits
+URGENT_HOURS = 48
+EVIDENCE_DAYS = 365       # what was taken down for harming a child is kept this long for the authorities (18 U.S.C. 2258A)
 REPORTER_DAYS = 7  # also for break-out alarms (alarms.py)
 REPLY_MAX = 2000
 
@@ -450,6 +453,8 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
 def get_community(cid: str, c: Caller = Depends(caller)) -> dict:
     db = backend.get().db
     d = _community(db, cid)
+    if d.get("personal") and d["owner_uid"] in blocks.hidden(db, c.uid):
+        raise HTTPException(404, "community not found")
     out = community_out(cid, d, _follows(db, c.uid, cid))
     if _is_admin(d, c.uid):  # "You: Staff", only for the people who run it
         check = db.collection("community_checks").document(cid).get().to_dict() or {}
@@ -641,7 +646,8 @@ def feed(before: str | None = Query(default=None, max_length=40), limit: int = Q
     items.sort(key=lambda x: (x[1]["published_at"], x[0]), reverse=True)
     page = items[:limit]
     nxt = _iso(page[-1][1]["published_at"]) if len(items) > limit else None
-    return {"items": [publication_out(pid, d) for pid, d in page], "next_before": nxt}
+    away = blocks.hidden(db, c.uid)
+    return {"items": [publication_out(pid, d) for pid, d in page if d.get("author_uid") not in away], "next_before": nxt}
 
 
 KEYWORDS_EVERY = timedelta(hours=6)
@@ -682,9 +688,8 @@ def _post_top(db, cid: str) -> dict | None:
         return None
     if not d.get("personal"):
         return {"card": card_of(cid, d)}
-    from . import access
     who = db.collection("users").document(d["owner_uid"]).get().to_dict() or {}
-    return {"photo_at": None if who.get("photo_hidden") else _iso(who.get("photo_at")), "place": access.place_of(who)}
+    return {"photo_at": None if who.get("photo_hidden") else _iso(who.get("photo_at"))}
 
 
 @router.get("/posts")
@@ -726,8 +731,11 @@ def posts_by_keyword(keywords: str = Query(default="", max_length=900),
     raw = raw[:limit]
     items = []
     tops: dict[str, dict | None] = {}
+    away = blocks.hidden(db, c.uid)
     for s in raw:
         d = s.to_dict()
+        if d.get("author_uid") in away:
+            continue
         if d["community_id"] not in tops:
             tops[d["community_id"]] = _post_top(db, d["community_id"])
         top = tops[d["community_id"]]
@@ -741,7 +749,7 @@ def posts_by_keyword(keywords: str = Query(default="", max_length=900),
         # Newer posts may have pushed the ones they were already shown out of the page above: those stay.
         for pid in seen - {i["id"] for i in shown}:
             d = db.collection("publications").document(pid).get().to_dict() or {}
-            if d.get("status") != "ready" or (wanted and not matched(d)):
+            if d.get("status") != "ready" or d.get("author_uid") in away or (wanted and not matched(d)):
                 continue
             top = _post_top(db, d["community_id"])
             if top is not None:
@@ -769,7 +777,8 @@ def community_publications(cid: str, before: str | None = Query(default=None, ma
     page = rows[:FEED_PAGE]
     if not before:  # a pinned notice leads the first page until its date passes
         page.sort(key=lambda r: not (r[1].get("pinned_until") and r[1]["pinned_until"] > now))
-    out = {"items": [publication_out(pid, p) for pid, p in page],
+    away = blocks.hidden(db, c.uid)
+    out = {"items": [publication_out(pid, p) for pid, p in page if p.get("author_uid") not in away],
            "next_before": _iso(rows[FEED_PAGE - 1][1]["published_at"]) if len(rows) > FEED_PAGE else None}  # noqa: E501
     if _is_admin(d, c.uid):  # drafts stay visible to the people who can finish them
         drafts = (db.collection("publications").where(filter=fs.FieldFilter("community_id", "==", cid))
@@ -1217,6 +1226,16 @@ def alert(txn, db, uids: list[str], item_id: str, kind: str, community_id: str, 
              "data": {"type": kind, "inbox_id": item_id, "community_id": community_id, **more}})
 
 
+def tell_staff(db, item_id: str) -> None:
+    """Rings the phones of everybody who works for folenzo: something waits in the panel that has to be decided within 48 hours."""
+    uids = [s.id for s in db.collection("staff").limit(200).stream() if (s.to_dict() or {}).get("active")][:20]
+    if uids:
+        batch = db.batch()
+        alert(batch, db, uids, item_id, "staff_urgent", "", "something reported")
+        batch.commit()
+        drain_outbox(limit=5)
+
+
 def tally(db, uids: list[str], item_id: str, kind: str, who: str, community_id: str, title: str, **more) -> None:
     """One quiet line in Activity that counts people until it is read ("5 people found Tides useful"); no push. Each person
     counts once, so tapping on and off adds nothing. Who they are is kept only to count them and is never sent out."""
@@ -1247,7 +1266,7 @@ def _readable(db, pid: str, c: Caller) -> tuple[dict, dict]:
     d = _community(db, p["community_id"], include_hidden=c.moderator)
     if _is_admin(d, c.uid) or c.moderator:
         return d, p
-    if p["status"] != "ready":
+    if p["status"] != "ready" or p.get("author_uid") in blocks.hidden(db, c.uid):
         raise HTTPException(404, "publication not found")
     return d, p
 
@@ -1515,62 +1534,91 @@ def drop_push_token(body: TokenIn, c: Caller = Depends(caller)) -> dict:
 # ---------------------------------------------------------------- reports and moderation
 
 class ReportIn(BaseModel):
-    target: str = Field(pattern="^(community|publication|photo)$")  # photo: a person's profile photo, id = username
+    target: str = Field(pattern="^(community|publication|photo|comment|person)$")  # photo and person: id = username
     id: str = Field(pattern=ID, max_length=40)
-    reason: str = Field(pattern="^(copyright|impersonation|spam|abuse|privacy|other)$")
+    # intimate: a nude or sexual picture of somebody who didn't agree to it. minor: harms a child. underage: the person
+    # reported is under 18.
+    reason: str = Field(pattern="^(copyright|impersonation|spam|abuse|privacy|other|intimate|minor|underage)$")
     detail: str = Field(default="", max_length=500)
+
+
+def _reported(db, body: ReportIn, c: Caller) -> tuple[str, object, dict]:
+    """The id, the record and its fields of what somebody reports, if it is up."""
+    if body.target in ("photo", "person"):
+        from .people import _uid_for
+        uid = _uid_for(db, body.id)
+        ref = db.collection("users").document(uid)
+        d = ref.get().to_dict() or {}
+        if uid == c.uid or (body.target == "photo" and (not d.get("photo_at") or d.get("photo_hidden"))):
+            raise HTTPException(404, "not found")
+        return uid, ref, d
+    col = {"community": "communities", "publication": "publications", "comment": "discussions"}[body.target]
+    ref = db.collection(col).document(body.id)
+    d = ref.get().to_dict() or {}
+    if d.get("status") not in ("active", "ready", "visible"):
+        raise HTTPException(404, "not found")
+    return body.id, ref, d
 
 
 @router.post("/reports", status_code=201)
 def report(body: ReportIn, c: Caller = Depends(full_account)) -> dict:
     """One report per person per item. Enough distinct reporters whose accounts aren't brand new hide the item until a
-    moderator looks (REPORTER_DAYS)."""
+    moderator looks (REPORTER_DAYS). One such report is enough for an URGENT reason, unless staff already looked at an
+    urgent report on this item and kept it, or this person's urgent reports were turned down before."""
     db = backend.get().db
     fs = _fs()
-    photo = body.target == "photo"
-    if photo:
-        from .people import _uid_for
-        target_id = _uid_for(db, body.id)
-        tref = db.collection("users").document(target_id)
-        person = tref.get().to_dict() or {}
-        if not person.get("photo_at") or person.get("photo_hidden"):
-            raise HTTPException(404, "not found")
-    else:
-        target_id = body.id
-        tref = db.collection("communities" if body.target == "community" else "publications").document(target_id)
-        snap = tref.get()
-        if not snap.exists or snap.to_dict().get("status") not in ("active", "ready"):
-            raise HTTPException(404, "not found")
+    target_id, tref, item = _reported(db, body, c)
+    photo, person = body.target == "photo", body.target == "person"
     me = _profile(db, c.uid)
     counts = _now() - me["created_at"] >= timedelta(days=REPORTER_DAYS)
+    urgent = body.reason in URGENT
     limit = _limit_for(me, "report")
     counter = _counter_ref(db, c.uid, "report")
     rref = db.collection("reports").document(hashlib.sha256(f"{c.uid}:{body.target}:{target_id}".encode()).hexdigest()[:40])
+    group = db.collection("communities").document(item["community_id"]).get().to_dict() or {} if body.target == "publication" else {}
 
     @fs.transactional
     def run(txn):
-        if rref.get(transaction=txn).exists:
+        old = rref.get(transaction=txn).to_dict()
+        # Somebody who reported it for another reason can still say it is urgent.
+        if old and not (urgent and old["reason"] not in URGENT and old["status"] == "open"):
             return {"ok": True, "duplicate": True}
         cur = tref.get(transaction=txn).to_dict() or {}
         _take(txn, counter, counter.get(transaction=txn), limit)
+        now = _now()
         txn.set(rref, {"reporter_uid": c.uid, "target": body.target, "target_id": target_id, "reason": body.reason,
-                       "detail": body.detail, "status": "open", "created_at": _now()})
-        enough = config.get("moderation")["auto_hide_reports"]
-        if photo:
-            hide = counts and cur.get("photo_reports_counted", 0) + 1 >= enough
-            txn.set(tref, {"photo_reports": fs.Increment(1), "photo_reports_counted": fs.Increment(int(counts)), **({"photo_hidden": "reports"} if hide else {})}, merge=True)
+                       "detail": body.detail, "status": "open", "created_at": now,
+                       **({"urgent": True, "due_at": now + timedelta(hours=URGENT_HOURS)} if urgent else {})})
+        if person:  # staff decide about a person; nothing is hidden by itself
             return {"ok": True}
-        update = {"reports": fs.Increment(1), "reports_counted": fs.Increment(int(counts))}
-        if counts and cur.get("reports_counted", 0) + 1 >= enough and not cur.get("verified"):
+        prefix = "photo_reports" if photo else "reports"
+        new = int(not old)
+        many = counts and cur.get(f"{prefix}_counted", 0) + new >= config.get("moderation")["auto_hide_reports"]
+        at_once = urgent and counts and body.target != "community" and not cur.get("urgent_kept") and me.get("urgent_refused", 0) < 2
+        hide = (many or at_once) and not cur.get("verified")
+        update = {prefix: fs.Increment(new), f"{prefix}_counted": fs.Increment(int(counts) * new)}
+        if photo:
+            txn.set(tref, {**update, **({"photo_hidden": "reports"} if hide else {})}, merge=True)
+            return {"ok": True}
+        if hide and cur.get("status") in ("active", "ready", "visible"):
             update["status"] = "hidden"
+            if body.target == "comment":
+                from .social import comment_count
+                comment_count(db, cur, -1, txn)
+            elif cur.get("hashtags"):
+                from . import tagstore
+                tagstore.count(db, cur["hashtags"], group.get("kind", "other"), -1, batch=txn)
         txn.update(tref, update)
         return {"ok": True}
 
-    return run(db.transaction())
+    out = run(db.transaction())
+    if urgent and not out.get("duplicate"):
+        tell_staff(db, f"report_{rref.id[:20]}")
+    return out
 
 
 class ModerateIn(BaseModel):
-    target: str = Field(pattern="^(community|publication|photo)$")  # photo: id = the person's uid
+    target: str = Field(pattern="^(community|publication|photo|comment|person)$")  # photo and person: id = the uid
     id: str = Field(pattern=ID, max_length=40)
     action: str = Field(pattern="^(remove|restore|dismiss|verify|unverify)$")
     strike: bool = False  # count against the owner: new-account limits come back
@@ -1590,11 +1638,63 @@ def _moderate_photo(be, actor_uid: str, body: ModerateIn) -> tuple[str, str]:
         ref.update({"photo_hidden": None, "photo_reports": 0, "photo_reports_counted": 0})
         return before, "shown"
     from .pages import photo_path
+    if body.reason.startswith("minor"):  # the authorities may ask for it
+        kept = f"evidence/{body.id}/{_now():%Y%m%d%H%M%S}"
+        be.write_blob(kept, be.read_blob(photo_path(body.id), 2 * 1024 * 1024) or b"", "application/octet-stream")
+        be.db.collection("evidence").add({"path": kept, "uid": body.id, "created_at": _now(),
+                                          "purge_after": _now() + timedelta(days=EVIDENCE_DAYS)})
     ref.update({"photo_hidden": "staff", "photo_reports": 0, "photo_reports_counted": 0, "photo_at": None, "photo_removed_by": actor_uid})
     be.delete_blob(photo_path(body.id))
     if body.strike:
         ref.update({"strikes": _fs().Increment(1)})
     return before, "removed"
+
+
+def _moderate_comment(db, actor_uid: str, body: ModerateIn) -> tuple[str, str]:
+    """remove: gone for everybody, its answers stay. dismiss and restore: shown again, unless its writer deleted it."""
+    from .social import comment_count
+    fs = _fs()
+    ref = db.collection("discussions").document(body.id)
+    if body.action in ("verify", "unverify"):
+        raise HTTPException(422, "only communities carry the badge")
+
+    @fs.transactional
+    def run(txn) -> tuple[dict, str]:
+        cur = ref.get(transaction=txn).to_dict()
+        if cur is None:
+            raise HTTPException(404, "not found")
+        before = cur["status"]
+        if body.action == "remove":
+            after = "removed"
+            patch = {"removed_by": actor_uid, "removed_reason": body.reason, "removed_at": _now()}
+        elif before == "removed" and not cur.get("removed_by"):
+            if body.action == "restore":
+                raise HTTPException(409, "the person who wrote it deleted it")
+            after, patch = before, {}
+        else:
+            after = "visible" if body.action == "restore" or before == "hidden" else before
+            patch = {"reports": 0, "reports_counted": 0, "removed_by": fs.DELETE_FIELD}
+        if (before == "visible") != (after == "visible"):
+            comment_count(db, cur, 1 if after == "visible" else -1, txn)
+        txn.update(ref, {"status": after, **patch})
+        return cur, after
+
+    cur, after = run(db.transaction())
+    if body.strike and body.action == "remove":
+        db.collection("users").document(cur["uid"]).set({"strikes": fs.Increment(1)}, merge=True)
+    return cur["status"], after
+
+
+def _moderate_person(db, body: ModerateIn) -> tuple[str, str]:
+    """A report about a person: "remove" means it was right, and is a strike. Closing the account is an admin's step."""
+    ref = db.collection("users").document(body.id)
+    if body.action not in ("remove", "dismiss"):
+        raise HTTPException(422, "a report about a person is upheld or dismissed")
+    if not ref.get().exists:
+        raise HTTPException(404, "not found")
+    if body.action == "remove":
+        ref.update({"strikes": _fs().Increment(1)})
+    return "reported", "strike" if body.action == "remove" else "kept"
 
 
 def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> dict:
@@ -1608,6 +1708,9 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
     db = be.db
     if body.target == "photo":
         before, after = _moderate_photo(be, actor_uid, body)
+        return _close_reports(db, actor_uid, role, body, before, after, via)
+    if body.target in ("comment", "person"):
+        before, after = _moderate_comment(db, actor_uid, body) if body.target == "comment" else _moderate_person(db, body)
         return _close_reports(db, actor_uid, role, body, before, after, via)
     fs = _fs()
     col = "communities" if body.target == "community" else "publications"
@@ -1629,8 +1732,11 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
     elif body.action == "remove":
         update = {"status": "removed", "removed_at": _now(), "removed_by": actor_uid, "removed_reason": body.reason,
                   "status_before_removal": before, "removal_strike": body.strike}
-        if body.target == "publication" and cur.get("storage_path"):
-            update["purge_after"] = _now() + timedelta(days=REMOVED_HOLD_DAYS)
+        child = body.reason.startswith("minor")
+        if body.target == "publication" and (cur.get("storage_path") or child):
+            update["purge_after"] = _now() + timedelta(days=EVIDENCE_DAYS if child else REMOVED_HOLD_DAYS)
+            if child:
+                update["evidence"] = True
         ref.update(update)
         after = "removed"
     elif body.action == "restore":
@@ -1639,7 +1745,7 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
         after = cur.get("status_before_removal") or live  # "waiting": back to the list, still not public
         if after in ("removed", "hidden"):
             after = live
-        ref.update({"status": after, "purge_after": fs.DELETE_FIELD, "removal_strike": fs.DELETE_FIELD, "reports": 0,
+        ref.update({"status": after, "purge_after": fs.DELETE_FIELD, "evidence": fs.DELETE_FIELD, "removal_strike": fs.DELETE_FIELD, "reports": 0,
                     "reports_counted": 0})
         owner = cur.get("owner_uid") or cur.get("author_uid")
         if before == "removed" and cur.get("removal_strike") and owner:  # taken down by mistake: the strike goes too
@@ -1666,11 +1772,21 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
 def _close_reports(db, actor_uid: str, role: str, body: ModerateIn, before: str, after: str, via: str) -> dict:
     """Closes the item's open reports and writes the action to the audit log."""
     closed = 0
-    for r in db.collection("reports").where(filter=_fs().FieldFilter("target_id", "==", body.id)).limit(200).stream():
-        if (r.to_dict() or {}).get("status") == "open":
+    fs = _fs()
+    turned_down = []
+    for r in db.collection("reports").where(filter=fs.FieldFilter("target_id", "==", body.id)).stream():
+        d = r.to_dict() or {}
+        if d.get("status") == "open" and d["target"] == body.target:  # a photo and its person share an id
+            if d.get("urgent") and body.action in ("dismiss", "restore"):
+                turned_down.append(d.get("reporter_uid"))
             r.reference.update({"status": "closed", "closed_by": actor_uid, "closed_at": _now(),
                                 "outcome": body.action})
             closed += 1
+    if turned_down and body.target != "person":  # the next urgent report doesn't hide it again by itself (report())
+        col = {"community": "communities", "publication": "publications", "comment": "discussions"}.get(body.target, "users")
+        db.collection(col).document(body.id).set({"urgent_kept": True}, merge=True)
+    for uid in filter(None, turned_down):
+        db.collection("users").document(uid).set({"urgent_refused": fs.Increment(1)}, merge=True)
     audit.write(db, actor_uid, role, f"moderation.{body.action}", body.target, body.id, body.reason,
                 before=before, after=after, extra={"strike": body.strike, "reports_closed": closed}, via=via)
     return {"ok": True, "status": after, "reports_closed": closed}
@@ -1692,7 +1808,7 @@ def open_reports(c: Caller = Depends(moderator)) -> dict:
                         for s in q.stream()]}
 
 
-# ---------------------------------------------------------------- delete my account (DPDP erasure)
+# ---------------------------------------------------------------- my name, and deleting my account
 
 NAME_CHANGES = 5  # a day: each one rewrites the name on every post of that person
 
@@ -1749,55 +1865,9 @@ def set_profile(body: ProfileIn, c: Caller = Depends(caller)) -> dict:
 
 @router.delete("/me")
 def delete_me(c: Caller = Depends(caller)) -> dict:
-    """Erases this account's data: follows, inbox, push tokens, questions asked, communities owned with their
-    publications and files, the handle, and the profile. The app then deletes the sign-in itself."""
-    be = backend.get()
-    db = be.db
-    fs = _fs()
-    from . import numbers, pages
-    for f in db.collection("follows").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream():
-        numbers.left(db, f.to_dict()["community_id"], f.to_dict())
-        f.reference.delete()
-    from .people import erase as erase_people
-    erase_people(db, c.uid)
-    pages.erase(be, c.uid)
-    for t in db.collection("push_tokens").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(50).stream():
-        t.reference.delete()
-    user = db.collection("users").document(c.uid)
-    for i in user.collection("inbox").limit(500).stream():
-        i.reference.delete()
-    for n in db.collection("notes").where(filter=fs.FieldFilter("requester_uid", "==", c.uid)).limit(500).stream():
-        n.reference.delete()
-    for com in db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(50).stream():
-        d = com.to_dict()
-        for p in db.collection("publications").where(filter=fs.FieldFilter("community_id", "==", com.id)).limit(500).stream():
-            if p.to_dict().get("status") == "ready" and p.to_dict().get("hashtags"):
-                from . import tagstore  # counts follow live uploads, so a deleted account's uploads stop counting
-                tagstore.count(db, p.to_dict()["hashtags"], d.get("kind", "other"), -1)
-            for path in all_paths(p.id, p.to_dict()):
-                be.delete_blob(path)
-            p.reference.delete()
-        if d.get("handle"):
-            db.collection("handles").document(d["handle"]).delete()
-        pages.erase_community(be, com.id)
-        com.reference.delete()
-    for r in db.collection("answer_reports").where(filter=fs.FieldFilter("reporter_uid", "==", c.uid)).limit(500).stream():
-        r.reference.update({"reporter_uid": None})
-    for u in db.collection("usage").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream():
-        u.reference.delete()
-    from . import social
-    social.erase(db, c.uid)
-    username = (user.get().to_dict() or {}).get("username")
-    if username:
-        db.collection("handles").document(username).delete()
-    user.delete()
-    # The sign-in too, so erasure doesn't depend on the phone finishing it.
-    try:
-        from firebase_admin import auth
-        auth.delete_user(c.uid, app=be.app)
-    except Exception as e:  # noqa: BLE001 - already deleted by the app, or not found
-        log.warning("auth user not deleted uid=%s: %s", c.uid[:6], type(e).__name__)
-    log.info("account data deleted uid=%s", c.uid[:6])
+    """Erases everything the server holds about this account, and the sign-in with it (erase.py)."""
+    from . import erase
+    erase.everything(c.uid)
     return {"ok": True}
 
 
@@ -1917,30 +1987,6 @@ def _folenzo_admin(db, c: Caller) -> bool:
     return any((d.to_dict() or {}).get("role") == "admin" for d in hits)
 
 
-class PremiumSignUpIn(BaseModel):
-    """The folenzo sign-up behind the Premium gate (Master, 20 Dec): name, mobile and city. No OTP, no email check,
-    no payment. Kept on the person's own users document and erased with the account (DELETE /me)."""
-    name: str = Field(min_length=2, max_length=80)
-    mobile: str = Field(min_length=7, max_length=20)
-    city: str = Field(min_length=2, max_length=60)
-
-
-@router.put("/me/premium")
-def premium_sign_up(body: PremiumSignUpIn, c: Caller = Depends(caller)) -> dict:
-    digits = "".join(ch for ch in body.mobile if ch.isdigit())
-    if not 7 <= len(digits) <= 15 or any(ch not in "+0123456789 -" for ch in body.mobile.strip()):
-        raise HTTPException(422, "enter a mobile number, digits only")
-    name, city = " ".join(body.name.split()), " ".join(body.city.split())
-    if rules.abusive(name) or rules.abusive(city):
-        raise HTTPException(422, "choose a different name")
-    db = backend.get().db
-    ref = db.collection("users").document(c.uid)
-    before = (ref.get().to_dict() or {}).get("premium") or {}
-    ref.set({"premium": {"name": name, "mobile": ("+" if body.mobile.strip().startswith("+") else "") + digits, "city": city,
-                         "signed_up_at": before.get("signed_up_at") or _now(), "updated_at": _now()}}, merge=True)
-    return {"signed_up": True}
-
-
 @router.get("/app/latest")
 def app_latest(c: Caller = Depends(caller)) -> dict:
     """Signed-in testers only: the newest build number and a short-lived download link, for Settings > Check for updates."""
@@ -1953,3 +1999,4 @@ def app_latest(c: Caller = Depends(caller)) -> dict:
 
 
 from . import usage as _usage  # noqa: E402,F401  registers /me/usage and /usage/summary (opt-in analytics)
+from . import blocks  # noqa: E402  down here because it needs what is above

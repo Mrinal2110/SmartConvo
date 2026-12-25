@@ -291,12 +291,12 @@ def test_one_person_cant_flood_the_alarm(s, monkeypatch):
 
 
 def test_erasing_an_account_takes_its_alarms_and_reports_with_it(s):
-    from smartcloud.admin import users
+    from smartcloud.communities import erase
     x, y = (Person(s["ann"].api, s["ann"].app, n) for n in ("xan", "yul"))
     p = page(s, s["ann"])
     report(x, p["id"])
     report(x)
-    users.erase(x.uid)
+    erase.everything(x.uid)
     db = s["be"].db
     assert not db.collection("alarms").document(f"preview_{x.uid}").get().exists
     assert db.collection("alarms").document(p["id"]).get().to_dict()["by"] == []

@@ -132,6 +132,7 @@ internal fun ParagraphTalk(p: Publication, passage: String, words: String, onCou
     var draft by rememberSaveable(passage) { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var reporting by remember { mutableStateOf<Discussion?>(null) }
     val list = rememberLazyListState()
     val focus = remember { FocusRequester() }
     val rows = remember(all, gone) { chain(all.orEmpty(), gone) }
@@ -161,6 +162,7 @@ internal fun ParagraphTalk(p: Publication, passage: String, words: String, onCou
         PostActs.deleteComment(d.id) { gone = gone - d.id; changed(1) }
     }
 
+    reporting?.let { d -> ReportSheet("comment", d.id, d.name) { reporting = null } }
     Panel(onDismissRequest = onClose) {
         val high = (LocalConfiguration.current.screenHeightDp * 0.8f).coerceAtMost(600f).dp - 30.dp // the grip above it
         Column(Modifier.fillMaxWidth().height(high).imePadding().navigationBarsPadding()) {
@@ -183,7 +185,7 @@ internal fun ParagraphTalk(p: Publication, passage: String, words: String, onCou
                     Comment(r, if (r.d.publisher && !p.personal) p.byline else r.d.name, lit == r.d.id, { lit = null }, Modifier.animateItem(),
                         onPerson = r.d.name.removePrefix("@").takeIf { r.d.name.startsWith("@") && onPerson != null }?.let { who -> { onPerson?.invoke(who) } },
                         onReply = { to = r.d; lit = r.d.id; runCatching { focus.requestFocus() }; scope.launch { list.animateScrollToItem(rows.indexOf(r).coerceAtLeast(0)) } },
-                        onDelete = { delete(r.d) })
+                        onDelete = { delete(r.d) }, onReport = { reporting = r.d })
                 }
                 error?.let { e -> item(key = "err") { Text(e, fontSize = 13.ds, color = Danger, modifier = Modifier.padding(vertical = 8.dp).then(if (all == null) Modifier.pressable(label = "Try again") { load() } else Modifier)) } }
             }
@@ -214,7 +216,7 @@ internal fun ParagraphTalk(p: Publication, passage: String, words: String, onCou
 
 /** One comment. The lines on its left say which comments it stands under; [lit] shows for a moment which one is meant. */
 @Composable
-private fun Comment(r: Linked, name: String, lit: Boolean, unlit: () -> Unit, modifier: Modifier, onPerson: (() -> Unit)?, onReply: () -> Unit, onDelete: () -> Unit) {
+private fun Comment(r: Linked, name: String, lit: Boolean, unlit: () -> Unit, modifier: Modifier, onPerson: (() -> Unit)?, onReply: () -> Unit, onDelete: () -> Unit, onReport: () -> Unit) {
     val d = r.d
     val line = TextHi.copy(alpha = 0.2f)
     val glow = remember { Animatable(Color.Transparent) }
@@ -243,6 +245,7 @@ private fun Comment(r: Linked, name: String, lit: Boolean, unlit: () -> Unit, mo
         Text(d.text, fontSize = 14.ds, lineHeight = 20.ds, color = TextHi)
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Small("Reply", "Reply to $name", onReply)
+            if (!d.mine) Small("Report", "Report the comment of $name", onReport)
             if (d.canDelete) Small("Delete", if (d.mine) "Delete your comment" else "Delete the comment of $name", onDelete)
         }
     }

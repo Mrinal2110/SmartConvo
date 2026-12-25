@@ -1,6 +1,6 @@
 """Who has Community, for many people at once (Bru, 22 Dec: "bulk access ... don't give a huge list").
 
-An admin describes people (place, joined since, seen, has files), pastes a list, or searches a name; sees who matches;
+An admin describes people (joined since, seen, has files), pastes a list, or searches a name; sees who matches;
 and gives or takes access in one step that can be undone exactly for a day. Saved groups give access to everyone in them,
 and one group fills itself: the people who installed with the Community QR code. Emails never leave here unmasked.
 """
@@ -48,14 +48,10 @@ def admins(db) -> set[str]:
             if (s.to_dict() or {}).get("active") and (s.to_dict() or {}).get("role") == "admin"}
 
 
-def place(d: dict) -> str:
-    return " ".join(((d.get("registration") or {}).get("city") or "").split()).title()
-
-
 def person(uid: str, d: dict) -> dict:
     reg = d.get("registration") or {}
     return {"uid": uid, "name": d.get("name") or " ".join(x for x in (reg.get("first_name"), reg.get("last_name")) if x) or "",
-            "username": d.get("username") or "", "place": place(d), "created_at": _iso(d.get("created_at")),
+            "username": d.get("username") or "", "created_at": _iso(d.get("created_at")),
             "details": bool(reg.get("completed_at"))}
 
 
@@ -81,7 +77,7 @@ def named(d: dict, q: str) -> bool:
 def options(s: Staff = Depends(admin_only)) -> dict:
     db = backend.get().db
     known, all_, staff = access.groups(db, fresh=True), everyone(db), admins(db)
-    return {"places": sorted({place(d) for _, d in all_} - {""}), "accounts": len(all_),
+    return {"accounts": len(all_),
             "in_community": sum(1 for u, d in all_ if u in staff or access.allowed(d, "community", known))}
 
 
@@ -89,7 +85,6 @@ class MatchIn(BaseModel):
     what: What
     on: bool
     by: Literal["filter", "list", "name"] = "filter"
-    place: str = Field(default="", max_length=60)
     joined_days: int | None = Field(default=None, ge=0, le=3650)  # None or 0: any time
     did: Literal["", "week", "files", "details"] = ""
     order: Literal["new", "active", "old", "random"] = "new"
@@ -128,10 +123,8 @@ def match(body: MatchIn, s: Staff = Depends(admin_only)) -> dict:
     else:
         since = _now() - timedelta(days=body.joined_days) if body.joined_days else None
         week = _now() - timedelta(days=7)
-        want = body.place.strip().casefold()
         rows = [(u, d) for u, d in all_
-                if (not want or place(d).casefold() == want)
-                and (since is None or (d.get("created_at") or since) > since)
+                if (since is None or (d.get("created_at") or since) > since)
                 and (body.did != "week" or (last_seen(d) or week) > week)
                 and (body.did != "files" or has_files(d))
                 and (body.did != "details" or (d.get("registration") or {}).get("completed_at"))]
@@ -339,7 +332,7 @@ def installs(days: int = Query(default=30, ge=1, le=90), s: Staff = Depends(admi
     base = os.environ.get("SC_PUBLIC_URL", "").rstrip("/")
     today = _now().date()
     series = {(today - timedelta(days=i)).strftime("%Y%m%d"): 0 for i in reversed(range(days))}
-    total, places = 0, {}
+    total = 0
     for _, d in everyone(backend.get().db):
         if not d.get("came_by"):
             continue
@@ -347,7 +340,5 @@ def installs(days: int = Query(default=30, ge=1, le=90), s: Staff = Depends(admi
         day = d["came_at"].astimezone(timezone.utc).strftime("%Y%m%d")
         if day in series:
             series[day] += 1
-            places[place(d)] = places.get(place(d), 0) + 1
     return {"code": {"url": base + "/get", "total": total, "in_range": sum(series.values())},
-            "series": [{"day": k, "count": n} for k, n in series.items()],
-            "places": [{"place": k, "count": n} for k, n in sorted(places.items(), key=lambda r: (-r[1], r[0]))]}
+            "series": [{"day": k, "count": n} for k, n in series.items()]}

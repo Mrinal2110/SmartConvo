@@ -307,7 +307,7 @@ internal fun PersonPage(host: CommunitiesHost, username: String) {
     var again by remember { mutableStateOf(0) }
     var photo by remember { mutableStateOf<Photo?>(null) }
     var menu by remember { mutableStateOf(false) }
-    var reporting by remember { mutableStateOf(false) }
+    var reporting by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(username) { photo = Api.photo(username) }
     LaunchedEffect(username, again) { error = null; scope.work({}, { error = it }) { page = Api.personPage(username).also { Seen.keepAll(it.posts); subscribed.remove(username) } } }
     val fade = rememberFade(rememberScrollState())
@@ -321,7 +321,8 @@ internal fun PersonPage(host: CommunitiesHost, username: String) {
                 com.folenzo.app.ui.BarButton(R.drawable.nk_more, "More") { menu = true }
                 KitMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text("Share this page", fontSize = 14.ds) }, { menu = false; sharePerson(context, username) })
-                    if (photo != null && x?.me == false) DropdownMenuItem({ Text("Report", fontSize = 14.ds) }, { menu = false; reporting = true })
+                    if (x?.me == false) DropdownMenuItem({ Text("Report person", fontSize = 14.ds) }, { menu = false; reporting = "person" })
+                    if (photo != null && x?.me == false) DropdownMenuItem({ Text("Report photo", fontSize = 14.ds) }, { menu = false; reporting = "photo" })
                 }
             }
         }
@@ -337,5 +338,5 @@ internal fun PersonPage(host: CommunitiesHost, username: String) {
             Spacer(Modifier.height(32.dp + LocalDockSpace.current))
         }
     }
-    if (reporting) ReportDialog("photo", username) { reporting = false }
+    reporting?.let { what -> ReportSheet(what, username, "@$username") { reporting = null } }
 }

@@ -10,7 +10,6 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 
 from ..communities import backend
-from ..communities.api import all_paths
 
 
 def _fs():
@@ -59,24 +58,20 @@ def row(record, profile: dict, staff_doc: dict | None, known: dict | None = None
         "details_given": bool((profile.get("registration") or {}).get("completed_at")),
         "community": admin or access.allowed(profile, "community", known),
         "came_by": profile.get("came_by"),
-        **{k: v for k, v in grants.person("", profile).items() if k in ("name", "username", "place")},
+        **{k: v for k, v in grants.person("", profile).items() if k in ("name", "username")},
         # My Space, as totals only: the app never sends file names or text.
         "space": {k: sum(int(d.get(k) or 0) for d in (profile.get("space") or {}).values())
                   for k in ("files", "pages", "words", "pictures", "tables", "topics")},
     }
 
 
-def mask_mobile(number: str | None) -> str:
-    return f"{number[:3]}•••••{number[-3:]}" if number else ""
-
-
 def registration(profile: dict) -> dict | None:
-    """What the person registered with, the number masked; revealing it is logged like the email."""
+    """What the person registered with."""
     d = profile.get("registration")
     if not d:
         return None
-    return {**{k: d.get(k) or "" for k in ("first_name", "last_name", "country", "state", "city")},
-            "mobile_masked": mask_mobile(d.get("mobile")), "completed_at": _iso(d.get("completed_at"))}
+    return {**{k: d.get(k) or "" for k in ("first_name", "last_name", "country")},
+            "completed_at": _iso(d.get("completed_at"))}
 
 
 def records(uids: list[str]) -> dict:
@@ -97,85 +92,6 @@ def find(q: str):
         return auth.get_user_by_email(q, app=app) if "@" in q else auth.get_user(q, app=app)
     except Exception:
         return None
-
-
-def _delete_query(db, query, limit: int = 5000) -> int:
-    n = 0
-    while n < limit:
-        snaps = list(query.limit(300).stream())
-        if not snaps:
-            break
-        batch = db.batch()
-        for s in snaps:
-            batch.delete(s.reference)
-        batch.commit()
-        n += len(snaps)
-    return n
-
-
-def erase(uid: str) -> dict:
-    """Deletes an account and everything folenzo holds about it on the server (DPDP Act / GDPR erasure).
-
-    Removes: Firebase Auth user, users/{uid} and its inbox, usage events, follows (follower counts fixed),
-    the person's own notes and reports, push tokens, and the communities they own with all their
-    publications and files. Communities they help run as an admin lose them as an admin. Counters and
-    replay records expire by TTL within a week. The audit log keeps the uid only."""
-    from ..communities import numbers, pages, people, social
-    be = backend.get()
-    db = be.db
-    fs = _fs()
-    counts: dict[str, int] = {}
-    counts["usage"] = _delete_query(db, db.collection("usage").where(filter=fs.FieldFilter("uid", "==", uid)), 100000)
-    follows = list(db.collection("follows").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream())
-    for f in follows:
-        cid = (f.to_dict() or {}).get("community_id")
-        f.reference.delete()
-        if cid:
-            numbers.left(db, cid, f.to_dict())
-            cref = db.collection("communities").document(cid)
-            if cref.get().exists:
-                cref.update({"followers": fs.Increment(-1), "admins": fs.ArrayRemove([uid])})
-    counts["follows"] = len(follows)
-    counts["notes"] = _delete_query(db, db.collection("notes").where(filter=fs.FieldFilter("requester_uid", "==", uid)))
-    counts["reports"] = _delete_query(db, db.collection("reports").where(filter=fs.FieldFilter("reporter_uid", "==", uid)))
-    for a in db.collection("alarms").where(filter=fs.FieldFilter("by", "array_contains", uid)).limit(2000).stream():
-        a.reference.update({"by": fs.ArrayRemove([uid]), "counted": fs.ArrayRemove([uid])})
-    counts["alarms"] = _delete_query(db, db.collection("alarms").where(filter=fs.FieldFilter("poster_uid", "==", uid)))
-    counts["push_tokens"] = _delete_query(db, db.collection("push_tokens").where(filter=fs.FieldFilter("uid", "==", uid)))
-    owned = list(db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", uid)).limit(200).stream())
-    pubs = 0
-    for c in owned:
-        for p in db.collection("publications").where(filter=fs.FieldFilter("community_id", "==", c.id)).stream():
-            d = p.to_dict() or {}
-            for path in all_paths(p.id, d):
-                be.delete_blob(path)
-            p.reference.delete()
-            pubs += 1
-        for col in ("follows", "notes"):
-            _delete_query(db, db.collection(col).where(filter=fs.FieldFilter("community_id", "==", c.id)))
-        handle = (c.to_dict() or {}).get("handle")
-        if handle:
-            db.collection("handles").document(handle).delete()
-        pages.erase_community(be, c.id)
-        c.reference.delete()
-    counts["communities"], counts["publications"] = len(owned), pubs
-    db.collection("tick_requests").document(uid).delete()
-    people.erase(db, uid)
-    social.erase(db, uid)
-    pages.erase(be, uid)  # the questions they asked communities, and their photo
-    user = db.collection("users").document(uid)
-    username = (user.get().to_dict() or {}).get("username")
-    if username:
-        db.collection("handles").document(username).delete()
-    counts["inbox"] = _delete_query(db, user.collection("inbox"))
-    user.delete()
-    from firebase_admin import auth
-    try:
-        auth.delete_user(uid, app=be.app)
-        counts["auth"] = 1
-    except Exception:
-        counts["auth"] = 0
-    return counts
 
 
 def close_account(be, uid: str) -> bool:

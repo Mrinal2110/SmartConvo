@@ -33,12 +33,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
-/** What a person registered with: what folenzo already has ([values]), which boxes are still empty, and India's states. */
-internal data class FeedDetails(val values: Map<String, String>, val missing: List<String>, val states: List<String>, val complete: Boolean)
+/** What a person registered with: what folenzo already has ([values]) and which boxes are still empty. */
+internal data class FeedDetails(val values: Map<String, String>, val missing: List<String>, val complete: Boolean)
 
 /** The server wants another look at some boxes: what to say under each. */
 internal class DetailsProblem(val fields: Map<String, String>) : Exception()
@@ -68,45 +67,16 @@ internal object PlanGate {
     fun reset() { gate = false; details = false; previewPosts = 0; ask = false; draft.clear() }
 }
 
-private val LABELS = listOf(
-    "first_name" to "First name", "last_name" to "Last name", "mobile" to "Mobile (optional)", "country" to "Country", "state" to "State", "city" to "City",
-)
+private val LABELS = listOf("first_name" to "First name", "last_name" to "Last name")
 /** The boxes, in the order the server knows them. */
 internal val DETAILS = LABELS.map { it.first }
-internal const val INDIA = "India"
-internal val COUNTRIES = listOf(
-    INDIA, "Australia", "Bangladesh", "Bhutan", "Canada", "France", "Germany", "Indonesia", "Ireland", "Italy", "Japan", "Kenya", "Kuwait",
-    "Malaysia", "Maldives", "Mauritius", "Nepal", "Netherlands", "New Zealand", "Nigeria", "Oman", "Pakistan", "Philippines", "Qatar",
-    "Saudi Arabia", "Singapore", "South Africa", "South Korea", "Spain", "Sri Lanka", "Sweden", "Switzerland", "Thailand",
-    "United Arab Emirates", "United Kingdom", "United States", "Vietnam",
-)
 
-/** An Indian mobile: ten digits starting 6 to 9, with or without +91 or 0 in front. The server checks it again. */
-internal fun indianMobile(raw: String): Boolean {
-    if (raw.any { !it.isDigit() && it !in "+ -()." }) return false
-    val d = raw.filter(Char::isDigit)
-    val ten = when { d.length == 12 && d.startsWith("91") -> d.drop(2); d.length == 11 && d.startsWith("0") -> d.drop(1); else -> d }
-    return ten.length == 10 && ten[0] in '6'..'9' && ten.toSet().size > 2
-}
-
-/** What is wrong with the boxes in [shown], before asking the server. */
-internal fun detailProblems(v: Map<String, String>, shown: Collection<String>): Map<String, String> {
-    val india = v["country"] == INDIA
-    fun blank(k: String) = v[k].isNullOrBlank()
-    return buildMap {
-        if (blank("first_name")) put("first_name", "Enter your first name")
-        if (blank("last_name")) put("last_name", "Enter your last name")
-        if (blank("country")) put("country", "Choose your country")
-        val mobile = v["mobile"].orEmpty()
-        // It is theirs to give or not (round 4).
-        if (mobile.isNotBlank() && if (india) !indianMobile(mobile) else mobile.count(Char::isDigit) !in 6..14) put("mobile", "Check this number, or leave it empty")
-        if (blank("state")) put("state", if (india) "Choose your state" else "Enter your state")
-        if (blank("city")) put("city", "Enter your city")
-    }.filterKeys { it in shown }
-}
+/** What is wrong with the boxes, before asking the server. */
+internal fun detailProblems(v: Map<String, String>): Map<String, String> =
+    LABELS.filter { v[it.first].isNullOrBlank() }.associate { (k, name) -> k to "Enter your ${name.lowercase()}" }
 
 /**
- * "Open your feed": shows what the sign-in already gave (name and email), and asks only for what is missing. The
+ * "Open your feed": shows what the sign-in already gave (name and email), and asks only for a name that is missing. The
  * keyboard stays down until a box is tapped. [onOpened] runs once the server has the details.
  */
 @Composable
@@ -127,15 +97,12 @@ internal fun FeedSheet(onClose: () -> Unit, onOpened: () -> Unit) {
     val d = have
     val v = d?.values.orEmpty() + PlanGate.draft
     fun set(k: String, value: String) { PlanGate.draft[k] = value; wrong = wrong - k; problem = null }
-    // The country goes with the state.
-    val shown = LABELS.map { it.first }.filter { k ->
-        d != null && (k in d.missing || (k == "country" && "state" in d.missing) || (editName && k in listOf("first_name", "last_name")))
-    }
+    val shown = DETAILS.filter { d != null && (editName || it in d.missing) }
     Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text("Open your feed", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 26.ds)
-                Text("We need a few details first. You do this only once.", fontSize = 14.ds, lineHeight = 20.ds, color = Muted, modifier = Modifier.padding(top = 4.dp))
+                Text("Check your name first. You do this only once.", fontSize = 14.ds, lineHeight = 20.ds, color = Muted, modifier = Modifier.padding(top = 4.dp))
             }
             KitIconButton(com.folenzo.app.R.drawable.nk_close, "Close", onClick = onClose)
         }
@@ -153,12 +120,7 @@ internal fun FeedSheet(onClose: () -> Unit, onOpened: () -> Unit) {
             Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 LABELS.filter { it.first in shown }.forEach { (k, label) ->
                     Column {
-                        when {
-                            k == "country" -> Choice(label, v[k].orEmpty(), COUNTRIES) { if (it != v[k]) set("state", ""); set(k, it) }
-                            k == "state" && v["country"] == INDIA -> Choice(label, v[k].orEmpty(), d.states) { set(k, it) }
-                            else -> KitField(v[k].orEmpty(), { set(k, it.take(if (k == "mobile") 20 else 40)) }, label,
-                                keyboard = if (k == "mobile") KeyboardOptions(keyboardType = KeyboardType.Phone) else KeyboardOptions(capitalization = KeyboardCapitalization.Words))
-                        }
+                        KitField(v[k].orEmpty(), { set(k, it.take(40)) }, label, keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
                         wrong[k]?.let { Text(it, fontSize = 12.ds, color = Danger, modifier = Modifier.padding(start = 4.dp, top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
                     }
                 }
@@ -170,8 +132,8 @@ internal fun FeedSheet(onClose: () -> Unit, onOpened: () -> Unit) {
         Spacer(Modifier.heightIn(min = 16.dp))
         if (d == null) { if (problem != null) PillButton("Try again", modifier = Modifier.fillMaxWidth()) { again++ } }
         else PillButton("Open feed", modifier = Modifier.fillMaxWidth(), visual = 44.dp, enabled = !busy, busy = busy) {
-            wrong = detailProblems(v, LABELS.map { it.first })
-            if (wrong.keys.any { it in listOf("first_name", "last_name") }) editName = true
+            wrong = detailProblems(v)
+            if (wrong.isNotEmpty()) editName = true
             val send = PlanGate.send
             if (wrong.isNotEmpty() || send == null) return@PillButton
             busy = true; problem = null
@@ -181,7 +143,7 @@ internal fun FeedSheet(onClose: () -> Unit, onOpened: () -> Unit) {
                     PlanGate.details = true; PlanGate.draft.clear()
                     onOpened()
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (e: DetailsProblem) { wrong = e.fields; if (e.fields.keys.any { it.endsWith("_name") }) editName = true }
+                catch (e: DetailsProblem) { wrong = e.fields; editName = true }
                 catch (_: Exception) { problem = "Couldn't save your details. Check your connection and try again." }
                 busy = false
             }

@@ -295,6 +295,7 @@ object Api {
         return try { send(method, path, body) } catch (e: ApiError) {
             // The server's lock is the real one: when it says no, the app catches up with it.
             if (e.detail?.optString("code") == "details_needed") { PlanGate.gate = true; PlanGate.details = false; PlanGate.ask = true }
+            if (e.detail?.optString("code") == "agree_first") Agreed.forget()
             throw e
         }
     }
@@ -838,15 +839,20 @@ object Api {
         })
     }
 
-    /** The folenzo sign-up behind the Premium gate: name, mobile and city. No OTP, no email check, no payment. */
+    /** What the person registers with: a first and a last name. */
     internal suspend fun details(): com.folenzo.app.ui.FeedDetails = detailsOf(call("GET", "/me/details"))
 
-    /** My city and country, and whether they show under my name on my posts; null when this cloud can't show them or no city is given. */
-    internal suspend fun place(): Pair<String, Boolean>? = call("GET", "/me/details").let { o ->
-        val at = listOfNotNull(o.str("city")?.ifBlank { null }, o.str("country")?.ifBlank { null })
-        if (!o.has("show_place") || at.size < 2) null else at.joinToString(", ") to o.optBoolean("show_place")
-    }
-    internal suspend fun showPlace(on: Boolean) { call("PUT", "/me/place", JSONObject().put("show", on)) }
+    /** Whether this account said it is 18 or over and agreed to the terms, and whether it was closed for its age. */
+    internal suspend fun agreed(): Pair<Boolean, Boolean> = agreedOf(call("GET", "/me/agree"))
+    internal suspend fun agree(adult: Boolean, terms: Boolean): Pair<Boolean, Boolean> =
+        agreedOf(call("PUT", "/me/agree", JSONObject().put("adult", adult).put("terms", terms)))
+    private fun agreedOf(o: JSONObject) = o.optBoolean("agreed") to o.optBoolean("under_age")
+
+    /** The people I blocked, and people to block: each one's username and name. */
+    internal suspend fun blocked(): List<Pair<String, String>> = people(call("GET", "/me/blocks"))
+    internal suspend fun findToBlock(q: String): List<Pair<String, String>> = people(call("GET", "/me/blocks/find?q=${enc(q)}"))
+    internal suspend fun block(username: String, on: Boolean): List<Pair<String, String>> = people(call(if (on) "PUT" else "DELETE", "/people/${enc(username)}/block"))
+    private fun people(o: JSONObject) = o.optJSONArray("items").map { it.getString("username") to it.str("name").orEmpty().ifBlank { "@" + it.getString("username") } }
 
     /** Saves what the person registers with. The boxes the server refuses come back as a [DetailsProblem]. */
     internal suspend fun saveDetails(v: Map<String, String>): com.folenzo.app.ui.FeedDetails = try {
@@ -859,8 +865,8 @@ object Api {
     private fun detailsOf(o: JSONObject): com.folenzo.app.ui.FeedDetails {
         fun list(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
         return com.folenzo.app.ui.FeedDetails(
-            listOf("first_name", "last_name", "mobile", "country", "state", "city", "email").associateWith { o.str(it).orEmpty() },
-            list("missing"), list("states"), o.optBoolean("complete"),
+            listOf("first_name", "last_name", "email").associateWith { o.str(it).orEmpty() },
+            list("missing"), o.optBoolean("complete"),
         )
     }
 

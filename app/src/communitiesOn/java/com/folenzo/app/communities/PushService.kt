@@ -36,6 +36,7 @@ class PushService : FirebaseMessagingService() {
             "comment_reply" -> com.folenzo.app.ui.Brand.name to "Someone answered your comment"
             "new_question" -> com.folenzo.app.ui.Brand.name to "Someone asked about your community"
             "question_answer" -> com.folenzo.app.ui.Brand.name to "A community answered your question"
+            "staff_urgent" -> com.folenzo.app.ui.Brand.name to "Something was reported. Decide in the panel within 48 hours"
             "publication" -> (message.notification?.title ?: com.folenzo.app.ui.Brand.name) to (message.notification?.body ?: "New publication")
             else -> return
         }

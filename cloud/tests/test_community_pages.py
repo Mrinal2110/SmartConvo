@@ -215,8 +215,9 @@ def test_reporting_a_profile_photo(school):
     assert seen() == 404 and t.get("/me/photo").status_code == 200
     send()
     assert seen() == 404
+    from smartcloud.admin.auth import Staff
     from smartcloud.admin.routes import reports
-    row = next(r for r in reports(None)["items"] if r["target"] == "photo")
+    row = next(r for r in reports(Staff("s", "", "admin"))["items"] if r["target"] == "photo")
     assert row["count"] == 5 and row["auto_hidden"] and row["photo_url"] and row["title"] == "Meera Teacher"
     assert staff("dismiss")["reports_closed"] == 5 and seen() == 200
     assert staff("remove")["status"] == "removed" and seen() == 404
@@ -587,7 +588,7 @@ def test_privacy_and_terms_are_public_and_editable(club):
     from smartcloud.communities import config
     client = club["client"]
     r = client.get("/v1/legal/privacy")
-    assert r.status_code == 200 and r.json()["title"] == "Privacy policy" and "text stay on your phone" in r.json()["text"]
+    assert r.status_code == 200 and r.json()["title"] == "Privacy policy" and "stay on your phone, and so does their text" in r.json()["text"]
     assert client.get("/v1/legal/other").status_code == 404
     db = club["be"].db
     db.collection("config").document("legal").set({"terms": "# Rules\n<script>x</script>"})

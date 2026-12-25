@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..auth import require_app
-from . import backend, config, rules
+from . import backend, blocks, config, rules
 from .api import (Caller, _folenzo_admin, _fs, _iso, _now, caller, community_out, full_account, publication_out, shown_name,
                   tally)
 
@@ -26,6 +26,14 @@ def _uid_for(db, username: str) -> str:
     snap = db.collection("handles").document(u).get() if u else None
     uid = (snap.to_dict() or {}).get("user_uid") if snap is not None and snap.exists else None
     if not uid:
+        raise HTTPException(404, "person not found")
+    return uid
+
+
+def seen_uid(db, username: str, c: Caller) -> str:
+    """The account behind a @username, unless one of the two blocked the other: then it is as if it weren't there."""
+    uid = _uid_for(db, username)
+    if uid in blocks.hidden(db, c.uid):
         raise HTTPException(404, "person not found")
     return uid
 
@@ -81,7 +89,7 @@ def follow_person(username: str, c: Caller = Depends(full_account), post: str | 
     from . import numbers
     from .ownpage import page_id
     db = backend.get().db
-    uid = _uid_for(db, username)
+    uid = seen_uid(db, username, c)
     if uid == c.uid:
         raise HTTPException(422, "you can't follow yourself")
     if _set(db, c.uid, uid, True, numbers.source(db, page_id(uid), post, hashtag)):  # a new follow brings all their communities, also any stopped before
@@ -153,7 +161,7 @@ def person_profile(username: str, c: Caller = Depends(caller)) -> dict:
     """A person's page: who they are, their latest posts, and their communities for someone Community is open to."""
     db = backend.get().db
     fs = _fs()
-    uid = _uid_for(db, username)
+    uid = seen_uid(db, username, c)
     out = person_out(db, uid, c.uid)
     owned = [s for s in db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", uid)).limit(50).stream()
              if (s.to_dict() or {}).get("status") == "active"]
@@ -221,9 +229,10 @@ def search_people(q: str = Query(min_length=1, max_length=40), c: Caller = Depen
     u = rules.clean_handle(q)[:31]
     if not u:
         return {"people": []}
+    away = blocks.hidden(db, c.uid)
     snaps = (db.collection("users").where(filter=fs.FieldFilter("username", ">=", u))
              .where(filter=fs.FieldFilter("username", "<", u + "\uf8ff")).limit(20).stream())
-    return {"people": [person_out(db, s.id, c.uid, s.to_dict()) for s in snaps if s.id != c.uid]}
+    return {"people": [person_out(db, s.id, c.uid, s.to_dict()) for s in snaps if s.id != c.uid and s.id not in away]}
 
 
 def follows_through_owner(db, uid: str, owner: str, cid: str) -> bool:
@@ -254,16 +263,16 @@ def followed_people_communities(db, uid: str) -> list[str]:
 
 
 def erase(db, uid: str) -> None:
-    """Called by DELETE /me: every follow to or from this person, counters kept honest."""
+    """Called when an account is deleted (erase.py): every follow to or from this person, counters kept honest."""
     from . import numbers
     fs = _fs()
-    for s in db.collection("follow_skips").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
+    for s in db.collection("follow_skips").where(filter=fs.FieldFilter("uid", "==", uid)).stream():
         s.reference.delete()
     col = db.collection("people_follows")
-    for s in col.where(filter=fs.FieldFilter("follower", "==", uid)).limit(2000).stream():
+    for s in col.where(filter=fs.FieldFilter("follower", "==", uid)).stream():
         db.collection("users").document(s.to_dict()["followee"]).set({"followers_people": fs.Increment(-1)}, merge=True)
         numbers.left(db, s.to_dict()["followee"], s.to_dict())
         s.reference.delete()
-    for s in col.where(filter=fs.FieldFilter("followee", "==", uid)).limit(5000).stream():
+    for s in col.where(filter=fs.FieldFilter("followee", "==", uid)).stream():
         db.collection("users").document(s.to_dict()["follower"]).set({"following_people": fs.Increment(-1)}, merge=True)
         s.reference.delete()
