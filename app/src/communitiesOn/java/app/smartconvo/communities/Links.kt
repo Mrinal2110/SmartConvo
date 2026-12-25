@@ -18,7 +18,7 @@ data class Link(val publicationId: String, val docId: String, val sha256: String
  * the encrypted library like any document).
  */
 object Links {
-    private const val PREFS = "dore_communities_links"
+    private const val PREFS = "folenzo_communities_links"
     private lateinit var ctx: Context
     val byDoc = mutableStateMapOf<String, Link>()
 

@@ -29,7 +29,7 @@ def test_a_post_has_a_page_without_the_app(crowd):  # noqa: F811
     p = crowd["be"].db.collection("publications").document(pid).get().to_dict()
     assert p["personal"] and f"<b>@{p['community_handle']}</b>" in r.text and p["community_name"] not in r.text  # a person: their @username
     assert "2 files, starting with Rain" in r.text and "Web page" in r.text  # no picture yet: the kind stands there
-    assert f"intent://post/{pid}#Intent;scheme=dore;package=app.smartconvo;" in r.text
+    assert f"intent://post/{pid}#Intent;scheme=folenzo;package=com.folenzo.app;" in r.text
     assert "intent:" not in web.get(f"/p/{pid}").text  # a computer or an iPhone can't open that
     assert "isn't on this device" in web.get(f"/p/{pid}?app=none").text
     font = web.get("/p-font/headline.woff2")  # the page's own type comes from here, not from another site
@@ -73,7 +73,7 @@ def test_a_person_has_a_page_once_they_posted(crowd):  # noqa: F811
     at = p["community_handle"]
     page = web.get(f"/u/{at}", headers=ANDROID)
     assert page.status_code == 200 and f"@{at}" in page.text and "on folenzo" in page.text
-    assert f"intent://person/{at}#Intent;scheme=dore;" in page.text and page.headers["x-robots-tag"] == "noindex"
+    assert f"intent://person/{at}#Intent;scheme=folenzo;" in page.text and page.headers["x-robots-tag"] == "noindex"
     assert p["community_name"] not in page.text and ravi.uid not in page.text and "@example" not in page.text  # the @username alone
     assert "isn't on this device" in web.get(f"/u/{at}?app=none").text
     for s in db.collection("publications").stream():

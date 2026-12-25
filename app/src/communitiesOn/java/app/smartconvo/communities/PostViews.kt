@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
  * counts each person once and answers nothing.
  */
 internal object PostViews {
-    private const val PREFS = "dore_views"
+    private const val PREFS = "folenzo_views"
     const val LOOK_MS = 1_000L
     private const val HOUR_MS = 3_600_000L
     private const val BATCH = 100

@@ -7,6 +7,7 @@ that never existed. Search engines are asked to leave it alone: a link is for th
 """
 
 import html
+import os
 import re
 from pathlib import Path
 from urllib.parse import quote
@@ -20,7 +21,7 @@ from .social import COVER_MAX, COVER_MIME
 
 router = APIRouter()
 
-PACKAGE = "app.smartconvo"
+PACKAGE = "com.folenzo.app"
 FONTS = ("headline", "regular", "semibold")
 SAFE = {
     "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; "
@@ -65,14 +66,19 @@ def _public(pid: str) -> dict:
     return p
 
 
+def _site(request: Request) -> str:
+    """The address people see. Behind the website's own address the call itself only knows the server's."""
+    return os.environ.get("SC_PUBLIC_URL", "").rstrip("/") or f"https://{request.url.netloc}"
+
+
 def _open_link(what: str, request: Request) -> str:
     """On Android the button opens the post or the person in the app; where the app isn't installed, or on another device, the same page
     says so."""
     without = f"{request.url.path}?app=none"
     if "android" not in request.headers.get("user-agent", "").lower():
         return without
-    fallback = quote(f"https://{request.url.netloc}{without}", safe="")
-    return f"intent://{what}#Intent;scheme=dore;package={PACKAGE};S.browser_fallback_url={fallback};end"
+    fallback = quote(_site(request) + without, safe="")
+    return f"intent://{what}#Intent;scheme=folenzo;package={PACKAGE};S.browser_fallback_url={fallback};end"
 
 
 def _button(what: str, request: Request, app: str) -> str:
@@ -105,7 +111,7 @@ def post_page(pid: str, request: Request, app: str = "") -> HTMLResponse:
     count = f"{len(files)} files, starting with {named}" if len(files) > 1 else named
     head = f'<meta property="og:title" content="{words}"><meta property="og:description" content="{maker} on {say(brand.name())}">'
     if p.get("cover_path"):
-        head += f'<meta property="og:image" content="https://{say(request.url.netloc)}{still}">'
+        head += f'<meta property="og:image" content="{say(_site(request))}{still}">'
     button = _button(f"post/{pid}", request, app)
     return _html(words, f'{picture}<h1>{words}</h1><p class="by"><b>{maker}</b>{f"<span>{say(_tag(tags[0]))}</span>" if tags else ""}</p>'
                         f'<p class="files">{count}</p>{button}', head)

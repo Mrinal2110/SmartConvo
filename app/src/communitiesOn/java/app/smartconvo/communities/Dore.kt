@@ -71,7 +71,7 @@ object Dore {
             checks.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
         }
         app = fb
-        prefs = context.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE)
+        prefs = context.getSharedPreferences("folenzo_beta", android.content.Context.MODE_PRIVATE)
         syncState()
     }
 

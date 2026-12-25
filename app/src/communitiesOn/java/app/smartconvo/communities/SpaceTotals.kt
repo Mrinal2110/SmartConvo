@@ -29,7 +29,7 @@ data class Totals(val files: Int = 0, val pages: Int = 0, val words: Long = 0, v
 internal object SpaceTotals {
     private val one = Mutex()
 
-    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("dore_space_totals", Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("folenzo_space_totals", Context.MODE_PRIVATE)
 
     /** Counts what is new and sends the totals when they changed. Safe to call often. Returns this phone's totals. */
     suspend fun update(context: Context, uid: String, documents: List<DocumentRevision>, originals: Originals): Totals = one.withLock {

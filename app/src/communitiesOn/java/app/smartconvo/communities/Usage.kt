@@ -25,7 +25,7 @@ import java.util.UUID
  * sent while sharing is off, and turning it off drops the queue and makes a new install id.
  */
 internal object Usage {
-    private const val PREFS = "dore_beta"
+    private const val PREFS = "folenzo_beta"
     private const val INSTALL = "usage_install"
     private const val MAX_QUEUE = 200
     private const val BATCH = 50

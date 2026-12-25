@@ -9,8 +9,8 @@ import type { Settings } from "../lib/types";
 import { useSettings } from "./Controls";
 import { app } from "../lib/brand";
 
-const PROJECT = "dore-2b071";
-const COMMAND = `gcloud services enable monitoring.googleapis.com --project ${PROJECT} && gcloud projects add-iam-policy-binding ${PROJECT} --member serviceAccount:dore-admin@${PROJECT}.iam.gserviceaccount.com --role roles/monitoring.viewer --condition None`;
+const PROJECT = import.meta.env.VITE_PROJECT ?? "PROJECT";
+const COMMAND = `gcloud services enable monitoring.googleapis.com --project ${PROJECT} && gcloud projects add-iam-policy-binding ${PROJECT} --member serviceAccount:folenzo-admin@${PROJECT}.iam.gserviceaccount.com --role roles/monitoring.viewer --condition None`;
 
 /** Google's counts need one yes from the project's owner. */
 function Connect() {

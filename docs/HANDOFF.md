@@ -30,7 +30,7 @@ On top of that, one optional part:
 
 - **Communities** (behind a build flag). Publishers such as schools, coaching centres and housing societies create a community with a unique @handle and publish documents. Readers follow, get a feed and push notifications, and can Read, Listen to or Ask about each publication on the phone. A relevant question that the document can't answer goes privately to the publisher as a note.
 
-The server runs as one Cloud Run service, `dore-api`, on Firebase/GCP project `dore-2b071`.
+The server runs on Cloud Run in the Google project named in `cloud/project.env`.
 
 ## 2. Repository layout
 
@@ -53,7 +53,7 @@ Versions: AGP 8.13.0, Kotlin 2.2.21, Gradle 8.14.3 (wrapper), Compose BOM 2025.1
 ./gradlew :engine:test                                # engine tests (no Android SDK needed)
 ./gradlew :app:assembleDebug                          # offline app (no network permission)
 ./gradlew :app:assembleDebug -Pdore.communities=true \
-   -Pdore.apiUrl=https://dore-api-27191889478.us-central1.run.app
+   -Pdore.apiUrl=<the server address: API_URL in cloud/deploy/names.sh>
 ```
 
 - `settings.gradle.kts` includes `:app` only when an Android SDK is found.
@@ -82,27 +82,26 @@ firebase emulators:exec --project demo-dore --only auth,firestore,storage \
 firebase emulators:exec --project demo-dore-rules --only firestore,storage "cd rules-test && npm test"
 ```
 
-## 4. Cloud and Firebase (project dore-2b071)
+## 4. Cloud and Firebase
 
-- **Service:** Cloud Run `dore-api`, region `us-central1` for testing, at https://dore-api-27191889478.us-central1.run.app. Health check is `/health`; Cloud Run's front end returns 404 for paths ending in "z", so `/healthz` works only locally.
-- **Firestore and Storage:** location US for testing. Before real users, create a named Firestore database and a bucket in `asia-south1`, then switch to them with the variables `DORE_FIRESTORE_DB` and `DORE_BUCKET`.
-- **Auth:** Google and Anonymous sign-in are on, phone sign-in is off. App Check uses Play Integrity in release builds and the debug provider in debug builds. The server enforces App Check, so each test phone's debug token must be added in Firebase console under App Check, Manage debug tokens. The app's profile sheet shows that code in test builds.
-- **One-time setup:** run `cloud/deploy/setup-gcp.sh` in Cloud Shell. It enables the APIs, creates the service accounts `dore-run`, `dore-deployer` and `dore-scheduler`, the Artifact Registry repo `dore` and the Workload Identity pool `github` (keyless deploy from this repo's `main` only), and sets the Firestore TTLs.
-- **Deploy:** run "Deploy DoRe backend" from the Actions tab, on `main`. Nothing deploys on a push, and Google lets in workflows from `main` only. The deploy builds the image, deploys Cloud Run, deploys Firestore rules and indexes plus Storage rules, then runs a smoke test.
-- **Rules:** Firestore rules deny all client writes, and Storage rules deny all access. Every write goes through the server, which checks the Firebase ID token and App Check token. Files move by short-lived signed URLs.
+The project's id, number and region are in `cloud/project.env`; `cloud/README.md` has the order for setting up a project. Since
+25 December 2026 it is a new project of its own for folenzo. The older one, `dore-2b071`, holds only test data.
+
+- **Auth:** Google sign-in only. App Check runs in `monitor` mode while testers install from outside Google Play: a missing token is
+  logged, not refused. Set `APPCHECK_MODE=enforce` before the public launch.
+- **Rules:** Firestore rules deny all client access. Every write goes through the server, which checks the Firebase ID token.
+  Files move by short-lived signed links.
+- **Health check:** `/health`. Cloud Run's front end returns 404 for paths ending in "z", so `/healthz` works only locally.
 
 GitHub Actions settings (names only, never put values in code or chat):
 
 | Kind | Name | Used for |
 |---|---|---|
-| Variable | `GCP_PROJECT_ID`, `GCP_PROJECT_NUMBER`, `GCP_REGION`, `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA`, `GCP_RUN_SA` | Keyless deploy (printed by `setup-gcp.sh`) |
-| Variable | `DORE_FIRESTORE_DB`, `DORE_BUCKET` | Database and bucket the server uses |
-| Variable | `DORE_CONTACT` | Contact in the server's User-Agent for Wikimedia etc. |
-| Variable | `DORE_GOOGLE_SERVICES_JSON` | Contents of `google-services.json` for the Communities build |
-| Variable (optional) | `DORE_APPCHECK_MODE` | `monitor` (default while phone-testing sideloaded builds: missing App Check tokens are logged, not refused) or `enforce` (set before real users) |
-| Variable (optional) | `DORE_API_URL`, `DORE_WEB_CLIENT_ID` | Override the server URL and Google web client id in the app build |
-| Cloud Run env (optional) | `SC_GA4_MEASUREMENT_ID`, `SC_GA4_API_SECRET` (as a Secret Manager secret), `SC_GA4_FORWARD_PLATFORMS` (default `windows`), `SC_USAGE_DAYS` (default 90) | Opt-in usage analytics, see `design/analytics.json`. Without the GA4 pair, Windows events are still stored in Firestore, just not shown in GA4 |
-| Secret | `DORE_KEYSTORE_B64`, `DORE_KEYSTORE_PASSWORD`, `DORE_KEY_ALIAS` | The DoRe signing key (base64 of `dore.jks`) |
+| Secret | `DORE_KEYSTORE_B64`, `DORE_KEYSTORE_PASSWORD`, `DORE_KEY_ALIAS` | The app's signing key |
+| Variable (optional) | `APPCHECK_MODE`, `PANEL_APPCHECK_MODE` | `monitor` (default) or `enforce` |
+| Variable (optional) | `PANEL_RECAPTCHA_KEY`, `GA4_URL`, `GA4_PROPERTY_ID` | The panel's App Check key, and its Google Analytics numbers |
+
+The `GCP_*` and other `DORE_*` variables belong to the older project and are no longer read.
 
 The release key's public fingerprints are registered in Firebase:
 

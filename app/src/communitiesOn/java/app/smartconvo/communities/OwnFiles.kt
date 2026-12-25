@@ -45,7 +45,7 @@ internal class OwnFiles(files: Map<String, ByteArray>) {
         const val MOST_FILES = 300
         /** Written out as letters they take a third more, and a file can be 25 MB. */
         const val MOST_BYTES = 18 shl 20
-        private val START = "\n<script type=\"application/x-dore-files\">\n".toByteArray()
+        private val START = "\n<script type=\"application/x-folenzo-files\">\n".toByteArray()
         private val END = "</script>\n".toByteArray()
 
         private fun clean(path: String): String {

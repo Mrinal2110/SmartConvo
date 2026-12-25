@@ -125,7 +125,7 @@ internal object You {
         }
     }
 
-    private fun prefs(context: Context) = context.getSharedPreferences("dore_you", Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.getSharedPreferences("folenzo_you", Context.MODE_PRIVATE)
     fun circle(context: Context): Set<Count> = prefs(context).getString("circle", null)?.split(' ')?.mapNotNull { k -> Count.entries.firstOrNull { it.key == k } }?.toSet()?.takeIf { it.isNotEmpty() }
         ?: setOf(Count.SEEN, Count.OPENED, Count.USEFUL, Count.SUBSCRIBED)
     fun keepCircle(context: Context, on: Set<Count>) = prefs(context).edit().putString("circle", on.joinToString(" ") { it.key }).apply()

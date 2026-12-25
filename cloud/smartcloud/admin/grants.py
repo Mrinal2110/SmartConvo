@@ -336,7 +336,7 @@ def delete_group(gid: str, s: Staff = Depends(admin_only)) -> dict:
 @router.get("/installs")
 def installs(days: int = Query(default=30, ge=1, le=90), s: Staff = Depends(admin_only)) -> dict:
     """How the QR code spreads: each person once, on the day they came in."""
-    base = os.environ.get("SC_PUBLIC_URL", "https://dore-api-27191889478.us-central1.run.app").rstrip("/")
+    base = os.environ.get("SC_PUBLIC_URL", "").rstrip("/")
     today = _now().date()
     series = {(today - timedelta(days=i)).strftime("%Y%m%d"): 0 for i in reversed(range(days))}
     total, places = 0, {}

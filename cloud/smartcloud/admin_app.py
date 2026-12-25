@@ -1,4 +1,4 @@
-"""DoRe Console API as its own service (Cloud Run dore-admin-api): only /health and /v1/admin.
+"""DoRe Console API as its own service (Cloud Run folenzo-admin-api): only /health and /v1/admin.
 
 The public app API (smartcloud.app) never mounts these routes, and this service never serves the app's
 endpoints, so neither can be reached through the other. Started with SC_APP=smartcloud.admin_app:app.

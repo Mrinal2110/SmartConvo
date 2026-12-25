@@ -1,6 +1,6 @@
-name: Deploy DoRe backend
+name: Deploy backend
 
-# Manual only. Keyless: GitHub's OIDC token is exchanged for the dore-deployer service account
+# Manual only. Keyless: GitHub's OIDC token is exchanged for the folenzo-deployer service account
 # (Workload Identity Federation, limited to this repository). Set up by cloud/deploy/setup-gcp.sh.
 on:
   workflow_dispatch:
@@ -18,39 +18,29 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    env:
-      PROJECT: ${{ vars.GCP_PROJECT_ID }}
-      REGION: ${{ vars.GCP_REGION }}
-      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/dore/dore-api:${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
-      - uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.GCP_DEPLOY_SA }}
-      - uses: google-github-actions/setup-gcloud@v2
+      - uses: ./.github/actions/cloud
       - name: Build and push the image (on this runner; no Cloud Build bucket needed)
         run: |
+          IMAGE="$IMAGES/folenzo-api:$GITHUB_SHA"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
           gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
           docker build -t "$IMAGE" cloud
           docker push "$IMAGE"
-      - name: Deploy Cloud Run service dore-api
+      - name: Deploy Cloud Run service folenzo-api
         run: |
-          gcloud run deploy dore-api --project "$PROJECT" --region "$REGION" --image "$IMAGE" \
-            --service-account "${{ vars.GCP_RUN_SA }}" --allow-unauthenticated \
+          gcloud run deploy folenzo-api --project "$PROJECT" --region "$REGION" --image "$IMAGE" \
+            --service-account "$RUN_SA" --allow-unauthenticated \
             --max-instances 5 --concurrency 4 --memory 1Gi --cpu 1 --timeout 300 \
-            --set-env-vars "^##^SC_APPCHECK_PROJECT_NUMBER=${{ vars.GCP_PROJECT_NUMBER }}##SC_APPCHECK_MODE=${{ vars.DORE_APPCHECK_MODE || 'monitor' }}##SC_FIREBASE_PROJECT=$PROJECT##SC_FIRESTORE_DB=${{ vars.DORE_FIRESTORE_DB || '(default)' }}##SC_COMMUNITY_BUCKET=${{ vars.DORE_BUCKET }}##SC_SIGNER_EMAIL=${{ vars.GCP_RUN_SA }}##SC_COMMUNITIES=${{ inputs.communities && '1' || '0' }}"
-      - name: Firestore rules, indexes and Storage rules
+            --set-env-vars "^##^SC_APPCHECK_PROJECT_NUMBER=$NUM##SC_APPCHECK_MODE=${{ vars.APPCHECK_MODE || 'monitor' }}##SC_FIREBASE_PROJECT=$PROJECT##SC_FIRESTORE_DB=$DB##SC_COMMUNITY_BUCKET=$BUCKET##SC_SIGNER_EMAIL=$RUN_SA##SC_PUBLIC_URL=$PUBLIC_URL##SC_COMMUNITIES=${{ inputs.communities && '1' || '0' }}"
+      - name: Firestore rules and indexes
         working-directory: cloud/firebase
         run: |
           npm i -g firebase-tools@15.39.0
           firebase deploy --project "$PROJECT" --only firestore:rules,firestore:indexes --non-interactive
-          # Storage rules are deny-all, the same as a new bucket's default, so a bucket that
-          # isn't set up yet only warns here; uploads need it, the rest of the service doesn't.
-          firebase deploy --project "$PROJECT" --only storage --non-interactive \
-            || echo "::warning::Storage rules not deployed: open Firebase console > Storage > Get started"
+          # No Storage rules: the files' bucket isn't connected to Firebase, so only the server's own links reach it.
       - name: Smoke test
         run: |
-          URL=$(gcloud run services describe dore-api --project "$PROJECT" --region "$REGION" --format 'value(status.url)')
-          curl -fsS "$URL/health"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "$URL/v1/c/search?q=x")" = 401 || [ "${{ inputs.communities }}" != "true" ]
+          curl -fsS "$API_URL/health"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$API_URL/v1/c/search?q=x")" = 401 || [ "${{ inputs.communities }}" != "true" ]

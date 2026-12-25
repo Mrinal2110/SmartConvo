@@ -75,7 +75,7 @@ object PushTokens {
     val enabled: Boolean get() = prefs?.getBoolean("alerts", false) == true
 
     fun init(context: Context) {
-        prefs = context.applicationContext.getSharedPreferences("dore_alerts", Context.MODE_PRIVATE)
+        prefs = context.applicationContext.getSharedPreferences("folenzo_alerts", Context.MODE_PRIVATE)
     }
 
     /** Turns alerts on (subscribing, making a community, posting) and registers this phone. False: the person turned them off. */

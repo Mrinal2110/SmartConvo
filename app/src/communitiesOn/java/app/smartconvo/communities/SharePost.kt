@@ -45,10 +45,10 @@ import app.smartconvo.ui.UndoNote
 import app.smartconvo.ui.pressable
 
 /** The page anyone can open for a post, on dore's own server. */
-internal fun linkOf(p: Publication): String = BuildConfig.DORE_API_URL.trimEnd('/') + "/p/" + p.id
+internal fun linkOf(p: Publication): String = BuildConfig.PUBLIC_URL.trimEnd('/') + "/p/" + p.id
 
 /** The same for a person's page. */
-internal fun linkOfPerson(username: String): String = BuildConfig.DORE_API_URL.trimEnd('/') + "/u/" + username
+internal fun linkOfPerson(username: String): String = BuildConfig.PUBLIC_URL.trimEnd('/') + "/u/" + username
 
 /** Sends the link of a person's page to an app the reader picks. */
 internal fun sharePerson(context: Context, username: String) {
@@ -65,16 +65,16 @@ internal object Arrived {
     var comment by mutableStateOf<Pair<String, String?>?>(null)
 
     fun commentLink(post: String, passage: String?, notice: String?): Uri =
-        Uri.Builder().scheme("dore").authority("comment").appendPath(post).appendQueryParameter("at", passage ?: WHOLE_POST).apply { notice?.let { appendQueryParameter("notice", it) } }.build()
+        Uri.Builder().scheme("folenzo").authority("comment").appendPath(post).appendQueryParameter("at", passage ?: WHOLE_POST).apply { notice?.let { appendQueryParameter("notice", it) } }.build()
 
     fun from(link: Uri): Boolean {
-        if (link.scheme == "dore" && link.host == "comment") {
+        if (link.scheme == "folenzo" && link.host == "comment") {
             val at = link.getQueryParameter("at")?.takeIf { PASSAGE.matches(it) } ?: WHOLE_POST
             link.lastPathSegment?.takeIf { ID.matches(it) }?.let { comment = "$it|${fileOfPassage(at)}|$at" to link.getQueryParameter("notice")?.takeIf { n -> n.length < 80 } }
             return true
         }
-        if (link.scheme == "dore" && link.host == "person") { link.lastPathSegment?.takeIf { USERNAME.matches(it) }?.let { person = it }; return true }
-        if (link.scheme != "dore" || link.host != "post") return false
+        if (link.scheme == "folenzo" && link.host == "person") { link.lastPathSegment?.takeIf { USERNAME.matches(it) }?.let { person = it }; return true }
+        if (link.scheme != "folenzo" || link.host != "post") return false
         link.lastPathSegment?.takeIf { ID.matches(it) }?.let { post = it }
         return true
     }

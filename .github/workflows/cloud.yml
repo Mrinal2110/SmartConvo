@@ -23,8 +23,8 @@ jobs:
         run: python -m pytest -q tests
       - name: Container builds and answers
         run: |
-          docker build -t smartconvo-cloud .
-          docker run -d --name sc -p 8080:8080 smartconvo-cloud
+          docker build -t folenzo-cloud .
+          docker run -d --name sc -p 8080:8080 folenzo-cloud
           for i in $(seq 1 30); do curl -fs localhost:8080/healthz && break; sleep 1; done
           curl -fs localhost:8080/healthz
           docker logs sc

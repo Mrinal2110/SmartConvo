@@ -10,9 +10,9 @@ reader and the answer review page) were taken off GitHub with 0.9.94; the owner 
 | Part | Where |
 |---|---|
 | App API, `/v1/c/...` | `smartcloud/app.py`, `smartcloud/communities/` (loaded when `SC_COMMUNITIES=1`) |
-| Console API, `/v1/admin/...` | `smartcloud/admin_app.py`, `smartcloud/admin/`; its own Cloud Run service, `dore-admin-api` |
+| Console API, `/v1/admin/...` | `smartcloud/admin_app.py`, `smartcloud/admin/`; its own Cloud Run service, `folenzo-admin-api` |
 | Database and storage rules | `firebase/`: phones can't read or write either directly |
-| One-time setup, roles | `deploy/setup-gcp.sh`, `deploy/grant-role.py` |
+| One-time setup, roles | `project.env`, `deploy/setup-gcp.sh`, `deploy/make-admin.sh` |
 | Jobs run by hand | `tools/`: demo data, the lock, clearing accounts |
 
 ## Rules built into the code
@@ -26,11 +26,22 @@ reader and the answer review page) were taken off GitHub with 0.9.94; the owner 
 
 ## Hosting
 
-Google Cloud project `dore-2b071`: Cloud Run (scales to zero), Firestore, Cloud Storage, Firebase Auth and Cloud
-Messaging. Region `us-central1` while testing. The region, database and bucket come from the GitHub variables
-`GCP_REGION`, `DORE_FIRESTORE_DB` and `DORE_BUCKET`.
+Its own Google project, for people in the US: Cloud Run (scales to zero), Firestore, Cloud Storage, Firebase Auth and Cloud
+Messaging, all in `us-central1`. The database's place can't be changed later. `project.env` holds the project's id, number and
+region, and `deploy/names.sh` works out every other name from them.
 
-Deploys are manual: the workflows "Deploy DoRe backend" and "Deploy DoRe Console". They reach the live service.
+A new project, in this order:
+
+1. Firebase console: create the project, turn on billing (Blaze), then Authentication > Google.
+2. Put its id and number in `project.env`, on `main`.
+3. Google Cloud Shell: `bash cloud/deploy/setup-gcp.sh`. It makes the database with daily copies and a lock against deleting,
+   the files' bucket, the accounts, budget alerts, and registers the app with its signing key.
+4. GitHub Actions: "Deploy backend", then "Deploy admin panel".
+5. Cloud Shell: `setup-gcp.sh` once more, for the nightly jobs.
+6. GitHub Actions: "Communities app build". Sign in to the app once.
+7. Cloud Shell: `bash cloud/deploy/make-admin.sh you@gmail.com`.
+
+Deploys are manual and only from `main`. They reach the live service.
 
 ## Run and test
 

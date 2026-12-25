@@ -194,9 +194,9 @@ internal object CodeBox {
         names(code, linkedMapOf(
             "react" to "https://esm.sh/react@18.3.1", "react/jsx-runtime" to "https://esm.sh/react@18.3.1/jsx-runtime?external=react",
             "react-dom" to "https://esm.sh/react-dom@18.3.1?external=react", "react-dom/client" to "https://esm.sh/react-dom@18.3.1/client?external=react",
-        )) + sheets(styles) + "<body>\n<div id=\"root\"></div>\n<script type=\"text/plain\" id=\"dore-code\">\n" + code.replace(SHEET, "").replace("</script", "<\\/script", true) + "\n</script>\n<script>$MOUNT</script>\n"
+        )) + sheets(styles) + "<body>\n<div id=\"root\"></div>\n<script type=\"text/plain\" id=\"folenzo-code\">\n" + code.replace(SHEET, "").replace("</script", "<\\/script", true) + "\n</script>\n<script>$MOUNT</script>\n"
 
-    private const val MOUNT = "(()=>{const code=document.getElementById('dore-code').textContent;" +
+    private const val MOUNT = "(()=>{const code=document.getElementById('folenzo-code').textContent;" +
         "const shown=({types:t})=>{const put=x=>t.expressionStatement(t.assignmentExpression('=',t.memberExpression(t.identifier('window'),t.identifier('doreApp')),x));" +
         "return{visitor:{ExportDefaultDeclaration(p){const d=p.node.declaration;if(d.id)p.replaceWithMultiple([d,put(t.cloneNode(d.id))]);else p.replaceWith(put(t.toExpression(d)))}," +
         "ExportNamedDeclaration(p){if(p.node.declaration)p.replaceWith(p.node.declaration);else if(!p.node.source)p.remove()}}}};" +

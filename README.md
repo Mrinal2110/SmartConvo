@@ -45,8 +45,8 @@ cd cloud && pip install -r requirements-dev.txt && python -m pytest -q tests
 ```
 
 Phones are arm64 only; emulator builds pass `-Psmartconvo.abis=x86_64`. The signed Community build is
-published by the "Communities app build" workflow. The cloud deploys to Cloud Run (`dore-api`, Firebase
-project `dore-2b071`) from `main`, by hand, through `deploy-cloud.yml`. See `docs/HANDOFF.md` for secrets,
+published by the "Communities app build" workflow. The cloud deploys to Cloud Run (`folenzo-api`, in the
+Google project named in `cloud/project.env`) from `main`, by hand, through `deploy-cloud.yml`. See `docs/HANDOFF.md` for secrets,
 signing and the one-time GCP setup.
 
 ## Product rules

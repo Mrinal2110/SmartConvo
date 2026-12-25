@@ -12,7 +12,7 @@ class CrashReportsTest {
     private val secret = "Salary-letter-Asha.pdf"
 
     private fun crash(): Throwable = try {
-        try { throw FileNotFoundException("/data/user/0/app.smartconvo/files/$secret (No such file)") }
+        try { throw FileNotFoundException("/data/user/0/com.folenzo.app/files/$secret (No such file)") }
         catch (e: Exception) { throw IllegalStateException("Couldn't read $secret", e).apply { addSuppressed(RuntimeException(secret)) } }
     } catch (e: Exception) { e }
 

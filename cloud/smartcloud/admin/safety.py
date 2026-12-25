@@ -85,7 +85,7 @@ def decide_file(pid: str, body: FileDecisionIn, s: Staff = Depends(any_staff)) -
             raise HTTPException(409, "somebody already decided this one")
         apply_moderation(s.uid, s.role, ModerateIn(target="publication", id=pid, action="remove", reason=f"other: {note}"),
                          via="console")
-    if p["author_uid"] != "dore-official":
+    if p["author_uid"] != "folenzo-official":
         kind = "post_approved" if body.decision == "post" else "post_refused"
         batch = db.batch()
         alert(batch, db, [p["author_uid"]], f"review_{pid}", kind, p["community_id"], p["title"], publication_id=pid)

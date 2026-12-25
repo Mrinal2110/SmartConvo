@@ -43,7 +43,7 @@ internal object Removals {
 
     fun init(context: Context) { ctx = context.applicationContext }
 
-    private fun prefs(of: String? = account) = of?.let { ctx?.getSharedPreferences("dore_removals_$it", Context.MODE_PRIVATE) }
+    private fun prefs(of: String? = account) = of?.let { ctx?.getSharedPreferences("folenzo_removals_$it", Context.MODE_PRIVATE) }
     // commit, not apply: dore may be closed the next moment.
     private fun put(id: String, kind: Kind, due: Long) { prefs()?.edit()?.putString(id, "$kind|$due")?.commit(); if (account != null) RemovalJob.plan(ctx, again = true) }
     private fun cross(id: String, of: String? = account) { prefs(of)?.edit()?.remove(id)?.commit(); refused.remove(id) }

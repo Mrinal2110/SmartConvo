@@ -18,7 +18,7 @@ from .auth import Staff, admin_only
 
 router = APIRouter()
 log = logging.getLogger("smartcloud.capacity")
-SERVICE = os.environ.get("SC_APP_SERVICE", "dore-api")
+SERVICE = os.environ.get("SC_APP_SERVICE", "folenzo-api")
 KEEP_SECONDS = 300
 _kept: dict = {}
 READS = ("storage.objects.get", "storage.objects.list", "ReadObject", "GetObject", "GetObjectMetadata", "ListObjects")

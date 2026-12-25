@@ -1662,7 +1662,7 @@ def _close_reports(db, actor_uid: str, role: str, body: ModerateIn, before: str,
 @router.post("/moderation")
 def moderate(body: ModerateIn, c: Caller = Depends(moderator)) -> dict:
     """Moderators are Firebase accounts with the custom claim "moderator": true, set only from the Admin SDK
-    (DoRe Console or cloud/deploy/grant-role.py)."""
+    (DoRe Console or cloud/deploy/make-admin.sh)."""
     return apply_moderation(c.uid, "moderator", body, via="app")
 
 

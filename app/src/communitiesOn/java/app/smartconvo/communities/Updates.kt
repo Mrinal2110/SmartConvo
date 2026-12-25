@@ -68,7 +68,7 @@ internal object Updates {
             val j = Api.latestApp() // a fresh link: the one from the check may have expired
             val build = j.getInt("build")
             val size = j.optLong("size").coerceAtLeast(1)
-            val file = File(dir(context), "dore-$build.apk")
+            val file = File(dir(context), "folenzo-$build.apk")
             val sha = Api.downloadTo(j.getString("url"), file) { done ->
                 state = State.Downloading(build, ((done * 100) / size).toInt().coerceIn(0, 99))
             }

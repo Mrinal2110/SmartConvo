@@ -29,7 +29,7 @@ A code pin is joined in the browser (`src/lib/pin.ts`, the same rules as the app
 sandboxed frame with its own content security policy in `firebase.json`, no sign-in and no calls to other sites. The libraries and
 fonts it names are fetched by the server (`/official/bring`, a short list of sites) and posted along with it.
 
-Capacity needs the Cloud Monitoring API and `roles/monitoring.viewer` for the `dore-admin` service account. Until then the panel says
+Capacity needs the Cloud Monitoring API and `roles/monitoring.viewer` for the `folenzo-admin` service account. Until then the panel says
 "Not counted yet". The free amounts and prices are in `src/lib/capacity.ts`, with the day they were looked up.
 
 ## Run it
@@ -45,18 +45,13 @@ Against a real API, run `uvicorn smartcloud.admin_app:app --port 8081` in `cloud
 emulators or a test project) and `npm run dev` with a `.env.local` holding `VITE_FIREBASE_API_KEY`,
 `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID` and `VITE_FIREBASE_APP_ID`.
 
-## Deploy (one-time setup, then one click)
+## Deploy
 
-1. Run `cloud/deploy/setup-gcp.sh` again: it adds the `dore-admin` service account, the Hosting site
-   `<project>-console`, and (after the first deploy) the nightly rollup and daily purge jobs. Add the
-   `GCP_ADMIN_SA` variable it prints to GitHub.
-2. Firebase console > Authentication > Settings > Authorised domains: add `<project>-console.web.app`
-   (and a custom domain if you add one).
-3. Optional but recommended: a reCAPTCHA Enterprise web key for App Check, as the GitHub variable
-   `DORE_CONSOLE_RECAPTCHA_KEY`, then set `DORE_CONSOLE_APPCHECK_MODE=enforce`.
-4. Run the **Deploy DoRe Console** workflow (Actions tab).
-5. Make yourself the first admin: `python cloud/deploy/grant-role.py --project <project> you@gmail.com admin`
-   (after signing in to DoRe with that Google account once). Add everyone else on the Staff page.
+`cloud/README.md` has the order for a new project. After that: the **Deploy admin panel** workflow (Actions tab).
 
-Staff open the console from the apps' Settings ("Open DoRe Console", shown only to staff) or directly at
-`https://<project>-console.web.app`.
+Optional but recommended: a reCAPTCHA Enterprise web key for App Check, as the GitHub variable `PANEL_RECAPTCHA_KEY`, then
+`PANEL_APPCHECK_MODE=enforce`. A web address of your own also has to be added in Firebase console > Authentication >
+Settings > Authorised domains, in the web client's redirect addresses (`https://ADDRESS/__/auth/handler`), and in the bucket's
+allowed origins (`cloud/deploy/setup-gcp.sh`).
+
+Staff open the panel from the app's Settings (shown only to staff) or at `https://<project>-console.web.app`.

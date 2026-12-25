@@ -270,7 +270,7 @@ class CommunityShotTest {
         org.junit.Assert.assertEquals(2, sent.size)
         org.junit.Assert.assertEquals(setOf("device", "files", "pages", "words", "pictures", "tables", "topics", "types"), sent[0].keys().asSequence().toSet())
         org.junit.Assert.assertEquals(0, sent[1].getInt("files"))
-        val kept = phone.getSharedPreferences("dore_space_totals", 0).all.toString()
+        val kept = phone.getSharedPreferences("folenzo_space_totals", 0).all.toString()
         org.junit.Assert.assertFalse(kept.contains("landlord", true) || kept.contains("Rent"))
     }
     @Test fun n09Comments() {

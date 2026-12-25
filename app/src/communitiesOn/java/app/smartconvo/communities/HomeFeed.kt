@@ -143,7 +143,7 @@ internal object HomeCache {
     var asked = false
 
     fun prefs(context: android.content.Context): android.content.SharedPreferences =
-        context.getSharedPreferences("dore_home", android.content.Context.MODE_PRIVATE)
+        context.getSharedPreferences("folenzo_home", android.content.Context.MODE_PRIVATE)
 
     /**
      * Home belongs to one account: what another one left on this phone is removed (Bru, 22 Dec). Returns whether this

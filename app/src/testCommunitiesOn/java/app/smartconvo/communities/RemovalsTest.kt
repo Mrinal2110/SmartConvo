@@ -35,7 +35,7 @@ class RemovalsTest {
     private fun after(ms: Long) = repeat(6) { ShadowLooper.idleMainLooper(if (it == 0) ms else 0, TimeUnit.MILLISECONDS); Thread.sleep(15) }
     /** The test's clock moves the app on, but not the time of day the list goes by. */
     private fun undoIsLongOver() { list().edit().putString(PUB, "POST|1").commit() }
-    private fun list(uid: String = "me") = app.getSharedPreferences("dore_removals_$uid", Context.MODE_PRIVATE)
+    private fun list(uid: String = "me") = app.getSharedPreferences("folenzo_removals_$uid", Context.MODE_PRIVATE)
 
     @Before fun setUp() {
         listOf("me", "you").forEach { list(it).edit().clear().commit() }

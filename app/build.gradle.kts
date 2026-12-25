@@ -19,7 +19,7 @@ val firebaseIds: Map<String, String> = run {
     val json = groovy.json.JsonSlurper().parse(f) as Map<String, Any?>
     val info = json["project_info"] as Map<String, Any?>
     val clients = json["client"] as List<Map<String, Any?>>
-    val client = clients.firstOrNull { ((it["client_info"] as Map<*, *>)["android_client_info"] as Map<*, *>)["package_name"] == "app.smartconvo" }
+    val client = clients.firstOrNull { ((it["client_info"] as Map<*, *>)["android_client_info"] as Map<*, *>)["package_name"] == "com.folenzo.app" }
         ?: return@run emptyMap()
     val oauth = (client["oauth_client"] as List<Map<String, Any?>>?).orEmpty()
     mapOf(
@@ -87,19 +87,19 @@ val communitiesManifest: File = layout.buildDirectory.file("generated/communitie
                 "            <intent-filter><action android:name=\"com.google.firebase.MESSAGING_EVENT\" /></intent-filter>\n" +
                 "        </service>\n    </application>",
         )
-        // "Open in dore" on a shared post's page (dore://post/ID). Only the ID is taken from it.
+        // "Open in folenzo" on a shared post's page (folenzo://post/ID). Only the ID is taken from it.
         .replace(
             "        </activity>",
             """            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="dore" android:host="post" />
-                <data android:scheme="dore" android:host="person" />
+                <data android:scheme="folenzo" android:host="post" />
+                <data android:scheme="folenzo" android:host="person" />
             </intent-filter>
         </activity>""",
         )
-    check(text.contains("android:scheme=\"dore\"")) { "the shared link's address is missing from the manifest" }
+    check(text.contains("android:scheme=\"folenzo\"")) { "the shared link's address is missing from the manifest" }
     check(text.contains("android.permission.INTERNET\" />") && text.contains("PushService")) { "communities manifest not generated" }
     out.parentFile.mkdirs()
     if (!out.exists() || out.readText() != text) out.writeText(text)
@@ -111,7 +111,7 @@ val communitiesManifest: File = layout.buildDirectory.file("generated/communitie
  */
 val crashRes: File = layout.buildDirectory.dir("generated/crashRes").get().asFile.also { dir ->
     if (!communities) return@also
-    val seed = "dore-" + file("../design/version.json").readText().hashCode() + "-" + (findProperty("dore.buildNumber") ?: "local")
+    val seed = "folenzo-" + file("../design/version.json").readText().hashCode() + "-" + (findProperty("dore.buildNumber") ?: "local")
     val id = MessageDigest.getInstance("MD5").digest(seed.toByteArray()).joinToString("") { "%02x".format(it) }
     val out = File(dir, "values/crash_mapping.xml")
     val text = """<?xml version="1.0" encoding="utf-8"?>
@@ -133,7 +133,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.smartconvo"
+        applicationId = "com.folenzo.app"
         minSdk = 26
         targetSdk = 36
         // One version for every DoRe app: design/version.json ("dore beta 0.8.0").
@@ -154,6 +154,8 @@ android {
         // "plain" in the app behind the QR code, so installs can be counted; empty in a local build. It opens nothing.
         buildConfigField("String", "INSTALL_CODE", quoted((findProperty("dore.installCode") as String?)))
         buildConfigField("String", "DORE_API_URL", quoted(findProperty("dore.apiUrl") as String?))
+        // Where shared links point: the site's own address (-Pdore.publicUrl), else the server's.
+        buildConfigField("String", "PUBLIC_URL", quoted((findProperty("dore.publicUrl") ?: findProperty("dore.apiUrl")) as String?))
         // DoRe Console (staff only): -Pdore.consoleUrl, else the project's Hosting site <project>-console.web.app.
         buildConfigField("String", "DORE_CONSOLE_URL", quoted((findProperty("dore.consoleUrl") as String?)
             ?: firebaseIds["PROJECT_ID"]?.takeIf { it.isNotEmpty() }?.let { "https://$it-console.web.app" }))

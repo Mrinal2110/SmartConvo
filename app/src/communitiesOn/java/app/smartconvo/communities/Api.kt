@@ -1066,7 +1066,7 @@ object Api {
                 val body = runCatching { conn.errorStream?.use { it.readBytes().decodeToString() } }.getOrNull().orEmpty()
                 val gcsCode = Regex("<Code>([^<]+)</Code>").find(body)?.groupValues?.get(1).orEmpty()
                 val msg = Regex("<Message>([^<]+)</Message>").find(body)?.groupValues?.get(1).orEmpty()
-                android.util.Log.w("dore.upload", "signed upload refused: $code $gcsCode $msg")
+                android.util.Log.w("folenzo.upload", "signed upload refused: $code $gcsCode $msg")
                 throw UploadRefused(code, gcsCode, msg)
             }
         } finally {

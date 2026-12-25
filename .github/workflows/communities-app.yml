@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       api_url:
-        description: "Cloud Run URL for this build (blank = screens show 'not connected')"
+        description: "Another server address for this build (blank = the live one)"
         required: false
       build_type:
         description: "release = fast, shrunk tester build (default); debug = the old slow build, only for chasing a bug"
@@ -42,26 +42,27 @@ jobs:
           if "$aapt2" dump permissions "$apk" | grep -qE "android.permission.(INTERNET|ACCESS_NETWORK_STATE)"; then echo "::error::offline APK requests network"; exit 1; fi
           if unzip -p "$apk" 'classes*.dex' | grep -aq "PushService"; then echo "::error::Communities code in the offline APK"; exit 1; fi
           mv "$apk" offline-debug.apk
+      - uses: ./.github/actions/cloud
+      - name: The app's Firebase ids (app/google-services.json)
+        run: bash cloud/deploy/google-services.sh
       - name: Communities build compiles (flag on)
         env:
-          GOOGLE_SERVICES: ${{ vars.DORE_GOOGLE_SERVICES_JSON }}
           KEYSTORE_B64: ${{ secrets.DORE_KEYSTORE_B64 }}
           DORE_KEYSTORE_PASSWORD: ${{ secrets.DORE_KEYSTORE_PASSWORD }}
           DORE_KEY_ALIAS: ${{ secrets.DORE_KEY_ALIAS }}
+          OTHER_API: ${{ inputs.api_url }}
         run: |
           # The fixed signing key (only when the secrets exist), written outside the repo and never logged.
           if [ -n "$KEYSTORE_B64" ]; then
             printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dore.jks"
             export DORE_KEYSTORE_FILE="$RUNNER_TEMP/dore.jks"
           fi
-          # Firebase app ids (public, but the repo is public too, so they live in a repository variable).
-          if [ -n "$GOOGLE_SERVICES" ]; then printf '%s' "$GOOGLE_SERVICES" > app/google-services.json; fi
           aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           # Testers update over the installed app, so the build must carry the DoRe key, never a throwaway one.
           if [ -z "$KEYSTORE_B64" ]; then echo "::error::DORE_KEYSTORE_B64 secret missing: testers could not install this build over theirs"; exit 1; fi
           task=assembleRelease; [ "$BUILD_TYPE" = debug ] && task=assembleDebug
           # Sideloaded tester builds skip Play Integrity (it only vouches for Google Play installs): -Pdore.appCheck=off.
-          props=(--console=plain -Pdore.communities=true -Pdore.appCheck=off -Pdore.buildNumber="$GITHUB_RUN_NUMBER" -Pdore.webClientId="${{ vars.DORE_WEB_CLIENT_ID || '27191889478-69nan5dml1kd8jk319s31nvoqj79bt7k.apps.googleusercontent.com' }}" -Pdore.apiUrl="${{ inputs.api_url || vars.DORE_API_URL || 'https://dore-api-27191889478.us-central1.run.app' }}")
+          props=(--console=plain -Pdore.communities=true -Pdore.appCheck=off -Pdore.buildNumber="$GITHUB_RUN_NUMBER" -Pdore.apiUrl="${OTHER_API:-$API_URL}" -Pdore.publicUrl="$PUBLIC_URL")
           printf '%s\n' "${props[@]}" > "$RUNNER_TEMP/props.txt"
           # "plain": this app came from the QR code. It only counts installs; nothing in the app opens Community.
           ./gradlew ":app:$task" "${props[@]}" -Pdore.installCode=plain
@@ -76,7 +77,7 @@ jobs:
           ls -l offline-debug.apk "$apk"
           # Which key signed it (public fingerprint), to compare with Firebase's app settings.
           "$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify --print-certs "$apk" | grep -i "SHA-256" || true
-          mkdir -p out && cp "$apk" out/dore-communities-test.apk
+          mkdir -p out && cp "$apk" out/folenzo-test.apk
       - name: Enable KVM (smoke test)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -107,38 +108,26 @@ jobs:
         continue-on-error: true
         run: |
           pip install --quiet apkleaks==2.6.3
-          apkleaks -f out/dore-communities-test.apk -o "$RUNNER_TEMP/apkleaks.txt" || true
+          apkleaks -f out/folenzo-test.apk -o "$RUNNER_TEMP/apkleaks.txt" || true
           { echo "### apkleaks (secret scan of the Community test APK)"; echo '```'; cat "$RUNNER_TEMP/apkleaks.txt" 2>/dev/null || echo "no report"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/apkleaks.txt" 2>/dev/null || true
       # The app and its R8 mapping go to the private bucket only: no artifact and no release on this repository.
       # Settings > Check for updates: the APK and app/latest.json go to the Community bucket; the cloud hands
-      # signed-in testers a 10-minute link (/v1/c/app/latest). Skipped, never failing the build, without GCP access.
-      - name: Sign in to Google Cloud (tester updates)
-        id: gcp
-        if: inputs.offer_testers && vars.GCP_WIF_PROVIDER != '' && vars.DORE_BUCKET != ''
-        continue-on-error: true
-        uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.GCP_DEPLOY_SA }}
-      - uses: google-github-actions/setup-gcloud@v2
-        if: steps.gcp.outcome == 'success'
+      # signed-in testers a 10-minute link (/v1/c/app/latest).
       # Lets Crashlytics show real names in crash reports. Needs roles/firebasecrashlytics.admin on the deployer account.
       - name: Give Crashlytics this build's mapping file
-        if: steps.gcp.outcome == 'success' && env.BUILD_TYPE == 'release'
+        if: inputs.offer_testers && env.BUILD_TYPE == 'release'
         continue-on-error: true
         run: |
-          app=$(python3 -c "import json;print(next(c['client_info']['mobilesdk_app_id'] for c in json.load(open('app/google-services.json'))['client'] if c['client_info']['android_client_info']['package_name']=='app.smartconvo'))")
-          npx -y firebase-tools@15.39.0 crashlytics:mappingfile:upload --app "$app" --project "${{ vars.GCP_PROJECT_ID }}" \
+          app=$(python3 -c "import json;print(next(c['client_info']['mobilesdk_app_id'] for c in json.load(open('app/google-services.json'))['client'] if c['client_info']['android_client_info']['package_name']=='com.folenzo.app'))")
+          npx -y firebase-tools@15.39.0 crashlytics:mappingfile:upload --app "$app" --project "$PROJECT" \
             --resource-file app/build/generated/crashRes/values/crash_mapping.xml "$RUNNER_TEMP/mapping.txt"
       - name: Offer this build to testers (Settings > Check for updates)
-        if: steps.gcp.outcome == 'success'
-        env:
-          BUCKET: ${{ vars.DORE_BUCKET }}
+        if: inputs.offer_testers
         run: |
           ver=$(python3 -c "import json;print(json.load(open('design/version.json'))['versionName'])")
           path="app/folenzo-${ver}-${GITHUB_RUN_NUMBER}.apk"
-          apk=out/dore-communities-test.apk
+          apk=out/folenzo-test.apk
           gcloud storage cp "$apk" "gs://${BUCKET}/${path}" --content-type=application/vnd.android.package-archive
           # To read crash reports; no link ever leads to it.
           [ -f "$RUNNER_TEMP/mapping.txt" ] && gcloud storage cp "$RUNNER_TEMP/mapping.txt" "gs://${BUCKET}/app/mapping/${GITHUB_RUN_NUMBER}.txt" --content-type=text/plain

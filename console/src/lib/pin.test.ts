@@ -34,7 +34,7 @@ describe("the code box", () => {
   });
   it("posts one file with the others in the app's block at its end", () => {
     const text = new TextDecoder().decode(posted(web(joined([f("index.html", "<p>hi"), f("Img/My pic.png", "PNG")]))));
-    expect(text).toBe('<p>hi\n<script type="application/x-dore-files">\nimg%2Fmy%20pic.png UE5H\n</script>\n');
+    expect(text).toBe('<p>hi\n<script type="application/x-folenzo-files">\nimg%2Fmy%20pic.png UE5H\n</script>\n');
   });
   it("puts a page's own files into the preview", () => {
     const p = web(joined([f("index.html", '<!doctype html><link rel="stylesheet" href="css/a.css"><script type="module" src="js/a.js"></script><img src="i.png">'),

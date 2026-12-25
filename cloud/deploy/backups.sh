@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Backups of dore's database and posted files, for Google Cloud Shell (console.cloud.google.com, ">_" button).
-#   bash backups.sh          only looks, changes nothing
-#   bash backups.sh on       turns backups on (needs the owner's yes: it adds a small cost to the Google bill)
+# Backups of folenzo's database and posted files, for Google Cloud Shell (console.cloud.google.com, ">_" button).
+#   bash cloud/deploy/backups.sh          only looks, changes nothing
+#   bash cloud/deploy/backups.sh on       turns backups on (setup-gcp.sh does this; it adds a small cost to the Google bill)
 #
 # What "on" does:
 #   - a copy of the whole database (accounts, posts, comments, counts) every day, each kept 30 days
@@ -16,9 +16,7 @@
 # Then copy back what was lost. Before people use a restored database: delete again every account that was deleted
 # after the backup was made (admin_audit has their ids), and run setup-gcp.sh again for the TTL settings, which backups leave out.
 set -euo pipefail
-PROJECT="${PROJECT:-dore-2b071}"
-DB="${DB:-(default)}"
-BUCKET="${BUCKET:-${PROJECT}.firebasestorage.app}"
+source "$(dirname "$0")/names.sh"
 KEEP=30d
 
 look() {

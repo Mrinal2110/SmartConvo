@@ -227,7 +227,7 @@ class SealedDeviceTest {
     }
 
     @Test fun aPageThatWantsThePhonesFilesIsClosed() {
-        val f = open("html", "<p>x<script>setTimeout(()=>fetch('file:///data/data/app.smartconvo/files/x').catch(()=>{}),500)</script>".toByteArray())
+        val f = open("html", "<p>x<script>setTimeout(()=>fetch('file:///data/data/com.folenzo.app/files/x').catch(()=>{}),500)</script>".toByteArray())
         until("the page to be closed") { f.problem != null }
         assertEquals(SealedWeb.ALARM, f.problem); assertEquals("phone_files", attempt); shot("closed")
     }

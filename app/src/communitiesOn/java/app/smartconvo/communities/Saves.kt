@@ -36,7 +36,7 @@ internal data class SavedRow(
  * Everything here runs on the main thread. Each account has its own list.
  */
 internal object Saves {
-    private const val PREFS = "dore_saves"
+    private const val PREFS = "folenzo_saves"
     private const val FIRST_WAIT = 2_000L
     private const val LONGEST_WAIT = 5 * 60_000L
     /** The cloud's answers that trying again won't change. */

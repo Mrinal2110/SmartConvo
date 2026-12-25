@@ -37,7 +37,7 @@ private const val FORMAT_VERSION = 1
  * - The database lives in app-private storage, excluded from backups and device transfer.
  */
 class SqliteLibraryStore(context: Context) :
-    SQLiteOpenHelper(context, "smartconvo.db", null, 6), LibraryStore, FolderStore, NicknameStore {
+    SQLiteOpenHelper(context, "folenzo.db", null, 6), LibraryStore, FolderStore, NicknameStore {
 
     private val vault = Vault.get(context)
 

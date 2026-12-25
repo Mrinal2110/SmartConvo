@@ -155,10 +155,10 @@ function scriptPage(code: string, styles: Loose[]): string {
 const reactPage = (code: string, styles: Loose[]) => `${HEAD}<script src="https://cdn.tailwindcss.com"></script>\n<script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>\n${names(code, {
   react: "https://esm.sh/react@18.3.1", "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime?external=react",
   "react-dom": "https://esm.sh/react-dom@18.3.1?external=react", "react-dom/client": "https://esm.sh/react-dom@18.3.1/client?external=react",
-})}${sheets(styles)}<body>\n<div id="root"></div>\n<script type="text/plain" id="dore-code">\n${closed(code)}\n</script>\n<script>${MOUNT}</script>\n`;
+})}${sheets(styles)}<body>\n<div id="root"></div>\n<script type="text/plain" id="folenzo-code">\n${closed(code)}\n</script>\n<script>${MOUNT}</script>\n`;
 
 // The same words as MOUNT in CodeBox.kt, so a pin made here and one made on a phone are the same file.
-const MOUNT = "(()=>{const code=document.getElementById('dore-code').textContent;" +
+const MOUNT = "(()=>{const code=document.getElementById('folenzo-code').textContent;" +
   "const shown=({types:t})=>{const put=x=>t.expressionStatement(t.assignmentExpression('=',t.memberExpression(t.identifier('window'),t.identifier('doreApp')),x));" +
   "return{visitor:{ExportDefaultDeclaration(p){const d=p.node.declaration;if(d.id)p.replaceWithMultiple([d,put(t.cloneNode(d.id))]);else p.replaceWith(put(t.toExpression(d)))}," +
   "ExportNamedDeclaration(p){if(p.node.declaration)p.replaceWith(p.node.declaration);else if(!p.node.source)p.remove()}}}};" +
@@ -178,7 +178,7 @@ export function base64(b: Uint8Array): string {
 /** The file that is posted: the page, with its other files in one block at its end, as the app reads it. */
 export function posted(p: Extract<Pin, { page: string }>): Uint8Array<ArrayBuffer> {
   if (!p.own.length) return bytesOf(p.page);
-  return bytesOf(`${p.page}\n<script type="application/x-dore-files">\n${p.own.map((f) => `${encodeURIComponent(f.path.toLowerCase())} ${base64(f.bytes)}\n`).join("")}</script>\n`);
+  return bytesOf(`${p.page}\n<script type="application/x-folenzo-files">\n${p.own.map((f) => `${encodeURIComponent(f.path.toLowerCase())} ${base64(f.bytes)}\n`).join("")}</script>\n`);
 }
 
 const TYPES: Record<string, string> = {

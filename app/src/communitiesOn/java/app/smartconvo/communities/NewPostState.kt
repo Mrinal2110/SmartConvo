@@ -345,7 +345,7 @@ internal object Posted {
         private set
 
     fun init(context: Context) { ctx = context.applicationContext }
-    private fun prefs() = account?.let { ctx?.getSharedPreferences("dore_posted_$it", Context.MODE_PRIVATE) }
+    private fun prefs() = account?.let { ctx?.getSharedPreferences("folenzo_posted_$it", Context.MODE_PRIVATE) }
     fun use(uid: String?) { if (uid != account) { account = uid; of = prefs()?.all.orEmpty().mapValues { it.value.toString() } } }
     fun mark(file: String, pid: String) { of = of + (file to pid); prefs()?.edit()?.putString(file, pid)?.apply() }
     /** The post is gone, or its files are private again. */

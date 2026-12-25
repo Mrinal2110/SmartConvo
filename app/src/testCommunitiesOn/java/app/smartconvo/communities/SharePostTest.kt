@@ -90,7 +90,7 @@ class SharePostTest {
     }
 
     @Test fun aLinkShowsItsPostFirst() {
-        assertTrue(Arrived.from(Uri.parse("dore://post/linkedpost01")))
+        assertTrue(Arrived.from(Uri.parse("folenzo://post/linkedpost01")))
         show()
         rule.onNodeWithText("The one from the link", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Two boats at dusk", substring = true).assertExists()
@@ -101,14 +101,14 @@ class SharePostTest {
     @Test fun aLinkToAPostThatIsGoneSaysSo() {
         gone = true
         show()
-        Arrived.from(Uri.parse("dore://post/linkedpost01")); later(5)
+        Arrived.from(Uri.parse("folenzo://post/linkedpost01")); later(5)
         assertEquals("This post isn't here any more", UndoNote.now?.text)
         rule.onNodeWithText("Two boats at dusk", substring = true).assertExists()
     }
 
     @Test fun beforeTheDetailsALinkAsksForThemFirst() {
         PlanGate.details = false
-        Arrived.from(Uri.parse("dore://post/linkedpost01")); vm.pendingPlace = app.smartconvo.ui.TAB_HOME
+        Arrived.from(Uri.parse("folenzo://post/linkedpost01")); vm.pendingPlace = app.smartconvo.ui.TAB_HOME
         show()
         rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/screens/share-details.png")
         rule.onNodeWithText("Open your feed").assertExists() // the details sheet is up
@@ -121,8 +121,8 @@ class SharePostTest {
         assertEquals("linkedpost01|1|f1-b4" to "c_linkedpost01", Arrived.comment)
         Arrived.from(Arrived.commentLink("linkedpost01", null, null)); assertEquals("linkedpost01|0|b0" to null, Arrived.comment)
         Arrived.comment = null
-        Arrived.from(Uri.parse("dore://comment/x%2F..%2Fme?at=b1")); assertNull(Arrived.comment)
-        Arrived.from(Uri.parse("dore://comment/linkedpost01?at=../../me")); assertEquals("linkedpost01|0|b0", Arrived.comment?.first)
+        Arrived.from(Uri.parse("folenzo://comment/x%2F..%2Fme?at=b1")); assertNull(Arrived.comment)
+        Arrived.from(Uri.parse("folenzo://comment/linkedpost01?at=../../me")); assertEquals("linkedpost01|0|b0", Arrived.comment?.first)
         vm.pendingPlace = app.smartconvo.ui.TAB_HOME
         show(); later(20)
         assertNull(Arrived.comment)
@@ -133,6 +133,6 @@ class SharePostTest {
     @Test fun onlyAnIdIsTakenFromALink() {
         assertFalse(Arrived.from(Uri.parse("https://example.com/p/linkedpost01")))
         assertFalse(Arrived.from(Uri.parse("content://files/1")))
-        for (odd in listOf("dore://post/../../me", "dore://post/a?b=c", "dore://post/", "dore://post/x%2F..%2Fme%2Fdetails")) { Arrived.from(Uri.parse(odd)); assertNull(odd, Arrived.post) }
+        for (odd in listOf("folenzo://post/../../me", "folenzo://post/a?b=c", "folenzo://post/", "folenzo://post/x%2F..%2Fme%2Fdetails")) { Arrived.from(Uri.parse(odd)); assertNull(odd, Arrived.post) }
     }
 }

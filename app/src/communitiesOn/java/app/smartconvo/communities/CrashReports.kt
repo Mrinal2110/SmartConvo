@@ -18,7 +18,7 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics
  * on the phone before the report is written. No account, name or email is attached.
  */
 internal object CrashReports {
-    private const val PREFS = "dore_beta"
+    private const val PREFS = "folenzo_beta"
     private const val ALWAYS = "crash_reports"
 
     /** Reports go without asking. */
@@ -76,7 +76,7 @@ internal object CrashReports {
 
     internal class Clean(private val next: Thread.UncaughtExceptionHandler) : Thread.UncaughtExceptionHandler {
         override fun uncaughtException(t: Thread, e: Throwable) {
-            if (BuildConfig.DEBUG) runCatching { android.util.Log.e("dore", "crash", e) } // the full words, on a developer's own cable only
+            if (BuildConfig.DEBUG) runCatching { android.util.Log.e("folenzo", "crash", e) } // the full words, on a developer's own cable only
             next.uncaughtException(t, runCatching { clean(e) }.getOrElse { Stopped("unknown", null) })
         }
     }

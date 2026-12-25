@@ -268,7 +268,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Throwable) {
                 // Without this the launch mark stayed on screen forever with no way out.
-                android.util.Log.e("dore", "Opening the library failed", e)
+                android.util.Log.e("folenzo", "Opening the library failed", e)
                 withContext(Dispatchers.Main) {
                     loadError = "${Brand.name} couldn't open your files on this phone. Your files are still here."
                     busy = false

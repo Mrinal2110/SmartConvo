@@ -36,7 +36,7 @@ object CommunitiesEntry {
     fun shareUsage(on: Boolean) {
         val app = context ?: return
         analytics = on
-        app.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE).edit().putBoolean("analytics", on).apply()
+        app.getSharedPreferences("folenzo_beta", android.content.Context.MODE_PRIVATE).edit().putBoolean("analytics", on).apply()
         if (!on) Usage.reset()
         val client = runCatching { com.google.firebase.analytics.FirebaseAnalytics.getInstance(app) }.getOrNull()
         client?.setAnalyticsCollectionEnabled(on)
@@ -73,7 +73,7 @@ object CommunitiesEntry {
         Removals.use(Dore.uid)
         Usage.init(app)
         PostViews.init(app)
-        analytics = app.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE).getBoolean("analytics", false)
+        analytics = app.getSharedPreferences("folenzo_beta", android.content.Context.MODE_PRIVATE).getBoolean("analytics", false)
         // The manifest turns Firebase Analytics off by default; switch it on again for people who opted in.
         runCatching { com.google.firebase.analytics.FirebaseAnalytics.getInstance(app).setAnalyticsCollectionEnabled(analytics) }
         if (analytics) event(Event.BETA_OPEN)

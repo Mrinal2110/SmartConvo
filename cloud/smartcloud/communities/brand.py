@@ -7,8 +7,8 @@ in the app's own type. A new name drops the drawn one, unless a new drawing come
 A drawing is one shape in one colour, so it can follow light and dark. Only its outline is kept, as numbers: a picture file
 never reaches the server or a phone, so nothing in it can run or load anything.
 
-These never change with the name, because phones and links out there depend on them: the app's id (app.smartconvo), dore://
-links, the Google project and its service addresses.
+These don't change with the name in the panel, because phones and links out there depend on them: the app's id
+(com.folenzo.app), folenzo:// links, the Google project and its service addresses.
 """
 
 import re

@@ -25,7 +25,7 @@ internal data class SpaceFile(val id: String, val name: String, val mime: String
  * Used on the main thread.
  */
 internal object SpaceFiles {
-    private const val PREFS = "dore_space_files"
+    private const val PREFS = "folenzo_space_files"
     private var ctx: Context? = null
     private var account: String? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

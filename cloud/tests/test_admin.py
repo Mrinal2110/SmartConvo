@@ -485,7 +485,7 @@ def test_official_community_and_posts(w):
     assert com["verified"] and com["handle"] == "dore_guides"
     cid = com["id"]
     d = w["be"].db.collection("communities").document(cid).get().to_dict()
-    assert d["owner_uid"] == "dore-official" and d["official"] is True
+    assert d["owner_uid"] == "folenzo-official" and d["official"] is True
 
     # a text update is published at once
     r = boss.post(f"/official/communities/{cid}/publications",

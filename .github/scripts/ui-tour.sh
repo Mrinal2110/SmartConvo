@@ -8,11 +8,11 @@ adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
-out=$(adb shell am instrument -w -e class "$class" app.smartconvo.test/androidx.test.runner.AndroidJUnitRunner || true)
+out=$(adb shell am instrument -w -e class "$class" com.folenzo.app.test/androidx.test.runner.AndroidJUnitRunner || true)
 echo "$out"
 mkdir -p screenshots
-for f in $(adb shell run-as app.smartconvo ls files/shots 2>/dev/null | tr -d '\r'); do
-  adb exec-out run-as app.smartconvo cat "files/shots/$f" > "screenshots/$f"
+for f in $(adb shell run-as com.folenzo.app ls files/shots 2>/dev/null | tr -d '\r'); do
+  adb exec-out run-as com.folenzo.app cat "files/shots/$f" > "screenshots/$f"
 done
 ls -la screenshots
 [ -e screenshots/results.tsv ] && cat screenshots/results.tsv

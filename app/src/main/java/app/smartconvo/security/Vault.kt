@@ -55,7 +55,7 @@ class Vault private constructor(private val dataKey: SecretKey) {
         private const val TRANSFORM = "AES/GCM/NoPadding"
         private const val IV = 12
         private const val TAG_BITS = 128
-        private const val WRAP_ALIAS = "smartconvo.vault.wrap"
+        private const val WRAP_ALIAS = "folenzo.vault.wrap"
         private const val PREFS = "vault"
         private val random = SecureRandom()
         @Volatile private var instance: Vault? = null

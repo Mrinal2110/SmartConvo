@@ -1,0 +1,20 @@
+name: Sign in to the folenzo Google project
+description: Reads cloud/project.env, signs in without a stored key, and hands the project's names to the steps after it.
+runs:
+  using: composite
+  steps:
+    - name: Names from cloud/project.env
+      id: names
+      shell: bash
+      run: |
+        source cloud/deploy/names.sh
+        for n in PROJECT NUM REGION DB BUCKET IMAGES RUN_SA ADMIN_SA DEPLOY_SA SCHED_SA API_URL ADMIN_API_URL PUBLIC_URL; do
+          echo "$n=${!n}" >> "$GITHUB_ENV"
+        done
+        echo "provider=$WIF_PROVIDER" >> "$GITHUB_OUTPUT"
+        echo "deployer=$DEPLOY_SA" >> "$GITHUB_OUTPUT"
+    - uses: google-github-actions/auth@v2
+      with:
+        workload_identity_provider: ${{ steps.names.outputs.provider }}
+        service_account: ${{ steps.names.outputs.deployer }}
+    - uses: google-github-actions/setup-gcloud@v2

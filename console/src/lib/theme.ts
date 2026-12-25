@@ -1,6 +1,6 @@
 /** Light, dark, or whatever the computer uses. Remembered in this browser. */
 export type Look = "" | "light" | "dark";
-const KEY = "dore-admin-look";
+const KEY = "folenzo-admin-look";
 
 export function savedLook(): Look {
   try {

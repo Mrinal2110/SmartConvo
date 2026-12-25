@@ -3,7 +3,7 @@
 # Catches what a shrunk (R8) release build can break at start-up: missing classes, stripped resources.
 set -uo pipefail
 apk=${1:?apk path}
-pkg=app.smartconvo
+pkg=com.folenzo.app
 adb install -r "$apk" || exit 1
 adb logcat -c
 adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null

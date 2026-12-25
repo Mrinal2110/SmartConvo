@@ -11,7 +11,7 @@ internal object InstallCode {
     /** Sends this build's mark for [uid] unless it was sent. True when it has just been taken. */
     suspend fun send(context: Context, uid: String, code: String = BuildConfig.INSTALL_CODE): Boolean {
         if (code.isEmpty()) return false
-        val prefs = context.getSharedPreferences("dore_install", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("folenzo_install", Context.MODE_PRIVATE)
         val mark = code.hashCode().toString()
         if (prefs.getString(uid, null) == mark) return false
         return try {

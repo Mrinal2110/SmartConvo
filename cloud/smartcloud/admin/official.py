@@ -28,7 +28,7 @@ from ..communities.api import (KIND_PATTERN, MAX_FILES, Caller, CommunityIn, Fil
                                create_community, create_publication, publication_out, publish, put_supplies, upload_content)
 from .auth import Staff, admin_only, any_staff
 
-OFFICIAL_UID = "dore-official"
+OFFICIAL_UID = "folenzo-official"
 router = APIRouter(prefix="/official")
 
 

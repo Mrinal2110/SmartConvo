@@ -95,7 +95,7 @@ class CodeBoxTest {
         val made = OwnFiles(mapOf("a b/é.js" to byteArrayOf(0, 1, 2), "empty.txt" to ByteArray(0))).into("<p>hi".toByteArray())
         val (page, own) = OwnFiles.split(made)
         assertEquals("<p>hi", page.decodeToString()); assertArrayEquals(byteArrayOf(0, 1, 2), own.answer("a b/é.js")!!.bytes); assertEquals(0, own.answer("empty.txt")!!.bytes.size)
-        for (bad in listOf("<p>\n<script type=\"application/x-dore-files\">\nnonsense</script>\n", "<p>\n<script type=\"application/x-dore-files\">\na.js !!!\n</script>\n", "<p>", "")) {
+        for (bad in listOf("<p>\n<script type=\"application/x-folenzo-files\">\nnonsense</script>\n", "<p>\n<script type=\"application/x-folenzo-files\">\na.js !!!\n</script>\n", "<p>", "")) {
             val (p, o) = OwnFiles.split(bad.toByteArray())
             assertEquals(bad, p.decodeToString()); assertTrue(o.isEmpty)
         }
