@@ -1,6 +1,8 @@
 package app.smartconvo.ui
 
 import android.app.Application
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -117,6 +119,19 @@ class ScreensShotTest {
         rule.onNodeWithText("Files on this phone").assertExists(); rule.onNodeWithText("Done").performClick(); rule.waitForIdle()
         rule.onNodeWithText("Clear chats").assertDoesNotExist(); rule.onNodeWithText("folenzo").performScrollTo(); rule.waitForIdle()
         rule.onRoot().captureRoboImage("build/screens/r45-settings-end.png")
+    }
+    @Test fun launch() { shot("00-launch") { LaunchHold() } }
+    /** Another name from the panel, before anybody drew it: plain text that fits between the buttons. */
+    @Test fun aLongPlainName() {
+        Brand.take(Brand.Look("A Name That Is Long", "0 0 9 9", "M0 0h9v9z", "", ""))
+        try {
+            shot("00-long-name", dark = false) {
+                androidx.compose.foundation.layout.Column {
+                    BrandTitle("You", androidx.compose.ui.Modifier.widthIn(max = 120.dp)); BrandMark(36f)
+                }
+            }
+            rule.onNodeWithContentDescription("A Name That Is Long, You").assertExists()
+        } finally { Brand.take(Brand.BUILT_IN) }
     }
     @Test fun r46Welcome() { val v = vm(); shot("r46-welcome", dark = false) { WelcomeGuide(v) } }
 
