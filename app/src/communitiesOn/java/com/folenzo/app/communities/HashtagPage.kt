@@ -1,7 +1,25 @@
 package com.folenzo.app.communities
 
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.folenzo.app.engine.library.Hashtags
+import com.folenzo.app.ui.Card
+import kotlinx.coroutines.delay
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -76,9 +94,9 @@ import com.folenzo.app.ui.Line
 import com.folenzo.app.ui.LocalReduceMotion
 import com.folenzo.app.ui.Muted
 import com.folenzo.app.ui.OnPill
+import com.folenzo.app.ui.Bg
 import com.folenzo.app.ui.TextHi
 import com.folenzo.app.ui.Type
-import com.folenzo.app.ui.UndoNote
 import com.folenzo.app.ui.ds
 import com.folenzo.app.ui.faced
 import com.folenzo.app.ui.foundHashtags
@@ -91,8 +109,8 @@ import kotlinx.coroutines.launch
  * with its posts, how often their files were opened and a small graph of the last seven days. Posts are never shown here.
  */
 
-/** A hashtag's numbers. [week]: new posts on each of the last seven days, today last. */
-data class TagNumbers(val posts: Int, val week: List<Int>, val people: Int, val reach: Int)
+/** A hashtag's numbers. [week]: new posts on each of the last seven days, today last. [before]: in the seven days before those (null: an older cloud). */
+data class TagNumbers(val posts: Int, val week: List<Int>, val people: Int, val reach: Int, val before: Int? = null)
 
 /** The numbers of every hashtag that has posts, kept while the app runs. They change slowly, so one answer lasts ten minutes. */
 internal object HashtagNumbers {
@@ -117,6 +135,7 @@ internal fun tagLine(n: TagNumbers?): String =
     if (n == null || n.posts == 0) "No posts yet" else "${shortCount(n.posts)} ${if (n.posts == 1) "post" else "posts"}" + if (n.reach < 10) "" else " · ${shortCount(n.reach)} reach"
 
 private const val YOURS = "Yours"
+private const val STAYS_MS = 5_000L
 
 @Composable
 internal fun HashtagPage(vm: AppViewModel, hash: Modifier = Modifier, onSee: ((String) -> Unit)?, onClose: () -> Unit) {
@@ -136,51 +155,50 @@ internal fun HashtagPage(vm: AppViewModel, hash: Modifier = Modifier, onSee: ((S
     }
     val topics = remember(Keywords.cloud, Keywords.hidden) { Keywords.groups }
     fun busiest(l: List<String>) = l.sortedByDescending { numbers[it]?.posts ?: 0 }
-    // Taking a hashtag off keeps its line until another category is tapped, so a slip is easy to undo.
-    var kept by remember { mutableStateOf(picked) }
+    // Under Yours a hashtag taken off keeps its line for five seconds, so a slip is easy to undo (Bru, 25 Dec). The wait starts
+    // again with every touch or scroll: a line never folds away under a finger.
+    var off by remember { mutableStateOf<List<String>>(emptyList()) }
+    var touched by remember { mutableIntStateOf(0) }
+    val list = rememberLazyListState()
+    LaunchedEffect(off, touched, list.isScrollInProgress) { if (off.isNotEmpty() && !list.isScrollInProgress) { delay(STAYS_MS); off = emptyList() } }
     val typed = find.trim().lowercase().removePrefix("#").replace(" ", "")
     val cloud = foundHashtags(find)
     val lines = when {
         typed.isNotEmpty() -> busiest((made + topics.flatMap { it.second } + cloud).distinct().filter { it.replace(" ", "").contains(typed) }).take(60)
-        topic == YOURS -> busiest((made + kept).distinct())
+        topic == YOURS -> busiest((picked + off + made).distinct())
         else -> busiest(topics.firstOrNull { it.first == topic }?.second.orEmpty())
     }
-    val list = rememberLazyListState()
     LaunchedEffect(topic) { list.scrollToItem(0) }
     fun toggle(t: String) {
-        if (t in picked) vm.updateKeywords(picked - t)
-        else if (picked.size >= Keywords.MAX) UndoNote.show("You can have up to ${Keywords.MAX} on your Home")
-        else { vm.updateKeywords(picked + t); if (t !in kept) kept = kept + t }
+        val on = t !in picked
+        if (follow(vm, t, on)) off = if (on) off - t else off + t
     }
     Column(Modifier.fillMaxSize().background(Bar).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = BAR_INSET), verticalAlignment = Alignment.CenterVertically) {
             Text("Hashtags", style = Type.title, modifier = Modifier.weight(1f).semantics { heading() })
-            CircleButton(R.drawable.nk_hash, "Close the hashtag page", hash, onClick = onClose)
+            CircleButton(R.drawable.nk_hash, "Close the hashtag page", hash, fill = Bg, ink = TextHi, onClick = onClose)
         }
         KitTabs(listOf("Browse", "Activity"), pager.currentPage, Modifier.padding(horizontal = BAR_INSET)) { i -> scope.launch { if (still) pager.scrollToPage(i) else pager.animateScrollToPage(i) } }
         Hairline()
         HorizontalPager(pager, Modifier.weight(1f)) { page ->
-            if (page == 1) Column(Modifier.fillMaxSize().padding(bottom = 40.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-                Text("Coming soon", fontSize = 15.ds, fontWeight = FontWeight.Bold, color = TextHi)
-                Text("See how people use and respond to each hashtag.", fontSize = 12.ds, lineHeight = 17.ds, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp).padding(horizontal = 60.dp))
-            }
+            if (page == 1) TagActivity()
             else Column(Modifier.fillMaxSize().imePadding()) {
                 KitField(find, { find = it.take(40) }, "Find a hashtag", Modifier.padding(horizontal = BAR_INSET).padding(top = 16.dp))
                 if (typed.isEmpty()) LazyRow(Modifier.padding(top = 10.dp), contentPadding = PaddingValues(horizontal = BAR_INSET), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(listOf(YOURS) + topics.map { it.first }, key = { it }) { name ->
                         val on = name == topic
                         Box(
-                            Modifier.height(36.dp).faced(on).pressable(label = name) { kept = vm.keywords; open = null; topic = name }
+                            Modifier.height(36.dp).faced(on).pressable(label = name) { off = emptyList(); open = null; topic = name }
                                 .semantics { role = Role.Tab; selected = on }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center,
                         ) { Text(name, fontSize = 13.ds, fontWeight = FontWeight.Medium, color = if (on) OnPill else TextHi, maxLines = 1) }
                     }
                 }
-                LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(start = BAR_INSET, end = 6.dp, top = 6.dp, bottom = 16.dp)) {
+                LazyColumn(Modifier.weight(1f).pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); touched++ } } }, state = list, contentPadding = PaddingValues(start = BAR_INSET, end = 6.dp, top = 6.dp, bottom = 16.dp)) {
                     if (lines.isEmpty()) item(key = "none") {
                         Text(if (typed.isNotEmpty()) "No posts with a hashtag like that yet." else if (topics.isEmpty()) "Hashtags show here as soon as somebody posts with them." else "Nothing here yet. Pick a category and tap + beside a hashtag.", fontSize = 14.ds, lineHeight = 20.ds, color = Muted, modifier = Modifier.padding(top = 20.dp, end = 12.dp))
                     }
                     items(lines, key = { it }) { t ->
-                        TagRow(t, numbers[t], HashtagNumbers.known, t in picked, open == t, onOpen = { open = if (open == t) null else t }, onSee = onSee?.takeIf { (numbers[t]?.posts ?: 0) > 0 }, onToggle = { toggle(t) })
+                        TagRow(Modifier.animateItem(), t, gone = topic == YOURS && typed.isEmpty() && t in off, numbers[t], HashtagNumbers.known, t in picked, open == t, onOpen = { open = if (open == t) null else t }, onSee = onSee?.takeIf { (numbers[t]?.posts ?: 0) > 0 }, onToggle = { toggle(t) })
                     }
                 }
             }
@@ -194,17 +212,18 @@ internal fun HashtagPage(vm: AppViewModel, hash: Modifier = Modifier, onSee: ((S
 }
 
 @Composable
-private fun TagRow(t: String, n: TagNumbers?, known: Boolean, on: Boolean, open: Boolean, onOpen: () -> Unit, onSee: ((String) -> Unit)?, onToggle: () -> Unit) {
+private fun TagRow(modifier: Modifier, t: String, gone: Boolean, n: TagNumbers?, known: Boolean, on: Boolean, open: Boolean, onOpen: () -> Unit, onSee: ((String) -> Unit)?, onToggle: () -> Unit) {
     val name = Keywords.tag(t)
     val edge = Line
-    Column(Modifier.fillMaxWidth().drawBehind { drawRect(edge, Offset(0f, size.height - 1.dp.toPx()), Size(size.width - 12.dp.toPx(), 1.dp.toPx())) }) {
+    Column(modifier.fillMaxWidth().drawBehind { drawRect(edge, Offset(0f, size.height - 1.dp.toPx()), Size(size.width - 12.dp.toPx(), 1.dp.toPx())) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).heightIn(min = 56.dp).pressable(label = if (open) "Close $name" else "More about $name", onClick = onOpen).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(name, fontSize = 14.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (known) com.folenzo.app.ui.Rolling(tagLine(n), FIGURES.copy(fontSize = 12.ds, lineHeight = 16.ds, color = Muted), key = "tagline:$t")
+                    Text(name, fontSize = 14.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = if (gone) Muted else TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (gone) Text("Taken off. Tap + to keep it", fontSize = 12.ds, lineHeight = 16.ds, color = TextHi, maxLines = 1, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    else if (known) com.folenzo.app.ui.Rolling(tagLine(n), FIGURES.copy(fontSize = 12.ds, lineHeight = 16.ds, color = Muted), key = "tagline:$t")
                 }
-                if (known) WeekGraph(n?.week ?: List(7) { 0 }, Modifier.padding(start = 12.dp))
+                if (known) WeekGraph(n?.week ?: List(7) { 0 }, Modifier.padding(start = 12.dp).alpha(if (gone) 0.4f else 1f))
             }
             Box(
                 Modifier.size(48.dp, 56.dp).pressable(label = if (on) "Take $name off your Home" else "Add $name to your Home", onClick = onToggle)
@@ -223,6 +242,78 @@ private fun TagRow(t: String, n: TagNumbers?, known: Boolean, on: Boolean, open:
                 Modifier.padding(top = 6.dp).heightIn(min = 40.dp).faced(false).pressable(label = "See its posts on Home") { onSee(t) }.padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) { Text("See its posts on Home", fontSize = 13.ds, fontWeight = FontWeight.Medium, color = TextHi) }
+        }
+    }
+}
+
+/** How the hashtags are doing: posts in the last seven days beside the seven before. What a post is (#CodePin, #Article) is left out. */
+@Composable
+private fun TagActivity() {
+    var order by rememberSaveable { mutableIntStateOf(0) }
+    val all = HashtagNumbers.all
+    fun now(t: String) = all[t]?.week?.sum() ?: 0
+    fun up(t: String) = now(t) - (all[t]?.before ?: 0)
+    val tags = remember(all.toMap(), order, Keywords.hidden) {
+        val some = all.keys.filter { (all[it]?.posts ?: 0) > 0 && it !in Hashtags.KINDS && Keywords.offered(it) }.sorted()
+        when (order) { 0 -> some.sortedByDescending(::now); 1 -> some.sortedByDescending(::up); else -> some.sortedBy(::now) }.take(100)
+    }
+    val edge = Line
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = BAR_INSET, vertical = 12.dp)) {
+        item(key = "order") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Most posts", "Rising", "Quietest").forEachIndexed { i, name ->
+                    Box(Modifier.height(40.dp).faced(i == order).pressable(label = name) { order = i }.semantics { role = Role.Tab; selected = i == order }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                        Text(name, fontSize = 13.ds, fontWeight = FontWeight.Medium, color = if (i == order) OnPill else TextHi, maxLines = 1)
+                    }
+                }
+            }
+            Text(if (!HashtagNumbers.known) "The numbers need a connection." else if (tags.isEmpty()) "Hashtags show here as soon as somebody posts with them." else "Posts in the last 7 days, against the 7 before.", fontSize = 13.ds, lineHeight = 18.ds, color = Muted, modifier = Modifier.padding(top = 10.dp, bottom = 8.dp))
+        }
+        itemsIndexed(tags, key = { _, t -> t }) { i, t ->
+            val first = i == 0; val last = i == tags.lastIndex
+            val shape = RoundedCornerShape(topStart = if (first) 12.dp else 0.dp, topEnd = if (first) 12.dp else 0.dp, bottomStart = if (last) 12.dp else 0.dp, bottomEnd = if (last) 12.dp else 0.dp)
+            Row(
+                Modifier.fillMaxWidth().animateItem().clip(shape).background(Card).cardEdge(edge, first, last).heightIn(min = 58.dp).padding(horizontal = 12.dp).semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("${i + 1}", style = FIGURES.copy(fontSize = 13.ds, fontWeight = FontWeight.Medium, color = Muted), modifier = Modifier.widthIn(min = 18.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(Keywords.tag(t), fontSize = 14.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(now(t).let { "${shortCount(it)} ${if (it == 1) "post" else "posts"}" }, style = FIGURES.copy(fontSize = 12.ds, lineHeight = 16.ds, color = Muted), maxLines = 1)
+                }
+                WeekBars(all[t]?.week ?: List(7) { 0 })
+                // An older cloud doesn't say how the week before was: then nothing is claimed about it.
+                if (all[t]?.before != null) up(t).let { d ->
+                    Text(
+                        if (d == 0) "same" else (if (d > 0) "↑ " else "↓ ") + shortCount(kotlin.math.abs(d)), textAlign = TextAlign.End, maxLines = 1,
+                        style = FIGURES.copy(fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = if (d < 0) Muted else TextHi),
+                        modifier = Modifier.width(52.dp).semantics { contentDescription = if (d == 0) "the same as the week before" else "${kotlin.math.abs(d)} ${if (d > 0) "more" else "fewer"} than the week before" },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The sides of one card drawn over many rows: its outline, and a line between two rows. */
+private fun Modifier.cardEdge(line: Color, first: Boolean, last: Boolean) = drawWithContent {
+    drawContent()
+    val w = 1.dp.toPx(); val r = 12.dp.toPx(); val far = r * 2
+    // Taller than the row where the card goes on, so only this row's part of the outline shows.
+    val top = if (first) w / 2 else -far; val bottom = if (last) size.height - w / 2 else size.height + far
+    clipRect { drawRoundRect(line, Offset(w / 2, top), Size(size.width - w, bottom - top), CornerRadius(r, r), style = Stroke(w)) }
+    if (!first) drawRect(line, Offset(12.dp.toPx(), 0f), Size(size.width - 24.dp.toPx(), w))
+}
+
+/** Posts on each of the last seven days, today dark. */
+@Composable
+private fun WeekBars(week: List<Int>) {
+    val today = TextHi; val other = Muted.copy(alpha = 0.6f); val top = maxOf(1, week.maxOrNull() ?: 0)
+    Canvas(Modifier.size(60.dp, 28.dp).semantics { contentDescription = "Posts on each of the last 7 days: ${week.joinToString(", ")}" }) {
+        val gap = 3.dp.toPx(); val w = (size.width - gap * 6) / 7
+        week.forEachIndexed { i, n ->
+            val h = maxOf(0.08f, n.toFloat() / top) * size.height
+            drawRoundRect(if (i == week.lastIndex) today else other, Offset(i * (w + gap), size.height - h), Size(w, h), CornerRadius(1.5.dp.toPx()))
         }
     }
 }
@@ -265,7 +356,7 @@ internal class RollState {
 
 /** The hashtag page rolls in from the left behind its #, which turns like a wheel, and rolls back out. */
 @Composable
-internal fun HashtagRoll(roll: RollState, vm: AppViewModel, onSee: (String) -> Unit) {
+internal fun HashtagRoll(roll: RollState, vm: AppViewModel, onSee: ((String) -> Unit)?) {
     if (!roll.up) return
     val still = LocalReduceMotion.current
     LaunchedEffect(roll.out, still) { roll.follow(still) }
@@ -275,7 +366,7 @@ internal fun HashtagRoll(roll: RollState, vm: AppViewModel, onSee: (String) -> U
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val travel = maxWidth - BAR_INSET * 2 - BAR_BUTTON
             Box(Modifier.fillMaxSize().graphicsLayer { translationX = if (still) 0f else -size.width * (1 - roll.at.value); alpha = if (still) roll.at.value else 1f }.clickable(remember { MutableInteractionSource() }, null, enabled = false) {}) {
-                HashtagPage(vm, Modifier.graphicsLayer { alpha = if (roll.at.value < 1f && !still) 0f else 1f }, onSee = { roll.close(); onSee(it) }, onClose = { roll.close() })
+                HashtagPage(vm, Modifier.graphicsLayer { alpha = if (roll.at.value < 1f && !still) 0f else 1f }, onSee = onSee?.let { see -> { t -> roll.close(); see(t) } }, onClose = { roll.close() })
             }
             // The wheel touches the page's edge all the way. A tap halfway sends it straight back.
             if (moving && !still) Box(Modifier.statusBarsPadding().height(BAR_HEIGHT).padding(horizontal = BAR_INSET).zIndex(1f), contentAlignment = Alignment.Center) {

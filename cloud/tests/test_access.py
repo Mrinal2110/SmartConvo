@@ -14,7 +14,7 @@ from test_communities import Account, env  # noqa: F401 - env is the shared fixt
 
 emulated = pytest.mark.skipif(not os.environ.get("FIRESTORE_EMULATOR_HOST"), reason="Firebase emulators not running")
 
-GIVEN = {"first_name": "Asha", "last_name": "Rao"}
+GIVEN = {"first_name": "Asha", "last_name": "Rao", "country": "United States"}
 
 
 def test_official_links():
@@ -92,18 +92,18 @@ def _gate(w, on):
 def test_only_a_name_is_asked(town):
     r = town["reader"]
     d = r.get("/me/details").json()
-    assert set(d) == {"first_name", "last_name", "email", "missing", "complete"}  # no phone number, no city, no state
-    assert (d["first_name"], d["last_name"], d["missing"], d["complete"]) == ("Asha", "Devi Rao", [], False)
+    assert set(d) == {"first_name", "last_name", "country", "email", "missing", "complete"}  # no phone number, no city, no state
+    assert (d["first_name"], d["last_name"], d["missing"], d["complete"]) == ("Asha", "Devi Rao", ["country"], False)
 
     bad = r.put("/me/details", {"first_name": "123", "last_name": " "})
-    assert bad.status_code == 422 and set(bad.json()["detail"]["fields"]) == {"first_name", "last_name"}
+    assert bad.status_code == 422 and set(bad.json()["detail"]["fields"]) == {"first_name", "country"}
     assert r.get("/me/details").json()["first_name"] == "Asha"  # nothing is half saved
 
     # An app from before 25 Dec still sends them: they are not kept.
-    done = r.put("/me/details", {"first_name": "Asha", "last_name": "Devi Rao", "mobile": "98450 12367", "state": "Karnataka", "city": "Mysuru"})
+    done = r.put("/me/details", {"first_name": "Asha", "last_name": "Devi Rao", "country": "India", "mobile": "98450 12367", "state": "Karnataka", "city": "Mysuru"})
     assert done.status_code == 200 and done.json()["complete"] and done.json()["missing"] == []
     kept = town["be"].db.collection("users").document(r.uid).get().to_dict()["registration"]
-    assert kept["country"] == "United States" and not {"mobile", "state", "city"} & set(kept)
+    assert kept["country"] == "India" and not {"mobile", "state", "city"} & set(kept)
     assert r.get("/me/profile").json()["name"] == "Asha Devi Rao"
 
 

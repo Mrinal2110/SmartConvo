@@ -2,16 +2,23 @@
 
 The staff-only web app for folenzo: people and access, reports, posts, app settings and numbers.
 
-| Page | Who |
-| --- | --- |
-| Post (an article, a file or a code pin, as folenzo or as yourself) | admin |
-| Waiting (files to check, reports, tick requests; alarms from posted code are for admins) | admin, moderator |
-| People: Give access, Find a person, Groups, QR code | admin |
-| Content: Posts, Communities, Hashtags, Ticks | admin, moderator |
-| Capacity: Caps (use against Google's free amounts), If more people come, Speed | admin |
-| Numbers: People, What they do, My Space (opt-in usage counts) | admin, moderator |
-| App: App controls, Switches, Policies | admin |
-| Records: Record (moderators see their own actions), Staff | admin, moderator |
+| Menu | Pages in it | Who |
+| --- | --- | --- |
+| Post | An article, a file or a code pin, in one of folenzo's communities or as yourself | admin; a writer sees only this page |
+| Waiting | Waiting (files to check, reports, tick requests; alarms are for admins), Report rules* | admin, moderator |
+| Posts | All posts, How they look*, Limits* | admin, moderator |
+| Communities | Everyone's. Admins make any number of folenzo's own, post in them, and set how many one person can make | admin, moderator |
+| Hashtags | All hashtags, How they look* | admin, moderator |
+| People | Find a person*, Ticks, Access*, QR code* | admin, moderator |
+| Team | Who can sign in: admins, moderators and writers | admin |
+| App pages | Home, My Space, Profile | admin |
+| Name and logo, Policies | | admin |
+| Numbers | People, What they do, My Space, Counting* | admin, moderator |
+| Costs | Caps (use against Google's free amounts), If more people come, Speed | admin |
+| Record | Record (moderators see their own actions), What is kept* | admin, moderator |
+
+\* admins only. A setting sits on the page of the thing it changes: `page` in `src/lib/controls.ts`. The menu and the
+search ("Find anything", Ctrl K) are in `src/lib/menu.ts`. A new setting needs a page there, or a test fails.
 
 Every read and write goes through `/v1/admin` on the console API (`cloud/smartcloud/admin`), which checks
 the staff role on every call. The browser never talks to Firestore directly.
@@ -37,7 +44,7 @@ Capacity needs the Cloud Monitoring API and `roles/monitoring.viewer` for the `f
 ```sh
 npm ci
 VITE_DEMO=1 npm run dev        # made-up data, no server or sign-in (development only)
-                               # ?as=moderator shows what a moderator sees, ?google=off the panel before Google's counts
+                               # ?as=moderator and ?as=writer show what they see, ?google=off the panel before Google's counts
 npm test && npm run build      # what CI runs
 ```
 

@@ -36,6 +36,7 @@ NOTE_MAX = 600
 # accounts made this minute could take down any post.
 URGENT = ("intimate", "minor")  # looked at first, within 48 hours (Take It Down Act), and hidden while it waits
 URGENT_HOURS = 48
+URGENT_HOURS_INDIA = 2  # for somebody in India who reports a nude or sexual picture (IT Rules, 3(2)(b), since 20 Feb 2026)
 EVIDENCE_DAYS = 365       # what was taken down for harming a child is kept this long for the authorities (18 U.S.C. 2258A)
 REPORTER_DAYS = 7  # also for break-out alarms (alarms.py)
 REPLY_MAX = 2000
@@ -57,7 +58,7 @@ def _fs():
 # ---------------------------------------------------------------- caller
 
 class Caller:
-    def __init__(self, uid: str, anonymous: bool, moderator: bool, unverified: bool = False, official: bool = False,
+    def __init__(self, uid: str, anonymous: bool, moderator: bool, unverified: bool = False, official: bool = False, held: bool = False,
                  email: str = "", role: str = "", name: str = "", provider: str = "", signed_in: float = 0):
         self.uid, self.anonymous, self.moderator, self.unverified = uid, anonymous, moderator, unverified
         # Verified email and staff role claim, only used to recognise folenzo admins for admin-only app features.
@@ -67,6 +68,8 @@ class Caller:
         self.signed_in = signed_in  # when, in seconds
         # Set only by the admin panel API (admin/official.py) for folenzo's own content: no daily limits.
         self.official = official
+        # Posting as folenzo without being an admin: a file nobody could open still waits for staff.
+        self.held = held
 
 
 # Far above what a person does in the app; it only stops a script.
@@ -103,9 +106,9 @@ def _moderates(claims: dict) -> bool:
     works here on the next call too."""
     if not claims.get("moderator"):
         return False
-    from ..admin.auth import staff_role
+    from ..admin.auth import MODERATORS, staff_role
     try:
-        return bool(staff_role(claims))
+        return staff_role(claims) in MODERATORS
     except HTTPException:
         return False
 
@@ -338,6 +341,13 @@ def _community(db, cid: str, include_hidden: bool = False) -> dict:
     return d
 
 
+def still_up(db, rows: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
+    """[rows] (post id, post) without the posts of a community or page that staff took down: those stay "ready" themselves."""
+    refs = [db.collection("communities").document(i) for i in {d["community_id"] for _, d in rows}]
+    up = {s.id for s in (db.get_all(refs, ["status"]) if refs else []) if (s.to_dict() or {}).get("status") == "active"}
+    return [r for r in rows if r[1]["community_id"] in up]
+
+
 def _is_admin(d: dict, uid: str) -> bool:
     return uid == d.get("owner_uid") or uid in (d.get("admins") or [])
 
@@ -433,7 +443,8 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
         if copied:
             raise HTTPException(409, "too close to a verified community's name")
     _profile(db, c.uid)
-    limit = OFFICIAL_LIMIT if c.official else config.get("moderation")["communities_total"]
+    # folenzo's own, made by staff, can be any number (Bru, 25 Dec). Everyone else has the panel's "Communities per person".
+    limit = None if c.official else config.get("moderation")["communities_total"]
     cid = uuid.uuid4().hex[:20]
     handle_ref = db.collection("handles").document(handle)
     name_ref = _name_ref(db, name)
@@ -450,10 +461,11 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
             raise HTTPException(409, "this handle is taken")
         if _name_taken(db, name, name_ref.get(transaction=txn).to_dict()):
             raise HTTPException(409, "another community has this name, choose a different one")
-        # Also the ones that were taken down, so removing one doesn't give a new try.
-        made = db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(limit + 2)
-        if sum(1 for s in made.stream(transaction=txn) if not (s.to_dict() or {}).get("personal")) >= limit:
-            raise HTTPException(429, f"you can make {limit} communities for now")
+        if limit is not None:
+            # Also the ones that were taken down, so removing one doesn't give a new try.
+            made = db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(limit + 2)
+            if sum(1 for s in made.stream(transaction=txn) if not (s.to_dict() or {}).get("personal")) >= limit:
+                raise HTTPException(429, f"you can make {limit} {'community' if limit == 1 else 'communities'} for now")
         now = _now()
         data = {"handle": handle, "name": name, "name_lc": name.lower(), "description": body.description.strip(),
                 "search_words": rules.search_words(name, handle), "owner_uid": c.uid, "admins": [], "kind": body.kind,
@@ -672,7 +684,7 @@ def feed(before: str | None = Query(default=None, max_length=40), limit: int = Q
     page = items[:limit]
     nxt = _iso(page[-1][1]["published_at"]) if len(items) > limit else None
     away = blocks.hidden(db, c.uid)
-    return {"items": [publication_out(pid, d) for pid, d in page if d.get("author_uid") not in away], "next_before": nxt}
+    return {"items": [publication_out(pid, d) for pid, d in still_up(db, page) if d.get("author_uid") not in away], "next_before": nxt}
 
 
 KEYWORDS_EVERY = timedelta(hours=6)
@@ -1192,7 +1204,7 @@ def publish(pid: str, c: Caller = Depends(full_account), body: PublishIn | None 
                "typed": [t for t in p.get("own_hashtags") or [] if t in tags and not tagrules.known(t, new)][:tagrules.PICKED]}
     read = {"outside": outside, "keywords": keywords, "hashtags": tags, "file_keywords": file_keywords, "file_words": file_words,
             "file_facts": file_facts}
-    held = None if c.official else safety.hold_reason(p, unread)
+    held = None if c.official and not c.held else safety.hold_reason(p, unread)
 
     @fs.transactional
     def run(txn):
@@ -1252,8 +1264,9 @@ def alert(txn, db, uids: list[str], item_id: str, kind: str, community_id: str, 
 
 
 def tell_staff(db, item_id: str) -> None:
-    """Rings the phones of everybody who works for folenzo: something waits in the panel that has to be decided within 48 hours."""
-    uids = [s.id for s in db.collection("staff").limit(200).stream() if (s.to_dict() or {}).get("active")][:20]
+    """Rings the phones of the admins and moderators: something waits in the panel that has to be decided within hours."""
+    uids = [s.id for s in db.collection("staff").limit(200).stream()
+            if (d := s.to_dict() or {}).get("active") and d.get("role") in ("admin", "moderator")][:20]
     if uids:
         batch = db.batch()
         alert(batch, db, uids, item_id, "staff_urgent", "", "something reported")
@@ -1263,7 +1276,7 @@ def tell_staff(db, item_id: str) -> None:
 
 def tally(db, uids: list[str], item_id: str, kind: str, who: str, community_id: str, title: str, **more) -> None:
     """One quiet line in Activity that counts people until it is read ("5 people found Tides useful"); no push. Each person
-    counts once, so tapping on and off adds nothing. Who they are is kept only to count them and is never sent out."""
+    counts once, so tapping on and off adds nothing. Who they are is kept to count them; only a single new subscriber is named."""
     fs = _fs()
     for uid in uids:
         if uid == who:
@@ -1518,8 +1531,18 @@ def inbox(every: bool = False, c: Caller = Depends(caller)) -> dict:
     db = backend.get().db
     q = (db.collection("users").document(c.uid).collection("inbox")
          .order_by("created_at", direction=_fs().Query.DESCENDING).limit(100))
+    rows = [s for s in q.stream() if every or s.to_dict().get("kind") in OLD_ALERTS]
     items = [{"id": s.id, **{k: (_iso(v) if isinstance(v, datetime) else v) for k, v in s.to_dict().items() if k != "by"}}
-             for s in q.stream() if every or s.to_dict().get("kind") in OLD_ALERTS]
+             for s in rows]
+    # One new subscriber is named (Bru, 25 Dec); more than one stays a number.
+    alone = {s.id: d["by"][-1] for s in rows if (d := s.to_dict()).get("kind") == "new_follower" and d.get("count", 1) == 1 and d.get("by")}
+    if alone:
+        away = blocks.hidden(db, c.uid)
+        who = {s.id: s.to_dict() or {} for s in db.get_all([db.collection("users").document(u) for u in {*alone.values()} - away])}
+        for i in items:
+            u = who.get(alone.get(i["id"], ""), {})
+            if u.get("username"):
+                i["who"] = {"username": u["username"], "name": shown_name(u)}
     from .pages import _run_by
     return {"items": items, "show": bool(items) or bool(_run_by(db, c.uid))}
 
@@ -1597,6 +1620,8 @@ def report(body: ReportIn, c: Caller = Depends(full_account)) -> dict:
     me = _profile(db, c.uid)
     counts = _now() - me["created_at"] >= timedelta(days=REPORTER_DAYS)
     urgent = body.reason in URGENT
+    fast = body.reason == "intimate" and (me.get("registration") or {}).get("country") == "India"
+    hours = URGENT_HOURS_INDIA if fast else URGENT_HOURS
     limit = _limit_for(me, "report")
     counter = _counter_ref(db, c.uid, "report")
     rref = db.collection("reports").document(hashlib.sha256(f"{c.uid}:{body.target}:{target_id}".encode()).hexdigest()[:40])
@@ -1613,7 +1638,7 @@ def report(body: ReportIn, c: Caller = Depends(full_account)) -> dict:
         now = _now()
         txn.set(rref, {"reporter_uid": c.uid, "target": body.target, "target_id": target_id, "reason": body.reason,
                        "detail": body.detail, "status": "open", "created_at": now,
-                       **({"urgent": True, "due_at": now + timedelta(hours=URGENT_HOURS)} if urgent else {})})
+                       **({"urgent": True, "due_at": now + timedelta(hours=hours)} if urgent else {})})
         if person:  # staff decide about a person; nothing is hidden by itself
             return {"ok": True}
         prefix = "photo_reports" if photo else "reports"

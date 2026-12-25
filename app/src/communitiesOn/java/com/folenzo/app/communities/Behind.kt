@@ -61,7 +61,7 @@ import kotlinx.coroutines.withContext
 
 /*
  * What lives behind Community (0.9.96): small icons that a beam parts like water behind a person's own profile, and in Globe.kt
- * a dotted globe behind Subs. Both only run while their page is really on the screen, always in steps of 1/60 s, are quieter
+ * a dotted globe behind the Community page. Both only run while their page is really on the screen, always in steps of 1/60 s, are quieter
  * behind the page's own words, and stand still when the phone's movement is switched off.
  */
 

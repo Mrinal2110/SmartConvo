@@ -4,7 +4,7 @@ import type { Settings } from "../lib/types";
 import { useSettings } from "./Controls";
 
 type Key = keyof Settings["switches"];
-const ROWS: { key: Key; name: string; about: string; on: string; off: string }[] = [
+export const SWITCHES: { key: Key; name: string; about: string; on: string; off: string }[] = [
   { key: "premium_gate", name: "Lock", about: "Home and Community need a person’s details. Off opens everything without them.",
     on: "People without details see only the free posts. Everyone who gave them has the whole app.", off: "Home and Community open without details." },
   { key: "publishing_paused", name: "Pause posting", about: "No new posts or communities. Reading and subscribing carry on.",
@@ -13,37 +13,39 @@ const ROWS: { key: Key; name: string; about: string; on: string; off: string }[]
     on: "Nothing is counted until you turn this off. The gap can’t be filled later.", off: "Counting starts again." },
 ];
 
-export function Switches() {
+/** It acts on every phone within a minute, so it asks first. */
+export function SwitchRow({ id }: { id: Key }) {
   const q = useSettings();
   const { ask, say } = useDesk();
-  const s = q.data;
-  const save = async (key: Key, on: boolean, reason: string) => {
+  const s = q.data, r = SWITCHES.find((x) => x.key === id)!;
+  if (!s) return null;
+  const save = async (on: boolean, reason: string) => {
     const now = await get<Settings>("/settings");
-    await put("/settings", { switches: { ...now.switches, [key]: on }, reason });
+    await put("/settings", { switches: { ...now.switches, [id]: on }, reason });
     await q.refetch(); // the switch shows its new side before anyone can tap it again
   };
-  const turn = (r: (typeof ROWS)[number], on: boolean) => ask({
+  const turn = (on: boolean) => ask({
     title: `${on ? "Turn on" : "Turn off"}: ${r.name}?`, body: `${on ? r.on : r.off} It reaches every phone within a minute.`, note: "Reason", noteNeeded: true, yes: on ? "Turn on" : "Turn off",
-    run: async ({ note }) => { await save(r.key, on, note); say(`Turned ${on ? "on" : "off"}: ${r.name}`, () => save(r.key, !on, "Undone right away")); },
+    run: async ({ note }) => { await save(on, note); say(`Turned ${on ? "on" : "off"}: ${r.name}`, () => save(!on, "Undone right away")); },
   });
   return (
+    <div className="row tg" data-key={id}><div><h3>{r.name}</h3><p className="meta">{r.about} Works right away, and asks you first.</p></div>
+      <div className="c"><Switch label={r.name} on={s.switches[id]} disabled={!s.editable} onChange={turn} /></div></div>
+  );
+}
+
+/** How long things are kept. Set when the server is sent to the cloud, so there is nothing to change here. */
+export function Kept() {
+  const q = useSettings(), s = q.data;
+  return (
     <>
-      <Head title="Switches" sub="These act on every phone within a minute, so each one asks you first." />
-      <Loaded q={q}>{s && <>
-        <ul className="reg swr">{ROWS.map((r) => (
-          <li key={r.key}><div className="t"><b>{r.name}</b><span className="sub">{r.about}</span></div><Switch label={r.name} on={s.switches[r.key]} disabled={!s.editable} onChange={(on) => turn(r, on)} /></li>
-        ))}</ul>
-        <section>
-          <h2 style={{ marginBottom: 12 }}>What is kept</h2>
-          <div style={{ maxWidth: 640 }}><KV rows={[
-            ["Usage counts", `${s.info.usage_retention_days} days, then deleted`], ["Record", `${s.info.audit_retention_days} days`],
-            ["Removed posts", `${s.info.removed_hold_days} days, so they can be put back`], ["My Space", "Totals only. No names, topics or text"],
-            ["Google Analytics", s.info.ga4_forwarding ? `On for ${s.info.ga4_platforms.map((p) => p[0]!.toUpperCase() + p.slice(1)).join(", ")}` : "Off"],
-            ["App check", s.info.appcheck_mode === "enforce" ? "On. Only the real app can reach the server" : s.info.appcheck_mode === "off" ? "Off" : "Watching, not blocking"],
-          ]} /></div>
-          <p className="meta" style={{ marginTop: 12 }}>Set when the server is sent to the cloud, not here.</p>
-        </section>
-      </>}</Loaded>
+      <Head title="What is kept" sub="How long, and what is watched. Set when the server is sent to the cloud, not here." />
+      <Loaded q={q}>{s && <div style={{ maxWidth: 640 }}><KV rows={[
+        ["Usage counts", `${s.info.usage_retention_days} days, then deleted`], ["Record", `${s.info.audit_retention_days} days`],
+        ["Removed posts", `${s.info.removed_hold_days} days, so they can be put back`], ["My Space", "Totals only. No names, topics or text"],
+        ["Google Analytics", s.info.ga4_forwarding ? `On for ${s.info.ga4_platforms.map((p) => p[0]!.toUpperCase() + p.slice(1)).join(", ")}` : "Off"],
+        ["App check", s.info.appcheck_mode === "enforce" ? "On. Only the real app can reach the server" : s.info.appcheck_mode === "off" ? "Off" : "Watching, not blocking"],
+      ]} /></div>}</Loaded>
     </>
   );
 }

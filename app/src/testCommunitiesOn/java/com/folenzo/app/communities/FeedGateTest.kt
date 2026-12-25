@@ -14,7 +14,6 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.folenzo.app.ui.AppViewModel
 import com.folenzo.app.ui.Bg
@@ -23,6 +22,7 @@ import com.folenzo.app.ui.FakeAndroidKeyStore
 import com.folenzo.app.ui.MainScreen
 import com.folenzo.app.ui.PlanGate
 import com.folenzo.app.ui.FolenzoTheme
+import androidx.compose.ui.semantics.getOrNull
 import com.folenzo.app.ui.detailProblems
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.json.JSONArray
@@ -57,8 +57,8 @@ class FeedGateTest {
         .put("title", "Notice $i").put("kind", "text").put("mime", "text/plain").put("size", 900).put("status", "ready")
         .put("published_at", "2026-12-1${9 - i}T04:00:00+00:00").put("matched", JSONArray().put("exams"))
 
-    private fun details() = JSONObject().put("first_name", "Asha").put("last_name", if (given) "Rao" else "").put("email", "asha@example.com")
-        .put("missing", JSONArray(if (given) emptyList<String>() else listOf("last_name"))).put("complete", given)
+    private fun details() = JSONObject().put("first_name", "Asha").put("last_name", "").put("country", if (given) "India" else "").put("email", "asha@example.com")
+        .put("missing", JSONArray(if (given) emptyList<String>() else listOf("country"))).put("complete", given)
 
     private fun answer(method: String, path: String, body: JSONObject?): JSONObject {
         asked += "$method $path"
@@ -83,6 +83,7 @@ class FeedGateTest {
 
     @After fun tearDown() { HomeCache.clear(context); Api.fake = null }
 
+    private fun hasLabel(label: String) = androidx.compose.ui.test.SemanticsMatcher(label) { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == label }
     private fun settle() = repeat(20) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(20) }
     private fun show(content: @Composable () -> Unit) {
         kotlinx.coroutines.runBlocking { HomeCache.refreshLook(context) }
@@ -107,11 +108,11 @@ class FeedGateTest {
         rule.onAllNodesWithText("Notice 0").onFirst().performClick(); settle()
         rule.onNodeWithText("asha@example.com").assertExists(); rule.onAllNodesWithText("First name").assertCountEquals(0)
         rule.onNodeWithText("Open feed").performClick(); settle()
-        rule.onNodeWithText("Enter your last name").assertExists(); assertNull(sent)
+        rule.onNodeWithText("Choose where you live").assertExists(); assertNull(sent)
         picture("61-open-your-feed")
-        rule.onNodeWithContentDescription("Last name").performTextInput("Rao"); settle()
+        rule.onNode(hasLabel("Choose Where do you live?")).performClick(); settle(); rule.onNodeWithText("India").performClick(); settle()
         rule.onNodeWithText("Open feed").performScrollTo().performClick(); settle()
-        assertEquals(setOf("first_name", "last_name"), sent!!.keys().asSequence().toSet()); assertEquals("Rao", sent!!.getString("last_name")) // nothing else is asked
+        assertEquals(setOf("first_name", "last_name", "country"), sent!!.keys().asSequence().toSet()); assertEquals("India", sent!!.getString("country")) // nothing else is asked
         assertFalse(PlanGate.homeLocked); assertTrue(PlanGate.draft.isEmpty())
         rule.onAllNodesWithText("Notice 2").onFirst().assertExists()
         settle(); rule.onNodeWithContentDescription("Community").assertExists()
@@ -125,6 +126,6 @@ class FeedGateTest {
         assertFalse(PlanGate.gate); assertNull(DockFilter.tag)
     }
 
-    @Test fun bothNamesAreNeeded() =
-        assertEquals(setOf("last_name"), detailProblems(mapOf("first_name" to "Asha", "last_name" to " ")).keys)
+    @Test fun aFirstNameAndACountryAreNeeded() =
+        assertEquals(setOf("first_name", "country"), detailProblems(mapOf("first_name" to " ", "last_name" to "")).keys)
 }

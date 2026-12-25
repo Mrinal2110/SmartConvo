@@ -341,7 +341,7 @@ def test_the_picker_shows_the_shared_list_in_groups(school, monkeypatch):
     db.collection("hashtags").document("cricket").set({"tag": "cricket", "uses": 1}, merge=True)
     tagstore.forget_hidden()
     groups = {g["kind"]: [t["tag"] for t in g["tags"]] for g in fan.get("/hashtags").json()["groups"]}
-    assert list(groups)[:3] == [name for name, _ in hashtags.groups()]
+    assert list(groups)[:4] == [name for name, _ in hashtags.groups()]
     assert groups["Sports and games"] == ["cricket"]  # of the longer list, only what a post carries
     assert groups["Kinds of work"][0] == "recipes" and "games" not in groups["Kinds of work"]
     assert "uses" not in str(fan.get("/hashtags").json())  # the numbers stay in the console

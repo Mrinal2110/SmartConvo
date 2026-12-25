@@ -599,6 +599,8 @@ internal fun HomeFeed(host: CommunitiesHost) {
     LaunchedEffect(motion, still) { motion.run(still) }
     val about = remember { AboutTag() }
     if (!DockFilter.front || roll.up || stage.full) androidx.compose.runtime.SideEffect { about.close() }
+    // Switched off in the panel: a Home that shows one hashtag goes back to all of them.
+    if (!look.hashtagFilter) androidx.compose.runtime.SideEffect { about.close(); filter = null }
     val moves = remember { HomeMoves() }
     androidx.compose.runtime.SideEffect { motion.top = headBottomPx; motion.foot = footPx + with(density) { 84.dp.toPx() } }
     PostViews.Watch(list, top = { headBottomPx }, foot = { footPx }) { DockFilter.front && !stage.full && !roll.up }
@@ -639,7 +641,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
         ) { FeedCard(
             h, look, ink, keywords = keywords, moves = moves,
             marks = marks, acts = acts,
-            tags = if (tags.isEmpty()) null else ({ PostTags(tags, motion.spot(key), away = applied != null, moves, key) { tag -> about.open(tag, key) } }),
+            tags = if (tags.isEmpty()) null else ({ PostTags(tags, motion.spot(key), away = applied != null, moves, key, if (look.hashtagFilter) ({ tag -> about.open(tag, key) }) else null) }),
             // Something written is a page of its own; a file opens in place.
             onOpen = { gated { led(); if (code != null) stage.tap(h.p, code) else if (h.p.kind == "text") { Seen.keep(h.p); host.open("publication", h.p.id) } else { detail = h; detailFile = h.p.mainFile } } }, onSource = if (h.p.personal) ({ gated { led(); host.open("person", h.p.communityHandle) } }) else ({ gated { led(); host.open("community", h.p.communityId) } }),
             onFile = { f -> gated { led(); if (h.p.kind == "text") { Seen.keep(h.p); host.open("publication", h.p.id) } else { detail = h; detailFile = f.index } } }, onReport = { gated { reporting = h.p } },
@@ -653,7 +655,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
     val pullState = rememberPullToRefreshState()
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(busy) { if (!busy) pulled = false }
-    HashtagRoll(roll, vm) { tag -> filter = tag; headHidden = false }
+    HashtagRoll(roll, vm, if (look.hashtagFilter) ({ tag -> filter = tag; headHidden = false }) else null)
     androidx.activity.compose.BackHandler(DockFilter.front && stage.now?.on == true) { if (stage.full) stage.back() else stage.shut() }
     androidx.activity.compose.BackHandler(DockFilter.front && about.tag != null) { about.close() }
     Box(Modifier.fillMaxSize().closes(about).onSizeChanged { stage.sized(it.width, it.height) }.background(Bar).graphicsLayer {

@@ -34,6 +34,8 @@ def test_who_joined_me_one_by_name_and_many_as_a_number(w):
     assert me.get("/me/circle").json() == {"news": [], "people": []}
     made = me.post("/communities", {"name": f"Greenfield {me.uid[:6]}", "kind": "school", "rights_confirmed": True}).json()["community"]
     assert w["ann"].put(f"/people/{me.at}/follow").status_code == 200
+    line = next(x for x in me.get("/me/inbox?every=true").json()["items"] if x["kind"] == "new_follower")
+    assert line["who"] == {"username": w["ann"].at, "name": "Ann Rao"} and "by" not in line  # Activity names a single one too
     for n in ("ben", "cara"):
         assert w[n].put(f"/communities/{made['id']}/follow").status_code == 200
     got = me.get("/me/circle?tz=330").json()["news"]

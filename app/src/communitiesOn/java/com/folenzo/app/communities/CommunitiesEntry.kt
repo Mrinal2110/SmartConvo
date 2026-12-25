@@ -288,7 +288,7 @@ object CommunitiesEntry {
         }
         // The welcome guide is for a new account or a first sign-in on this phone: someone who opened the app
         // already signed in and set up (an existing tester after an update) doesn't see it.
-        val fresh = remember { !signed || !Folenzo.setupDone.value }
+        val fresh = remember(uid) { !signed || !Folenzo.setupDone.value }
         androidx.compose.runtime.LaunchedEffect(uid) {
             vm.useAccount(uid)
             Saves.use(uid)
@@ -306,10 +306,15 @@ object CommunitiesEntry {
                 if (p != null && p.setupDone) {
                     p.name?.let { vm.updateDisplayName(it) }
                     p.keepFiles?.let { vm.updateKeepFiles(it) }
+                    // The hashtags come back on a new phone, and then there is nothing to pick.
+                    if (vm.keywords.size < com.folenzo.app.ui.Keywords.LEAST && !p.homeTags.isNullOrEmpty()) { vm.updateKeywords(p.homeTags); vm.finishWelcome() }
                     Folenzo.finishSetup()
                 }
                 restoring = false
             }
+        }
+        androidx.compose.runtime.LaunchedEffect(uid, Agreed.account == uid, Folenzo.setupDone.value, vm.keywords) {
+            if (uid != null && Agreed.account == uid && Folenzo.setupDone.value) keepTags(context, uid, vm.keywords, told = vm.welcomed)
         }
         CrashReports.Ask()
         when {

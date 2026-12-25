@@ -86,19 +86,20 @@ internal object You {
     /** Every post of mine, also the ones being checked or taken down. */
     var mine by mutableStateOf<List<Publication>>(emptyList())
     var subs by mutableStateOf<Subs?>(null)
-    /** I subscribed or left somewhere since Subs was read. */
+    var circle by mutableStateOf<MyCircle?>(null)
+    /** I subscribed or left somewhere since the Community page was read. */
     var subsStale by mutableStateOf(false)
     /** My posts under a hashtag, asked for when it is picked. */
     val under = mutableStateMapOf<String, PostNumbersPage>()
     /** The hashtag in the middle. */
     var tag by mutableStateOf<String?>(null)
-    /** 0: You. 1: Subs. */
+    /** 0: You. 1: the Community page. */
     var place: Int by com.folenzo.app.ui.DockFilter::community
     var loadedAt = 0L
         private set
 
     fun clear() {
-        profile = null; numbers = null; posts = null; drafts = emptyList(); usefulThisWeek = null; unread = 0; photo = null; subs = null; mine = emptyList(); subsStale = false
+        profile = null; numbers = null; posts = null; drafts = emptyList(); usefulThisWeek = null; unread = 0; photo = null; subs = null; circle = null; mine = emptyList(); subsStale = false
         subscribed.clear(); Came.clear()
         under.clear(); tag = null; place = 0; loadedAt = 0L
     }
@@ -129,7 +130,7 @@ internal object You {
     fun keepCircle(context: Context, on: Set<Count>) = prefs(context).edit().putString("circle", on.joinToString(" ") { it.key }).apply()
     fun compared(context: Context): Count = prefs(context).getString("blocks", null).let { k -> Count.entries.firstOrNull { it.key == k } } ?: Count.SEEN
     fun keepCompared(context: Context, c: Count) = prefs(context).edit().putString("blocks", c.key).apply()
-    /** When Subs was last looked at: a later post is new. */
+    /** When the Community page was last looked at: a later post is new. */
     fun subsSeen(context: Context): Long = prefs(context).getLong("subs ${Folenzo.uid}", 0L)
     fun sawSubs(context: Context) = prefs(context).edit().putLong("subs ${Folenzo.uid}", System.currentTimeMillis()).apply()
 }

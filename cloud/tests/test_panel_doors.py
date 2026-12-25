@@ -16,7 +16,13 @@ MODERATOR = {
     "GET /me", "GET /overview", "GET /content", "GET /audience", "POST /moderation", "POST /moderation/hide", "GET /reports",
     "GET /library/communities", "POST /library/communities/{cid}/tick-later", "GET /library/publications",
     "GET /publications/{pid}/preview", "GET /settings", "GET /hashtags", "GET /hashtags/list", "GET /hashtags/backlog", "GET /audit",
-    "GET /official", "GET /demo", "GET /waiting-files", "POST /waiting-files/{pid}", "GET /removal-requests", "POST /removal-requests/{number}", "GET /ticks", "POST /ticks/{uid}",
+    "GET /official", "GET /official/publications", "GET /demo", "GET /waiting-files", "POST /waiting-files/{pid}", "GET /removal-requests", "POST /removal-requests/{number}", "GET /ticks", "POST /ticks/{uid}",
+}
+# What a writer may call: posting in folenzo's communities, and their own posts. Nothing else, and never a new address by accident.
+WRITER = {
+    "GET /me", "GET /official", "GET /official/publications", "GET /hashtags/list", "POST /official/communities/{cid}/publications",
+    "PUT /official/publications/{pid}/content", "PUT /official/publications/{pid}/supplies", "POST /official/publications/{pid}/publish",
+    "DELETE /official/publications/{pid}", "POST /official/hashtags", "POST /official/bring",
 }
 JOBS = {"POST /internal/rollup", "POST /internal/purge"}  # only Google's scheduler
 
@@ -48,7 +54,9 @@ def test_every_address_of_the_panel_refuses_whoever_may_not_use_it(w):  # noqa: 
     panel = {a for a in every if " /v1/admin/" in a}
     assert len(panel) > 50 and every - panel == {"GET /health"}
     short = {a.replace("/v1/admin", "", 1): a for a in panel}
-    assert MODERATOR | JOBS <= set(short)
+    assert MODERATOR | JOBS | WRITER <= set(short)
+    pen = Person(w["api"], w["app"], "door_pen")
+    _make_staff(w["be"], pen, "writer")
     for name, a in short.items():
         no = 403 if name in JOBS else 401
         assert ask(w["user"], a, {}).status_code == no, a
@@ -56,8 +64,29 @@ def test_every_address_of_the_panel_refuses_whoever_may_not_use_it(w):  # noqa: 
         assert ask(w["user"], a).status_code == 403, a
         if name not in MODERATOR:
             assert ask(w["mod"], a).status_code == 403, a
+        assert (ask(pen, a).status_code == 403) == (name not in WRITER), a
         if name in JOBS:
             assert ask(w["boss"], a).status_code == 403, a
+
+
+def test_only_an_admin_changes_the_filter_and_the_community_limit(w):  # noqa: F811
+    """With the very request that works for an admin: refused for everyone else, and nothing changes."""
+    pen = Person(w["api"], w["app"], "settings_pen")
+    _make_staff(w["be"], pen, "writer")
+    now = w["boss"].get("/settings").json()
+    want = {"home": {**now["home"], "hashtag_filter": False}, "moderation": {**now["moderation"], "communities_total": 7}, "reason": "test"}
+    put = lambda p, body=want: p.api.put("/v1/admin/settings", headers=p.h(), json=body).status_code  # noqa: E731
+    seen = lambda: (w["boss"].get("/settings").json()["home"]["hashtag_filter"],  # noqa: E731
+                    w["boss"].get("/settings").json()["moderation"]["communities_total"])
+    before = seen()
+    assert before[0] is True
+    for p in (w["user"], w["owner"], w["mod"], pen):
+        assert put(p) == 403
+        for path in ("/v1/c/settings", "/v1/c/app/look", "/v1/admin/settings"):  # the app's own server has no way in
+            assert w["app"].put(path, headers=p.h(), json=want).status_code in (404, 405)
+    assert seen() == before
+    assert put(w["boss"]) == 200 and seen() == (False, 7)
+    assert put(w["boss"], {"home": now["home"], "moderation": now["moderation"], "reason": "back"}) == 200 and seen() == before
 
 
 def test_the_two_servers_dont_serve_each_other(w):  # noqa: F811

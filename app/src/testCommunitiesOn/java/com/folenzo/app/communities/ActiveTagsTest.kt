@@ -89,13 +89,19 @@ class ActiveTagsTest {
         assertTrue("cricket" in Keywords.listed("crick")); assertEquals("kite making", Keywords.listed("#KiteMaking").first()); assertFalse("gossip" in Keywords.listed("gossip"))
     }
 
-    @Test fun oneOfWhatThereIsOpensHome() {
+    /** Fewer than seven have posts: folenzo's own list fills the page, told apart, and Home opens at seven (Bru, 25 Dec). */
+    @Test fun sevenOpenHome() {
         Keywords.cloud = listOf("School" to listOf("exams"), "Code" to listOf("code"), "Life" to listOf("water"))
         Keywords.posts = mapOf("code" to 3, "exams" to 9, "water" to 1)
         var picked by mutableStateOf(emptyList<String>()); var done = false
         show { FirstHashtags(picked, { picked = it }) { done = true } }; shot("first-few")
-        rule.onNodeWithText("Pick at least one").assertIsNotEnabled()
-        rule.onNodeWithText("#Exams").performClick(); wait(5)
+        rule.onNodeWithText("Pick at least 7").assertIsNotEnabled(); rule.onNodeWithText("0 of 7").assertExists()
+        for (t in listOf("#Exams", "#Code", "#Water")) { rule.onNodeWithText(t).performClick(); wait(2) }
+        rule.onNodeWithText("Pick 4 more").assertIsNotEnabled(); rule.onNodeWithText("No posts yet").assertExists()
+        for (t in listOf("#Stories", "#Poems", "#Books")) { rule.onNodeWithText(t).performClick(); wait(2) }
+        rule.onNodeWithText("Pick 1 more").performClick(); wait(2); assertFalse(done)
+        rule.onNodeWithText("#Comics").performClick(); wait(2); shot("first-seven")
+        rule.onNodeWithText("7 picked").assertExists()
         rule.onNodeWithText("Open Home").assertIsEnabled().performClick(); wait(3); assertTrue(done)
     }
 
@@ -112,7 +118,7 @@ class ActiveTagsTest {
         Keywords.load = { gate.await(); loadHashtags() }
         show { FirstHashtags(emptyList(), {}) {} }
         rule.onNodeWithText("Open Home").assertIsNotEnabled(); gate.complete(Unit); wait()
-        rule.onNodeWithText("#Exams").assertExists(); rule.onNodeWithText("Pick at least one").assertIsNotEnabled()
+        rule.onNodeWithText("#Exams").assertExists(); rule.onNodeWithText("Pick at least 7").assertIsNotEnabled()
     }
 
     @Test fun homeIsNeverBlankWhileOthersPost() {
@@ -122,7 +128,7 @@ class ActiveTagsTest {
 
     @Test fun aPostShowsItsCountAndFindsTheWholeList() {
         NewPost.clear(); var tags by mutableStateOf(listOf("exams"))
-        show { androidx.compose.foundation.layout.Column { TagsSection(tags, true, "text", { tags = tags - it }, { tags = tags + it.trim().lowercase(); true }) } }
+        show { androidx.compose.foundation.layout.Column { TagsSection(tags, true, "text", listOf("article"), { tags = tags - it }, { tags = tags + it.trim().lowercase(); true }) } }
         rule.onNodeWithText("1/${com.folenzo.app.engine.library.Hashtags.MAX_ON_POST}").assertExists()
         rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetText)).performTextInput("crick"); wait(8); shot("post-typing")
         rule.onNode(SemanticsMatcher("Add #Cricket") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Add #Cricket" }).performClick(); wait(3)

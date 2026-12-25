@@ -1,10 +1,10 @@
 import { FIRST_ICONS } from "./postIcons";
 import { BACK_ICONS } from "./backIcons";
 import { FIRST as BRAND } from "./brand";
-import type { Alarm, AuditEntry, Capacity, Community, Group, Installs, Match, Person, Publication, RemovalRequest, ReportItem, Settings, Speed, TickRow, Uploaded, UserRow, WaitingFile } from "./types";
+import type { Alarm, AuditEntry, Capacity, Community, Group, Installs, Match, OfficialPost, Person, Publication, RemovalRequest, ReportItem, Settings, Speed, TickRow, Uploaded, UserRow, WaitingFile } from "./types";
 
 // A made-up server in the browser, for working on the panel without a real one (npm run dev with VITE_DEMO=1).
-// It remembers changes until the page is reloaded. ?as=moderator shows what a moderator sees.
+// It remembers changes until the page is reloaded. ?as=moderator and ?as=writer show what they see.
 // Development only: production builds never include it. No real person, community or document.
 const days = (n: number) => {
   const out: string[] = [];
@@ -120,7 +120,10 @@ const usable = () => users.filter((u) => !u.disabled);
 const community = (id: string, name: string, handle: string, kind: string, x: Partial<Community>): Community => ({
   id, name, handle, kind, description: "", status: "active", verified: false, followers: 0, publications: 0, reports: 0, created_at: iso(30), removed_at: null,
   removed_reason: null, owner: null, admins: 0, check: { role: "", proof: "" }, ...x });
+const ours = (id: string, name: string, kind: string, x: Partial<Community> = {}) =>
+  community(id, name, name.toLowerCase().replace(/\W+/g, "_"), kind, { verified: true, owner: "folenzo-", owner_uid: "folenzo-official", owner_name: "", ...x });
 let communities: Community[] = [
+  ours("o1", "folenzo guides", "books", { description: "How to get the most out of folenzo.", followers: 231, publications: 2, created_at: iso(14) }),
   community("c2", "Ward 12 Council", "ward12_council", "government", { description: "Public notices for residents of Ward 12.", followers: 96, publications: 9, created_at: iso(9), owner_uid: "u4kabir000", owner_name: "Kabir Sethi", check: { role: "Staff", proof: "ward12.example/contact" } }),
   community("c3", "Riverside Parents", "riverside_parents", "school", { description: "Notices, timetables and forms for families at Riverside School.", verified: true, followers: 412, publications: 38, reports: 1, created_at: iso(13), owner_uid: "u5meera000", owner_name: "Meera Nair", check: { role: "Staff", proof: "riversideschool.example/parents" } }),
   community("c9", "Bright Minds Coaching", "brightminds", "coaching", { description: "Class 9 to 12 practice papers.", followers: 58, publications: 12, reports: 5, created_at: iso(15), owner_uid: "u6joseph00", owner_name: "Joseph Pinto", check: { role: "Member", proof: "" } }),
@@ -209,7 +212,7 @@ const settings: Settings = {
   moderation: { auto_hide_reports: 5, new_account_days: 30, strict_after_strikes: 2, communities_total: 3,
     limits_new: { publication: 100, note: 10, comment: 20, report: 10 }, limits_old: { publication: 300, note: 30, comment: 60, report: 30 } },
   switches: { usage_paused: false, publishing_paused: false, premium_gate: true },
-  home: {page_size: 20, pages: 3, preload: 4, pull_refresh: true, pull_dp: 60, hide_head: true, hide_after_dp: 60, show_again_dp: 4, keyword_chips: true, edge_dots: false, lit_by: "visible", led_colours: true, chip_sp: 9, chip_opacity: 42, chip_lit_scale: 108, side_dp: 32, gap_dp: 14, card_pad_dp: 18, corner_dp: 22, headline_sp: 23, desc_lines: 4, card_min_dp: 0, focus_border: true, show_source: true, show_date: true, show_verified: true, show_pinned: true, show_type_tag: true, show_file_size: true, show_reason: false, mark_keywords: false, show_bookmark: true, show_counts: true, show_char_count: false, show_end: true, post_box: "lines", show_useful: true, show_repost: true, fx_on: true, fx_particles: 14, fx_speed: 100, fx_tint: "ink", fx_hex: "#F5B83D", file_dots: true, icons_on: true, icons_every_ms: 1800, icons_colors: "color", icon_set: FIRST_ICONS, name_hold_s: 7},
+  home: {hashtag_filter: true, page_size: 20, pages: 3, preload: 4, pull_refresh: true, pull_dp: 60, hide_head: true, hide_after_dp: 60, show_again_dp: 4, keyword_chips: true, edge_dots: false, lit_by: "visible", led_colours: true, chip_sp: 9, chip_opacity: 42, chip_lit_scale: 108, side_dp: 32, gap_dp: 14, card_pad_dp: 18, corner_dp: 22, headline_sp: 23, desc_lines: 4, card_min_dp: 0, focus_border: true, show_source: true, show_date: true, show_verified: true, show_pinned: true, show_type_tag: true, show_file_size: true, show_reason: false, mark_keywords: false, show_bookmark: true, show_counts: true, show_char_count: false, show_end: true, post_box: "lines", show_useful: true, show_repost: true, fx_on: true, fx_particles: 14, fx_speed: 100, fx_tint: "ink", fx_hex: "#F5B83D", file_dots: true, icons_on: true, icons_every_ms: 1800, icons_colors: "color", icon_set: FIRST_ICONS, name_hold_s: 7},
   motion: { type_on: true, type_lps: 45, type_max_ms: 1800, plane_ms: 900, plane_close_ms: 900, hide_btn_ms: 2000, space_lines: true,
     row_delay_ms: 55, details_ms: 380, delete_hold_ms: 2000, tag_drift_s: 14 },
   files: { expand_in_space: true, show_opened: true, show_keywords: true, show_top_word: true, show_picture_text: true },
@@ -226,7 +229,7 @@ const settings: Settings = {
     row_delay_ms: [0, 120], details_ms: [150, 700], delete_hold_ms: [1000, 3000], tag_drift_s: [6, 30], text_sp: [12, 18],
     you_count: [20, 200], you_size: [12, 32], you_ink: [8, 35], you_speed: [40, 200], you_push: [0, 200], globe_size: [25, 48], globe_dots: [1500, 5000],
     globe_stars: [0, 500], globe_ink: [30, 85], globe_spin: [0, 300], globe_beams: [0, 6], globe_speed: [40, 200], you_fade: [5, 40], globe_fade: [5, 40], space_fade: [5, 40],
-    headline_sp: [16, 28], communities_total: [1, 10], preview_posts: [10, 30] },
+    headline_sp: [16, 28], communities_total: [1, 100], preview_posts: [10, 30] },
   editable: true,
   info: { usage_retention_days: 90, audit_retention_days: 365, removed_hold_days: 30, ga4_forwarding: true, ga4_platforms: ["windows"], platforms: ["android", "ios", "windows"], appcheck_mode: "enforce" },
 };
@@ -237,9 +240,9 @@ let staff = [
   { uid: "d00e5a11b2c3", email: "owner@example.com", role: "admin", active: true, granted_at: iso(30), granted_by: "cli", revoked_at: null },
   { uid: "9e1f22aa33", email: "moderator@example.com", role: "moderator", active: true, granted_at: iso(4), granted_by: "d00e5a11", revoked_at: null },
 ];
-const official = [{ community: { id: "o1", handle: "folenzo_guides", name: "folenzo guides", description: "", kind: "books", verified: true, followers: 231, publications: 2 },
-  publications: [{ id: "op1", title: "How to ask a file a question", kind: "text", status: "ready", published_at: iso(1) }, { id: "op2", title: "What folenzo can read", kind: "file", mime: PDF, status: "ready", published_at: iso(13) }] }];
-const mine: (typeof official)[number]["publications"] = [];
+let sent: OfficialPost[] = [
+  { id: "op1", title: "How to ask a file a question", kind: "text", status: "ready", published_at: iso(1), community_name: "folenzo guides" },
+  { id: "op2", title: "What folenzo can read", kind: "file", mime: PDF, status: "ready", published_at: iso(13), community_name: "folenzo guides" }];
 const tag = (name: string, kind: string, uses: number, x: { pinned?: boolean; hidden?: boolean } = {}) =>
   ({ id: name.replaceAll(" ", "-"), tag: name, kind, uses, pinned: !!x.pinned, hidden: !!x.hidden, last_used: iso(1) });
 const hashtags = [
@@ -248,7 +251,7 @@ const hashtags = [
   tag("central limit theorem", "books", 96), tag("free pdf download", "other", 44, { hidden: true }),
 ];
 
-const hashtagList = [{ name: "Kinds of work", tags: ["stories", "study notes", "articles", "games"] }, { name: "Subjects", tags: ["science", "technology", "code", "nature"] }, { name: "Farming and nature", tags: ["forests", "monsoon", "rivers"] }];
+const hashtagList = [{ name: "Kinds of post", tags: ["code pin", "article"] }, { name: "Kinds of work", tags: ["stories", "study notes", "games"] }, { name: "Subjects", tags: ["science", "technology", "code", "nature"] }, { name: "Farming and nature", tags: ["forests", "monsoon", "rivers"] }];
 const words = [["mangroves", 14, 6], ["college fest", 0, 9], ["water cycle", 7, 0], ["kettle", 5, 0], ["tara comics", 0, 3], ["parking", 3, 1]].map(([t, posts, typed]) =>
   ({ id: String(t).replaceAll(" ", "-"), tag: String(t), posts: Number(posts), typed: Number(typed), last: iso(1), state: "open" }));
 
@@ -307,12 +310,13 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
   const [p = "", query] = path.split("?");
   const q = new URLSearchParams(query), at = p.split("/").slice(1), b = body as never;
   const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { "Content-Type": "application/json" } });
-  const mod = new URLSearchParams(location.search).get("as") === "moderator";
+  const as = new URLSearchParams(location.search).get("as"), pen = as === "writer", mod = as === "moderator" || pen;
+  if (pen && at[0] !== "me" && at[0] !== "official" && p !== "/hashtags/list") return json({ detail: "This isn’t open to writers." }, 403);
   const live = new URLSearchParams(location.search).get("google") !== "off";
   const text = (q.get("q") ?? "").toLowerCase(), page = <T,>(items: T[]) => json({ items, next: null, total: items.length });
   if (mod && ["users", "access", "installs", "staff", "capacity", "speed"].includes(at[0]!)) return json({ detail: "Only admins can do this." }, 403);
   if (method === "GET") switch (at[0]) {
-    case "me": return json(mod ? { uid: "9e1f22aa33", email: "moderator@example.com", name: "Demo Moderator", role: "moderator" } : { uid: "d00e5a11b2c3", email: "owner@example.com", name: "Demo Admin", role: "admin" });
+    case "me": return json(pen ? { uid: "77c0de1a22", email: "writer@example.com", name: "Demo Writer", role: "writer" } : mod ? { uid: "9e1f22aa33", email: "moderator@example.com", name: "Demo Moderator", role: "moderator" } : { uid: "d00e5a11b2c3", email: "owner@example.com", name: "Demo Admin", role: "admin" });
     case "overview": return json(overview(q));
     case "audience": return json({ days: Number(q.get("days")), small: 5, accounts: { total: users.length, disabled: 1, new_in_range: users.filter((u) => u.day < Number(q.get("days"))).length, signups: [] },
       questions_per_person: { people: 61, buckets: [{ label: "1 to 5", people: 31 }, { label: "6 to 20", people: 22 }, { label: "Over 20", people: 8 }], median: 5, average: 9 },
@@ -329,7 +333,7 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     case "settings": return json({ ...settings, editable: !mod });
     case "backgrounds": return json({ items: uploads.filter((x) => x.light && x.dark).reverse() });
     case "staff": return json({ items: staff });
-    case "official": return json({ items: official, me: mod ? null : { name: "Demo Admin", username: "demo.admin", publications: mine } });
+    case "official": return at[1] === "publications" ? page(sent) : json({ items: communities.filter((c) => c.owner === "folenzo-" && c.status !== "removed").sort((a, b) => a.name.localeCompare(b.name)), me: mod ? null : { name: "Demo Admin", username: "demo.admin" } });
     case "publications": return json({ kind: "text", title: "Sample", text: "Read chapters 3 and 4. Solve exercise 4.2." });
     case "audit": return page(audit.filter((e) => (!q.get("group") || e.group === q.get("group")) && (!mod || e.actor === "9e1f22aa")));
     case "hashtags": {
@@ -342,7 +346,7 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     case "library": {
       const status = q.get("status"), tick = q.get("tick");
       if (at[1] === "publications") return page(publications.filter((x) => (!status || x.status === status) && `${x.title} ${x.community_name}`.toLowerCase().includes(text)));
-      return page(communities.filter((c) => (!status || c.status === status) && `${c.name} ${c.handle}`.toLowerCase().includes(text)
+      return page(communities.filter((c) => (!q.get("ours") || c.owner === "folenzo-") && (!status || c.status === status) && `${c.name} ${c.handle}`.toLowerCase().includes(text)
         && (!tick || (tick === "verified" ? c.verified : !c.verified && c.status === "active" && !!c.check?.proof && !later.has(c.id)))));
     }
     case "users": {
@@ -440,12 +444,22 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     if (at[2] === "strikes") u.strikes = 0;
     return json({ ok: true, email: `${u.username}@example.com`, mobile: "+91 00000 00210" });
   }
-  if (p === "/official/communities") { const c = b as { handle: string; name: string; kind: string; description: string }; official.unshift({ community: { ...c, id: c.handle, verified: true, followers: 0, publications: 0 }, publications: [] }); return json({ community: c }); }
+  if (p === "/official/communities") {
+    const c = b as { name: string; kind: string; description: string }, plain = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    if (communities.some((x) => x.status !== "removed" && plain(x.name) === plain(c.name))) return json({ detail: "another community has this name, choose a different one" }, 409);
+    const made = ours(crypto.randomUUID(), c.name, c.kind, { description: c.description });
+    communities.unshift(made);
+    return json({ community: made }, 201);
+  }
   if (at[0] === "official" && at.at(-1) === "publications") {
-    const publication = { id: crypto.randomUUID(), status: "ready", published_at: iso(0), ...(b as { title: string; kind: string }) };
-    (at[1] === "me" ? mine : official.find((x) => x.community.id === at[2])!.publications).unshift(publication);
+    const c = communities.find((x) => x.id === at[2]);
+    if (c) c.publications++;
+    const publication: OfficialPost = { id: crypto.randomUUID(), status: "ready", published_at: iso(0), ...(b as { title: string; kind: "file" | "text" }),
+      ...(c ? { community_name: c.name } : { personal: true, community_handle: "demo.admin" }) };
+    sent.unshift(publication);
     return json({ publication });
   }
+  if (method === "DELETE" && at[0] === "official") { sent = sent.map((x) => (x.id === at[2] ? { ...x, status: "removed" } : x)); return json({ ok: true }); }
   if (at[0] === "official" && at[1] === "publications") return json({ ok: true });
   return json({ detail: "The sample server doesn’t do this." }, 404);
 }

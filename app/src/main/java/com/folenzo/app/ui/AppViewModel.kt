@@ -65,6 +65,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Typed text first; pages that are scans are then read on the phone by OCR.
     private val prefs = app.getSharedPreferences("settings", 0)
 
+    /**
+     * Whose My Space is open. Files are kept per account, so a second account on the
+     * same phone never sees the first one's. The first account to sign in keeps the library that was here before
+     * accounts ("personal"); the offline build always uses it.
+     */
+    var libraryId by mutableStateOf(prefs.getString("library_id", "personal") ?: "personal"); private set
+    /** Per-account settings: the first library keeps the old keys, so nothing is lost on upgrade. */
+    private fun key(k: String) = if (libraryId == "personal") k else "${k}_$libraryId"
+
     /** Light by default whatever the phone's setting; dark only when chosen in Settings. */
     /** Theme: "system" (follow the phone), "light" or "dark". Earlier builds kept a dark on/off switch. */
     var theme by mutableStateOf(prefs.getString("theme", null) ?: if (prefs.contains("dark")) (if (prefs.getBoolean("dark", false)) "dark" else "light") else "system"); private set
@@ -73,12 +82,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Settings: the testing view (what folenzo read) and the text size. */
     var showWhatWasRead by mutableStateOf(prefs.getBoolean("show_what_was_read", false)); private set
     fun updateShowWhatWasRead(on: Boolean) { showWhatWasRead = on; prefs.edit().putBoolean("show_what_was_read", on).apply() }
-    /** Home keywords, saved on this phone and sent only to search posts (see Keywords). Empty until the person picks some. */
-    var keywords by mutableStateOf(prefs.getString("keywords", "").orEmpty().split('\n').filter { it.isNotBlank() }.map { HomeTags.typed(it) ?: it }.distinct()); private set // an older "tech" is #Technology
-    fun updateKeywords(list: List<String>) { keywords = list.take(Keywords.MAX); prefs.edit().putString("keywords", keywords.joinToString("\n")).apply() }
+    /** The hashtags this account follows, kept on the phone and with the account (see Keywords). Empty until the person picks some. */
+    var keywords by mutableStateOf(keptKeywords()); private set
+    private fun keptKeywords() = prefs.getString(key("keywords"), "").orEmpty().split('\n').filter { it.isNotBlank() }.map { HomeTags.typed(it) ?: it }.distinct() // an older "tech" is #Technology
+    fun updateKeywords(list: List<String>) { keywords = list.take(Keywords.MAX); prefs.edit().putString(key("keywords"), keywords.joinToString("\n")).apply() }
     /** The welcome guide has been seen on this phone (new accounts and first sign-in here see it once). */
-    var welcomed by mutableStateOf(prefs.getBoolean("welcomed", false)); private set
-    fun finishWelcome() { welcomed = true; welcomeReplay = false; prefs.edit().putBoolean("welcomed", true).apply() }
+    var welcomed by mutableStateOf(prefs.getBoolean(key("welcomed"), false)); private set
+    fun finishWelcome() { welcomed = true; welcomeReplay = false; prefs.edit().putBoolean(key("welcomed"), true).apply() }
     /** Settings > Welcome guide: shows it again now (not saved, so it isn't forced on the next start). */
     var welcomeReplay by mutableStateOf(false); private set
     fun replayWelcome() { welcomeReplay = true; welcomed = false }
@@ -186,14 +196,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The tags earlier versions kept. Nothing shows them any more; they go when their files or the account do. */
     private var folderBook: Folders? = null
 
-    /**
-     * Whose My Space is open. Files are kept per account, so a second account on the
-     * same phone never sees the first one's. The first account to sign in keeps the library that was here before
-     * accounts ("personal"); the offline build always uses it.
-     */
-    var libraryId by mutableStateOf(prefs.getString("library_id", "personal") ?: "personal"); private set
-    /** Per-account settings: the first library keeps the old keys, so nothing is lost on upgrade. */
-    private fun key(k: String) = if (libraryId == "personal") k else "${k}_$libraryId"
 
     /** Set when the files on this phone couldn't be opened; Home shows it with a Retry button instead of loading forever. */
     var loadError by mutableStateOf<String?>(null); private set
@@ -217,6 +219,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString("library_id", id).apply()
         keepFiles = prefs.getString(key("keep_files"), null)
         displayName = prefs.getString(key("display_name"), "") ?: ""
+        keywords = keptKeywords()
+        welcomed = prefs.getBoolean(key("welcomed"), false)
         watchedFolders = prefs.getStringSet(key("watched_folders"), emptySet()).orEmpty().toList()
         seenFiles.clear(); seenFiles.addAll(prefs.getStringSet(key("seen_files"), emptySet()).orEmpty())
         linked.clear(); linked.putAll(loadLinked())

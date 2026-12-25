@@ -29,8 +29,7 @@ The console still shows some answering numbers and settings. Nothing in this ver
 | `cloud/` | Python FastAPI service (`smartcloud/`), Firebase rules, deploy scripts, tests. See `cloud/README.md` |
 | `testdata/` | Made-up look-alike documents. Real user documents are never committed |
 | `design/` | Brand, tokens and `version.json` (one version for every folenzo app) |
-| `docs/handover/CONTINUE-DORY-0.9.95.md` | **Start here to carry on:** what is built, live, designed and parked |
-| `docs/HANDOFF.md` | Full handoff: build, cloud setup, CI, product rules |
+| `PROJECT_STATE.md` | **Start here to carry on:** what is live, in progress and decided, and how to build and release |
 
 ## Build and test
 
@@ -46,8 +45,8 @@ cd cloud && pip install -r requirements-dev.txt && python -m pytest -q tests
 
 Phones are arm64 only; emulator builds pass `-Pfolenzo.abis=x86_64`. The signed Community build is
 published by the "Communities app build" workflow. The cloud deploys to Cloud Run (`folenzo-api`, in the
-Google project named in `cloud/project.env`) from `main`, by hand, through `deploy-cloud.yml`. See `docs/HANDOFF.md` for secrets,
-signing and the one-time GCP setup.
+Google project named in `cloud/project.env`) from `main`, by hand, through `deploy-cloud.yml`. See `PROJECT_STATE.md` for
+signing, and `cloud/README.md` for the one-time setup.
 
 ## Product rules
 

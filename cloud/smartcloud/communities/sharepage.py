@@ -16,7 +16,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 
 from . import backend, brand
-from .api import _community, files_out
+from .api import _community, files_out, still_up
 from .social import COVER_MAX, COVER_MIME
 
 router = APIRouter()
@@ -126,7 +126,7 @@ def person_page(username: str, request: Request, app: str = "") -> HTMLResponse:
     from .rules import HANDLE
     db = backend.get().db
     try:
-        posts = len(own_posts(db, _uid_for(db, username))) if HANDLE.match(username) else 0
+        posts = len(still_up(db, own_posts(db, _uid_for(db, username)))) if HANDLE.match(username) else 0
     except HTTPException:
         posts = 0
     if not posts:

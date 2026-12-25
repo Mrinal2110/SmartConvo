@@ -79,7 +79,7 @@ internal fun CommunityPage(host: CommunitiesHost, id: String) {
     var carding by remember { mutableStateOf(false) }
     var withdrawing by remember { mutableStateOf<Publication?>(null) }
     val list = rememberLazyListState()
-    val ask = rememberNoticeAsk()
+    val ask = rememberNoticeAsk(); val first = rememberSubscribeAsk()
 
     // Everything is asked at once: one wait on a slow network, not several in a row. The numbers may fail on their own.
     fun load() = scope.work({ busy = it }, { error = it }) {
@@ -117,8 +117,7 @@ internal fun CommunityPage(host: CommunitiesHost, id: String) {
                         scope.work({ busy = it }, { error = it }) { subscribeCommunity(cur, false); load() }
                     }
                     else -> PillButton("Subscribe", modifier = Modifier.weight(1f), visual = 44.dp) {
-                        ask()
-                        scope.work({ busy = it }, { error = it }) { subscribeCommunity(cur, true); load() }
+                        first(cur.name, true) { ask(); scope.work({ busy = it }, { error = it }) { subscribeCommunity(cur, true); load() } }
                     }
                 }
             }

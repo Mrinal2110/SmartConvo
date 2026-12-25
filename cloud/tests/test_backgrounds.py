@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 
 from smartcloud.communities import backs, config
-from test_admin import env, pytestmark, w  # noqa: F401
+from test_admin import Person, _make_staff, env, pytestmark, w  # noqa: F401
 
 
 def picture(form="PNG", size=(1080, 2400), color="white", **more) -> bytes:
@@ -55,7 +55,9 @@ def originals(w):  # noqa: F811
 
 def test_only_an_admin_can_upload_list_or_publish(w, originals):  # noqa: F811
     bid = w["boss"].post("/backgrounds", {"name": "Draft"}).json()["id"]
-    for p in (w["user"], w["owner"], w["mod"]):
+    pen = Person(w["api"], w["app"], "pen-backs")
+    _make_staff(w["be"], pen, "writer")
+    for p in (w["user"], w["owner"], w["mod"], pen):
         assert p.get("/backgrounds").status_code == 403
         assert p.post("/backgrounds", {"name": "Mine"}).status_code == 403
         assert send(w, p, bid, "light", picture()).status_code == 403

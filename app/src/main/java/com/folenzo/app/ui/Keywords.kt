@@ -20,8 +20,8 @@ import kotlinx.coroutines.delay
 
 /**
  * Hashtags: what the person wants to see on Home, which shows posts that carry one of them. They come from one
- * shared list, the same one posts are given ([Hashtags]). The person's picks are saved on this phone; Home sends them to
- * the cloud only to find posts, and the cloud does not keep them. A person picks up to [MAX].
+ * shared list, the same one posts are given ([Hashtags]). The person's picks are saved on this phone and with their account,
+ * so they come back on a new phone; nobody else sees them. A person picks at least [LEAST] and up to [MAX].
  * Stored folded: lowercase, words joined by a space ("study notes"); shown as #StudyNotes.
  */
 object Keywords {
@@ -46,6 +46,14 @@ object Keywords {
         val known = HASHTAG_TOPICS.map { (n, l) -> n to l.filter { it in tags } }.filter { it.second.isNotEmpty() }
         val placed = known.flatMap { it.second }.toSet()
         return known + live.map { (n, l) -> n to l.filter { it !in placed } }.filter { it.second.isNotEmpty() }
+    }
+    /**
+     * For the first pick, when fewer than [LEAST] hashtags have posts: folenzo's own list, so nobody is stuck under seven. They
+     * are shown apart and say that nobody has posted with them yet.
+     */
+    val waiting: List<String> get() {
+        val live = groups.flatMap { it.second }.toSet()
+        return if (live.isEmpty() || live.size >= LEAST) emptyList() else Hashtags.groups.flatMap { it.second }.filter { it !in live && offered(it) }
     }
     fun busiest(l: List<String>): List<String> = l.sortedByDescending { posts[it] ?: 0 }
 

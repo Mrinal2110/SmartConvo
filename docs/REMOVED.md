@@ -31,3 +31,8 @@ then use the commit's number.
 ## Finished branches
 
 All their work is on `main`: `claude/panel-subscribers` (`a3bfc0b`), `claude/post-numbers` (`cbec9d4`), `claude/round-8-design` (`ce61bbf`).
+
+## Old hand-over notes
+
+`docs/HANDOFF.md` and `docs/handover/CONTINUE-DORY-0.9.95.md` were out of date. `PROJECT_STATE.md` replaces both. To read them:
+`git show 8264828:docs/HANDOFF.md`.

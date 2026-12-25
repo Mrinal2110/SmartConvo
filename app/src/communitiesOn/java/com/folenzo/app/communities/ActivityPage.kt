@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,18 +28,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.folenzo.app.ui.CommunitiesHost
-import com.folenzo.app.ui.Hairline
 import com.folenzo.app.ui.KitTop
 import com.folenzo.app.ui.Muted
 import com.folenzo.app.ui.Pill
 import com.folenzo.app.ui.TextHi
+import com.folenzo.app.ui.RowsCard
 import com.folenzo.app.ui.pressable
 
 /** One line of Activity. [Notice.title] is the file's name. */
 internal fun noticeText(n: Notice): String = when (n.kind) {
     "new_comment" -> if (n.count > 1) "${n.count} new comments on ${n.title}" else "New comment on ${n.title}"
     "useful" -> if (n.count > 1) "${n.count} people found ${n.title} useful" else "Someone found ${n.title} useful"
-    "new_follower" -> if (n.count > 1) "You have ${n.count} new subscribers" else "You have a new subscriber"
+    "new_follower" -> if (n.count > 1) "${n.count} people subscribed to you" else if (n.who != null) "${n.who.second} subscribed to you" else "You have a new subscriber"
     "comment_reply" -> "Someone answered you on ${n.title}"
     "post_approved" -> "${n.title} is checked and now live"
     "post_refused" -> "${n.title} was checked and not posted"
@@ -52,13 +51,13 @@ internal fun noticeText(n: Notice): String = when (n.kind) {
 internal fun noticeTarget(n: Notice): Pair<String, String>? = when (n.kind) {
     "new_comment", "comment_reply" -> n.publicationId?.let { "read" to "$it|${fileOfPassage(n.passage.orEmpty())}|${n.passage.orEmpty()}" }
     "useful", "post_approved" -> n.publicationId?.let { "publication" to it }
-    "new_follower" -> "profile" to ""
+    "new_follower" -> n.who?.let { "person" to it.first } ?: ("profile" to "")
     else -> null
 }
 
 /**
  * Activity (Bru, 22 Dec: it is not messages, so not "Inbox"): comments on what you posted, answers
- * to your comments, and new subscribers as a number, never names. Only people who can have any see the bell and the row that open it.
+ * to your comments, and new subscribers: one by name, more than one as a number. Only people who can have any see the bell and the row that open it.
  */
 @Composable
 internal fun ActivityPage(host: CommunitiesHost) {
@@ -75,8 +74,8 @@ internal fun ActivityPage(host: CommunitiesHost) {
         item { KitTop("Activity", host.back) }
         if (busy && lines.isEmpty()) item { Spinner() }
         if (!busy && error == null && lines.isEmpty()) item { Status("Nothing yet. Comments on your posts and new subscribers show up here.") }
-        items(lines, key = { "i" + it.id }) { n ->
-            Column {
+        if (lines.isNotEmpty()) item {
+            RowsCard(Modifier.padding(top = 14.dp)) { lines.forEach { n ->
                 Row(
                     Modifier.fillMaxWidth().pressable {
                         if (!n.read) { lines = lines.map { if (it.id == n.id) it.copy(read = true) else it }; scope.work({}, {}) { Api.readNotice(n.id) } }
@@ -90,8 +89,7 @@ internal fun ActivityPage(host: CommunitiesHost) {
                     }
                     if (!n.read) { Spacer(Modifier.width(12.dp)); Box(Modifier.size(8.dp).clip(CircleShape).background(Pill)) }
                 }
-                Hairline()
-            }
+            } }
         }
         item { Status(error, true) }
     }

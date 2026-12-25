@@ -81,6 +81,7 @@ class TalkTest {
     private fun pub(o: JSONObject) = Api.postsOf(JSONObject().put("items", JSONArray().put(o)).toString()).items.first().first
     private lateinit var host: CommunitiesHost
     @Before fun setUp() {
+        ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("folenzo_you", 0).edit().putBoolean("told subscribe ${Folenzo.uid}", true).commit() // the first-time question has its own test
         FakeAndroidKeyStore.install(); You.clear(); Seen.clear(); NewPost.reset(); NewArticle.clear()
         HomeCache.username = "arvind_reads"
         Api.fake = { m, p, b -> calls += Triple(m, p, b); answer(m, p, b) }
@@ -197,11 +198,11 @@ class TalkTest {
 
     @Test fun activitySaysHowManyNeverWho() {
         show { ActivityPage(host) }
-        rule.onNodeWithText("You have 2 new subscribers").assertExists()
+        rule.onNodeWithText("2 people subscribed to you").assertExists()
         rule.onNodeWithText("question", substring = true).assertDoesNotExist()
         picture("activity")
         rule.onNodeWithText("2 new comments on Baking bread at home").performClick()
         assertEquals("read" to "a1|0|b3", opened.last())
-        rule.onNodeWithText("You have 2 new subscribers").performClick(); assertEquals("profile", opened.last().first)
+        rule.onNodeWithText("2 people subscribed to you").performClick(); assertEquals("profile", opened.last().first)
     }
 }

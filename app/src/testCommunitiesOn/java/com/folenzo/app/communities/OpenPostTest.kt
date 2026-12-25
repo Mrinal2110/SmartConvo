@@ -79,6 +79,7 @@ class OpenPostTest {
     private fun shot(name: String) { rule.onRoot().captureRoboImage("build/screens/open/$name.png") }
 
     @Before fun setUp() {
+        ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("folenzo_you", 0).edit().putBoolean("told subscribe ${Folenzo.uid}", true).commit() // the first-time question has its own test
         FakeAndroidKeyStore.install()
         Folenzo.verified.value = true
         val app = ApplicationProvider.getApplicationContext<Application>()

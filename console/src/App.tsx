@@ -1,12 +1,16 @@
-import { ChartColumn, FileText, Gauge, History, Inbox, type LucideIcon, Menu, Plus, SlidersHorizontal, Users } from "lucide-react";
+import { Menu, Plus, Search } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { User } from "firebase/auth";
-import { Component, useCallback, useEffect, useMemo, useState } from "react";
+import { Component, Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Finder } from "./components/Finder";
 import { Logo, useBrand } from "./components/Logo";
 import { DeskProvider, Problem, TabsContext, Wait } from "./components/ui";
 import { ApiError, get } from "./lib/api";
+import { BY_KEY } from "./lib/controls";
 import { type Opened, RoomContext } from "./lib/desk";
 import { signIn, signOut, watch } from "./lib/firebase";
+import { ROLE_NAME } from "./lib/format";
+import { menuFor, MOVED } from "./lib/menu";
 import { type Look, savedLook, setLook } from "./lib/theme";
 import type { Me } from "./lib/types";
 import { CapDrawer, Caps, Crowd, Speed } from "./pages/Capacity";
@@ -14,7 +18,7 @@ import { type BackDraft, BackgroundsPage } from "./pages/Backgrounds";
 import { type BrandDraft, BrandPage } from "./pages/Brand";
 import { Codes } from "./pages/Codes";
 import { Communities, CommunityDrawer } from "./pages/Communities";
-import { Controls, type Draft, Slip } from "./pages/Controls";
+import { Controls, type Draft, showSetting, Slip } from "./pages/Controls";
 import { Hashtags } from "./pages/Hashtags";
 import { Doing, Numbers, Space } from "./pages/Numbers";
 import { FindPerson, PersonDrawer } from "./pages/People";
@@ -25,28 +29,24 @@ import { Record } from "./pages/Record";
 import { ReportDrawer, RequestDrawer } from "./pages/Reports";
 import { AlarmDrawer, FileDrawer } from "./pages/Safety";
 import { Staff } from "./pages/Staff";
-import { Switches } from "./pages/Switches";
+import { Kept } from "./pages/Switches";
 import { Ticks } from "./pages/Ticks";
 import { useWaiting, Waiting } from "./pages/Waiting";
 import { app, setBrand } from "./lib/brand";
 
 const DEMO = import.meta.env.DEV && import.meta.env.VITE_DEMO === "1";
 
-type Entry = { id: string; name: string; admin?: true };
-type Section = { name: string; icon: LucideIcon; pages: Entry[] };
-/** Eight places in the menu. The pages inside each one are tabs. */
-const MENU: Section[] = [
-  { name: "Post", icon: Plus, pages: [{ id: "post", name: "Post", admin: true }] },
-  { name: "Waiting", icon: Inbox, pages: [{ id: "waiting", name: "Waiting" }] },
-  { name: "People", icon: Users, pages: [{ id: "find", name: "Find a person", admin: true }, { id: "codes", name: "QR code", admin: true }] },
-  { name: "Content", icon: FileText, pages: [{ id: "posts", name: "Posts" }, { id: "communities", name: "Communities" }, { id: "hashtags", name: "Hashtags" }, { id: "ticks", name: "Ticks" }] },
-  { name: "Capacity", icon: Gauge, pages: [{ id: "caps", name: "Caps", admin: true }, { id: "crowd", name: "If more people come", admin: true }, { id: "speed", name: "Speed", admin: true }] },
-  { name: "Numbers", icon: ChartColumn, pages: [{ id: "numbers", name: "People" }, { id: "doing", name: "What they do" }, { id: "space", name: "My Space" }] },
-  { name: "App", icon: SlidersHorizontal, pages: [{ id: "controls", name: "App controls", admin: true }, { id: "switches", name: "Switches", admin: true }, { id: "brand", name: "Name and logo", admin: true }, { id: "backgrounds", name: "Backgrounds", admin: true }, { id: "policies", name: "Policies", admin: true }] },
-  { name: "Records", icon: History, pages: [{ id: "record", name: "Record" }, { id: "staff", name: "Staff", admin: true }] },
-];
-/** Addresses from before the menu changed. */
-const MOVED: globalThis.Record<string, string> = { reports: "waiting", own: "post", people: "find", groups: "find" };
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+/** The pages that hold only settings (lib/controls.ts). Without a [sub], the settings say it. */
+const SETTINGS: globalThis.Record<string, { title: string; sub?: string }> = {
+  "posts-look": { title: "How posts look", sub: "What a post shows, and how." },
+  "posts-rules": { title: "Limits on posting" },
+  "reports-rules": { title: "Report rules" },
+  "hashtags-look": { title: "How hashtags look" },
+  "people-rules": { title: "Access", sub: "What people need before they can use the app, and who gets the lower daily limits." },
+  "home-look": { title: "Home" }, "myspace-look": { title: "My Space" }, "profile-look": { title: "Profile" },
+  counting: { title: "Counting" },
+};
 
 /** The page is in the address: #find?q=asha. */
 function useAddress() {
@@ -114,16 +114,19 @@ function Panel({ me }: { me: Me }) {
   const qc = useQueryClient();
   const refresh = useCallback(() => { void qc.invalidateQueries(); }, [qc]);
   const [opened, setOpened] = useState<Opened | null>(null);
+  const [writing, setWriting] = useState<Writing>(NOTHING);
+  const write = useCallback((id: string) => { setWriting((w) => ({ ...w, as: id })); location.hash = "post"; }, []);
   const admin = me.role === "admin";
   const close = useCallback(() => setOpened(null), []);
   const room = useMemo(() => ({ me, admin, open: setOpened, close }), [me, admin, close]);
   return (
     <RoomContext value={room}>
       <DeskProvider refresh={refresh}>
-        <Shell me={me} admin={admin} />
+        {me.role === "writer" ? <WriterShell me={me} writing={writing} setWriting={setWriting} />
+          : <Shell me={me} admin={admin} writing={writing} setWriting={setWriting} write={write} />}
         {opened?.kind === "report" && <ReportDrawer key={opened.item.id} r={opened.item} onClose={close} />}
         {opened?.kind === "request" && <RequestDrawer key={opened.item.id} r={opened.item} onClose={close} />}
-        {opened?.kind === "community" && <CommunityDrawer key={opened.item.id} c={opened.item} onClose={close} />}
+        {opened?.kind === "community" && <CommunityDrawer key={opened.item.id} c={opened.item} onClose={close} write={write} />}
         {opened?.kind === "post" && <PostDrawer key={opened.item.id} p={opened.item} onClose={close} />}
         {opened?.kind === "file" && <FileDrawer key={opened.item.id} f={opened.item} onClose={close} />}
         {opened?.kind === "alarm" && <AlarmDrawer key={opened.item.id} a={opened.item} onClose={close} />}
@@ -143,24 +146,61 @@ class PageGuard extends Component<{ children: React.ReactNode }, { error: unknow
   }
 }
 
-function Shell({ me, admin }: { me: Me; admin: boolean }) {
+const started = (w: Writing) => !!(w.text || w.code || w.file || w.given);
+/** Asks before the tab closes on something that isn't published yet. */
+function useWarning(unsaved: boolean) {
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    addEventListener("beforeunload", warn);
+    return () => removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+}
+
+function Who({ me }: { me: Me }) {
+  const [look, pickLook] = useState<Look>(savedLook);
+  return (
+    <div className="who">
+      <div><b>{me.name || me.email}</b><br />{ROLE_NAME[me.role]}</div>
+      <label>Look<select className="f" value={look} onChange={(e) => { const v = e.target.value as Look; pickLook(v); setLook(v); }}><option value="">Same as computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+      <button className="link" onClick={() => signOut()}>Sign out</button>
+    </div>
+  );
+}
+
+/** A writer has one page: write, and what they posted. The server refuses them everything else. */
+function WriterShell({ me, writing, setWriting }: { me: Me } & Omit<Pen, "write">) {
+  useBrand();
+  useWarning(started(writing));
+  useEffect(() => { document.title = `Post · ${app()}`; });
+  return (
+    <div className="solo">
+      <header><div className="logo"><Logo /></div><Who me={me} /></header>
+      <main id="main"><PageGuard><Post w={writing} setW={setWriting} /></PageGuard></main>
+    </div>
+  );
+}
+
+type Pen = { writing: Writing; setWriting: (f: (w: Writing) => Writing) => void; write: (community: string) => void };
+function Shell({ me, admin, writing, setWriting, write }: { me: Me; admin: boolean } & Pen) {
   const at = useAddress();
   const { name: called } = useBrand();
-  const menuFor = useMemo(() => MENU.map((s) => ({ ...s, pages: s.pages.filter((p) => admin || !p.admin) })).filter((s) => s.pages.length), [admin]);
-  const section = menuFor.find((s) => s.pages.some((p) => p.id === at.id)) ?? menuFor.find((s) => s.name === "Waiting")!;
+  const sections = useMemo(() => menuFor(admin), [admin]);
+  const section = sections.find((s) => s.pages.some((p) => p.id === at.id)) ?? sections.find((s) => s.name === "Waiting")!;
   const page = section.pages.find((p) => p.id === at.id) ?? section.pages[0]!;
+  const mark = at.query.get("at") ?? "";
   const [menu, setMenu] = useState(false);
-  const [look, pickLook] = useState<Look>(savedLook);
+  const [finding, setFinding] = useState(false);
   const [draft, setDraft] = useState<Draft>({});
   const [policy, setPolicy] = useState<PolicyDraft>({});
   const [brand, setBrandDraft] = useState<BrandDraft>({});
-  const [writing, setWriting] = useState<Writing>(NOTHING);
   const [backs, setBacks] = useState<BackDraft>({});
   const [picked, setPicked] = useState<string[]>([]);
   const things = useWaiting().items, waiting = things.length;
   const changes = Object.keys(draft).length;
-  const count: globalThis.Record<string, number> = { waiting, ticks: things.filter((w) => w.kind === "tick").length, controls: changes };
-  const unsaved = changes > 0 || !!(writing.text || writing.code || writing.file || writing.given) || Object.values(policy).some((v) => v !== undefined) || Object.keys(brand).length > 0 || Object.keys(backs).length > 0;
+  const count: globalThis.Record<string, number> = { waiting, ticks: things.filter((w) => w.kind === "tick").length };
+  for (const k of Object.keys(draft)) if (BY_KEY[k]) count[BY_KEY[k].page] = (count[BY_KEY[k].page] ?? 0) + 1;
+  const unsaved = changes > 0 || started(writing) || Object.values(policy).some((v) => v !== undefined) || Object.keys(brand).length > 0 || Object.keys(backs).length > 0;
   useEffect(() => { document.title = `${page.name} · ${app()} admin panel`; }, [page.name, called]);
   useEffect(() => {
     setMenu(false);
@@ -173,27 +213,34 @@ function Shell({ me, admin }: { me: Me; admin: boolean }) {
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, [menu]);
+  useWarning(unsaved);
   useEffect(() => {
-    if (!unsaved) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    addEventListener("beforeunload", warn);
-    return () => removeEventListener("beforeunload", warn);
-  }, [unsaved]);
+    const key = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "k" || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      e.preventDefault();
+      if (!document.querySelector("dialog[open]")) setFinding(true);
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, []);
+  const go = (to: string) => {
+    setFinding(false);
+    setMenu(false);
+    if (location.hash === `#${to}`) showSetting(at.query.get("at") ?? ""); // already there, perhaps scrolled away
+    else location.hash = to;
+  };
   return (
     <div className={menu ? "menu" : ""}>
       <div id="app">
-        <div id="top"><button aria-label="Open menu" aria-expanded={menu} onClick={() => setMenu(true)}><Menu className="i" /></button><Logo className="l" /><span className="sp" />{waiting > 0 && <mark>{waiting} waiting</mark>}{admin && page.id !== "post" && <a className="b k" href="#post"><Plus className="i" aria-hidden />Post</a>}</div>
+        <div id="top"><button aria-label="Open menu" aria-expanded={menu} onClick={() => setMenu(true)}><Menu className="i" /></button><Logo className="l" /><span className="sp" /><button aria-label="Find anything" onClick={() => setFinding(true)}><Search className="i" /></button>{waiting > 0 && <mark>{waiting}<span className="wide"> waiting</span></mark>}{admin && page.id !== "post" && <a className="b k" href="#post"><Plus className="i" aria-hidden />Post</a>}</div>
         <div id="side">
           <div className="logo"><Logo />admin</div>
-          <nav aria-label="Pages">{menuFor.map((s) => {
+          <button className="find" onClick={() => setFinding(true)}><Search className="i" aria-hidden />Find anything<kbd>{MAC ? "⌘K" : "Ctrl K"}</kbd></button>
+          <nav aria-label="Pages">{sections.map((s, i) => {
             const n = s.pages.reduce((t, p) => t + (p.id === "ticks" ? 0 : count[p.id] ?? 0), 0); // tick requests are already among the waiting
-            return <a key={s.name} href={`#${s.pages[0]!.id}`} className={s.name === "Post" ? "new" : undefined} aria-current={s === section ? "page" : undefined}><s.icon className="i" aria-hidden />{s.name}{n > 0 && <mark>{n}</mark>}</a>;
+            return <Fragment key={s.name}>{!!s.group && s.group !== sections[i - 1]?.group && <p className="grp">{s.group}</p>}<a href={`#${s.pages[0]!.id}`} className={s.name === "Post" ? "new" : undefined} aria-current={s === section ? "page" : undefined}><s.icon className="i" aria-hidden />{s.name}{n > 0 && <mark>{n}</mark>}</a></Fragment>;
           })}</nav>
-          <div className="who">
-            <div><b>{me.name || me.email}</b><br />{admin ? "Admin" : "Moderator"}</div>
-            <label>Look<select className="f" value={look} onChange={(e) => { const v = e.target.value as Look; pickLook(v); setLook(v); }}><option value="">Same as computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-            <button className="link" onClick={() => signOut()}>Sign out</button>
-          </div>
+          <Who me={me} />
         </div>
         <main id="main" key={at.key}><TabsContext value={section.pages.length > 1 ? <nav className="tabs" aria-label={section.name}>{section.pages.map((p) => (
           <a key={p.id} href={`#${p.id}`} aria-current={p === page ? "page" : undefined}>{p.name}{!!count[p.id] && <mark>{count[p.id]}</mark>}</a>
@@ -203,7 +250,7 @@ function Shell({ me, admin }: { me: Me; admin: boolean }) {
           {page.id === "find" && <FindPerson find={at.query.get("q") ?? ""} />}
           {page.id === "codes" && <Codes />}
           {page.id === "posts" && <Posts find={at.query.get("q") ?? ""} />}
-          {page.id === "communities" && <Communities find={at.query.get("q") ?? ""} />}
+          {page.id === "communities" && <Communities find={at.query.get("q") ?? ""} at={mark} draft={draft} setDraft={setDraft} write={write} />}
           {page.id === "hashtags" && <Hashtags />}
           {page.id === "ticks" && <Ticks />}
           {page.id === "caps" && <Caps />}
@@ -212,15 +259,16 @@ function Shell({ me, admin }: { me: Me; admin: boolean }) {
           {page.id === "numbers" && <Numbers />}
           {page.id === "doing" && <Doing />}
           {page.id === "space" && <Space />}
-          {page.id === "controls" && <Controls draft={draft} setDraft={setDraft} start={at.query.get("group") ?? ""} />}
-          {page.id === "switches" && <Switches />}
+          {SETTINGS[page.id] && <Controls page={page.id} {...SETTINGS[page.id]!} draft={draft} setDraft={setDraft} at={mark} />}
+          {page.id === "kept" && <Kept />}
           {page.id === "brand" && <BrandPage draft={brand} setDraft={setBrandDraft} />}
           {page.id === "backgrounds" && <BackgroundsPage draft={backs} setDraft={setBacks} />}
           {page.id === "policies" && <Policies draft={policy} setDraft={setPolicy} />}
           {page.id === "record" && <Record />}
-          {page.id === "staff" && <Staff />}
+          {page.id === "team" && <Staff />}
         </PageGuard></TabsContext></main>
       </div>
+      {finding && <Finder admin={admin} onGo={go} onClose={() => setFinding(false)} />}
       <div id="veil" onClick={() => setMenu(false)} />
       {admin && !picked.length && <Slip draft={draft} setDraft={setDraft} />}
     </div>

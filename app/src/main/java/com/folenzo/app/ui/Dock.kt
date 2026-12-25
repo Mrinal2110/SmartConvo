@@ -89,7 +89,7 @@ internal object DockFilter {
     var front by mutableStateOf(true)
     /** The place the bar stands on: 0 is the first one. */
     var place by mutableIntStateOf(-1)
-    /** Which of its two pages Community shows: 0 You, 1 Subs. It stays where it was left until folenzo is closed. */
+    /** Which of its two pages Community shows: 0 You, 1 the Community page. It stays where it was left until folenzo is closed. */
     var community by mutableIntStateOf(0)
     /** Community's search is open: a tap on its place only closes that. */
     var closeSearch by mutableStateOf<(() -> Unit)?>(null)
@@ -260,15 +260,15 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
     }
 }
 
-private val TWO = listOf("You", "Subs")
+private val TWO = listOf("You", "Community page")
 
-/** A flick up on Community goes to Subs, one down goes to You. Sideways still moves the bar. */
+/** A flick up on Community goes to the Community page, one down goes to You. Sideways still moves the bar. */
 private fun Modifier.flick(go: (Int) -> Unit): Modifier = pointerInput(Unit) {
     var y = 0f
     detectVerticalDragGestures(onDragStart = { y = 0f }, onDragEnd = { if (abs(y) > 14.dp.toPx()) go(if (y < 0) 1 else 0) }) { c, d -> c.consume(); y += d }
 }
 
-/** Community's icon: one person for You, three for Subs, with an arrow above and below. The brighter arrow is the way that is open. */
+/** Community's icon: one person for You, three for the Community page, with an arrow above and below. The brighter arrow is the way that is open. */
 @Composable
 private fun TwoPages(ink: Color, near: Float, reduce: Boolean) {
     val at by androidx.compose.animation.core.animateFloatAsState(DockFilter.community.toFloat(), if (reduce) snap() else tween(240, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)), label = "two")
