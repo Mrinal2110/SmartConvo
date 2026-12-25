@@ -148,7 +148,7 @@ internal object OpenHere {
             if (code) CodeCover(host, p, file, onFile = { file = it.index }, onReport = { reporting = true }) { post = null }
             else OpenPost(host, p, file, open = { r, a -> host.open(r, a) }, onReport = { reporting = true }, onCode = { file = it }) { post = null }
         }
-        if (reporting) ReportPost(p) { reporting = false }
+        if (reporting) ReportPost(p, onAway = { post = null }) { reporting = false }
     }
 }
 

@@ -162,7 +162,12 @@ internal fun ParagraphTalk(p: Publication, passage: String, words: String, onCou
         PostActs.deleteComment(d.id) { gone = gone - d.id; changed(1) }
     }
 
-    reporting?.let { d -> ReportSheet("comment", d.id, d.name) { reporting = null } }
+    reporting?.let { d -> ReportSheet("comment", d.id, d.name, onAway = {
+        val theirs = all.orEmpty().filter { it.name == d.name && it.id !in gone && !it.deleted }.map { it.id }
+        gone = gone + theirs
+        if (to?.id in theirs) to = null
+        changed(-theirs.size)
+    }) { reporting = null } }
     Panel(onDismissRequest = onClose) {
         val high = (LocalConfiguration.current.screenHeightDp * 0.8f).coerceAtMost(600f).dp - 30.dp // the grip above it
         Column(Modifier.fillMaxWidth().height(high).imePadding().navigationBarsPadding()) {

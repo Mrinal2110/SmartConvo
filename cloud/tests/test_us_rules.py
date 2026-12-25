@@ -147,6 +147,7 @@ def test_a_sexual_picture_is_hidden_at_once_and_staff_are_told(w):
     assert _doc(w, "publications", pid)["status"] == "ready"
     assert w["ben"].post("/reports", {"target": "publication", "id": pid, "reason": "minor"}).status_code == 201
     assert _doc(w, "publications", pid)["status"] == "ready"
+    api.apply_moderation("staff", "admin", api.ModerateIn(target="publication", id=pid, action="dismiss"), "test")  # Ben sees Ann again
 
 
 @emulated
@@ -162,10 +163,80 @@ def test_a_comment_and_a_person_can_be_reported(w):
     assert act(target="comment", id=did, action="remove", strike=True)["status"] == "removed" and count() == 0
     assert act(target="comment", id=did, action="restore")["status"] == "visible" and count() == 1
     before = _doc(w, "users", ben.uid).get("strikes", 0)
-    assert cat.post("/reports", {"target": "person", "id": "ben_rivera", "reason": "underage"}).status_code == 201
+    assert cat.post("/reports", {"target": "person", "id": "ben_rivera", "reason": "underage"}).json()["away"] is True
+    assert cat.get("/people/ben_rivera").status_code == 404
     assert cat.post("/reports", {"target": "person", "id": "cat_rivera", "reason": "spam"}).status_code == 404  # not oneself
     assert act(target="person", id=ben.uid, action="remove", strike=False) == {"ok": True, "status": "strike", "reports_closed": 1}
-    assert _doc(w, "users", ben.uid)["strikes"] == before + 1
+    assert _doc(w, "users", ben.uid)["strikes"] == before + 1 and cat.get("/people/ben_rivera").status_code == 200
+
+
+@emulated
+def test_whoever_reports_somebody_stops_seeing_them_until_staff_decide(w):
+    ann, ben, cat = w["ann"], w["ben"], w["cat"]
+    db = w["be"].db
+    mine, one, two = _post(cat, "Pier"), _post(ben, "Reef"), _post(ben, "Shoal")
+    said = _comment(ben, mine, "Look at this")
+    assert cat.put("/people/ben_rivera/follow").status_code == 200
+    act = lambda **k: api.apply_moderation("staff", "admin", api.ModerateIn(**k), "test")  # noqa: E731
+
+    def sees(me, on) -> None:
+        for path in (f"/publications/{one}", f"/publications/{two}", f"/publications/{two}/download", "/people/ben_rivera", "/people/ben_rivera/publications"):
+            assert me.get(path).status_code == (200 if on else 404), path
+        listed = {"/posts": two, "/me/subs": "ben_rivera", "/me/people": "ben_rivera", "/people?q=ben_r": "ben_rivera",
+                  "/discover": two, f"/publications/{mine}/discussions": said}
+        for path, what in listed.items():
+            assert (f'"{what}"' in me.get(path).text) is on, path
+
+    sees(cat, True)
+    try:
+        sent = cat.post("/reports", {"target": "publication", "id": one, "reason": "abuse"}).json()
+        assert sent == {"ok": True, "away": True, "username": "ben_rivera"}
+        sees(cat, False)
+        assert ann.get(f"/publications/{one}").status_code == 200  # nobody else's view changes
+        assert ben.get(f"/publications/{mine}").status_code == 200 and ben.get("/people/cat_rivera").status_code == 200  # and Ben isn't told
+        assert cat.get("/me/blocks").json()["items"] == [] and ben.get("/me/blocks").json()["items"] == []
+        bell = lambda: len(cat.get("/me/inbox?every=true").json()["items"])  # noqa: E731
+        before = bell()
+        _comment(ben, mine, "Are you there?")
+        assert bell() == before
+        # A second report about Ben: he stays away until both are decided.
+        assert cat.post("/reports", {"target": "person", "id": "ben_rivera", "reason": "spam"}).json()["away"] is True
+        assert act(target="publication", id=one, action="dismiss")["reports_closed"] == 1
+        sees(cat, False)
+        act(target="person", id=ben.uid, action="dismiss")
+        sees(cat, True)
+        # Decided already: reporting it again hides nobody.
+        assert cat.post("/reports", {"target": "publication", "id": one, "reason": "abuse"}).json()["away"] is False
+        sees(cat, True)
+        # Upheld: the post is gone, Ben is back.
+        assert cat.post("/reports", {"target": "publication", "id": two, "reason": "abuse"}).json()["away"] is True
+        act(target="publication", id=two, action="remove")
+        assert cat.get(f"/publications/{two}").status_code == 404 and cat.get(f"/publications/{one}").status_code == 200
+        # What was reported is deleted before staff looked: the report can still be closed, and Ben comes back.
+        extra = _comment(ben, mine, "And this")
+        assert cat.post("/reports", {"target": "comment", "id": extra, "reason": "abuse"}).json()["username"] == "ben_rivera"
+        db.collection("discussions").document(extra).delete()
+        assert cat.get("/people/ben_rivera").status_code == 404
+        assert act(target="comment", id=extra, action="dismiss")["reports_closed"] == 1
+        assert cat.get("/people/ben_rivera").status_code == 200
+    finally:
+        cat.delete("/people/ben_rivera/follow")
+        db.collection("blocks").document(cat.uid).delete()
+        blocks._forget(cat.uid)
+
+
+@emulated
+def test_reporting_what_the_team_posts_hides_nothing_else(w):
+    db = w["be"].db
+    pid = _post(w["ann"], "Notice")
+    db.collection("publications").document(pid).update({"author_uid": "folenzo-official", "personal": False})
+    assert w["ben"].post("/reports", {"target": "publication", "id": pid, "reason": "other"}).json() == {"ok": True, "away": False, "username": None}
+    # In a community the phone doesn't say who posted, so the answer doesn't either.
+    db.collection("publications").document(pid).update({"author_uid": w["ann"].uid})
+    try:
+        assert w["cat"].post("/reports", {"target": "publication", "id": pid, "reason": "other"}).json() == {"ok": True, "away": True, "username": None}
+    finally:
+        api.apply_moderation("staff", "admin", api.ModerateIn(target="publication", id=pid, action="dismiss"), "test")
 
 
 @emulated

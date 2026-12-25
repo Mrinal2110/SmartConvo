@@ -95,7 +95,7 @@ Spam, and files or code made to harm a phone or get at somebody's data.
 Anything against the law.
 
 # Reports and blocking
-You can report a post, a comment, a photo, a person or a community. You can block a person in Settings.
+You can report a post, a comment, a photo, a person or a community. When you report somebody, you stop seeing them until we have decided. You can block a person in Settings.
 We may hide or remove something, or close an account, when it breaks these terms. If you think we were wrong, write to {contact_email}.
 
 # Sexual pictures shown without agreement

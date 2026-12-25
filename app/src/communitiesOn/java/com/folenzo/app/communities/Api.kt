@@ -211,6 +211,9 @@ data class Discussion(
     val canDelete: Boolean = mine,
 )
 
+/** What a report did: [away], whoever it is about is out of my sight until our team decides, and their [username] when it is known here. */
+data class Reported(val away: Boolean, val username: String?)
+
 /** The numbers at the top of a community's page. */
 data class CommunityStats(val documents: Int, val followers: Int, val useful: Int, val doubts: Int)
 
@@ -1035,9 +1038,8 @@ object Api {
 
     suspend fun readNotice(id: String) { call("POST", "/me/inbox/${enc(id)}/read") }
 
-    suspend fun report(target: String, id: String, reason: String) {
-        call("POST", "/reports", JSONObject().put("target", target).put("id", id).put("reason", reason))
-    }
+    suspend fun report(target: String, id: String, reason: String): Reported =
+        call("POST", "/reports", JSONObject().put("target", target).put("id", id).put("reason", reason)).let { Reported(it.optBoolean("away"), it.str("username")) }
 
     suspend fun registerPushToken(token: String) { call("POST", "/me/push-token", JSONObject().put("token", token)) }
     suspend fun unregisterPushToken(token: String) { call("DELETE", "/me/push-token", JSONObject().put("token", token)) }

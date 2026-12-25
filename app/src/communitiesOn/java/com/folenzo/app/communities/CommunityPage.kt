@@ -136,7 +136,7 @@ internal fun CommunityPage(host: CommunitiesHost, id: String) {
                     }
                 }
             }
-            val posts = pubs
+            val posts = pubs?.filter { it.id !in PostActs.deleted }
             if (posts == null) { if (busy) item { Spinner() } }
             else if (posts.isEmpty()) item { Status("No files yet.") }
             // Every file on its own line; a tap opens its post.

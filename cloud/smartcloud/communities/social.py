@@ -538,7 +538,10 @@ def add_discussion(pid: str, body: DiscussionIn, c: Caller = Depends(full_accoun
     n = file_no(body.passage)
     name = p.get("title", "") if n == 0 else (p.get("files") or [])[n - 1].get("name", "")
     runners = [] if runs_it else [u for u in dict.fromkeys([d["owner_uid"], *(d.get("admins") or [])]) if u not in (c.uid, parent_uid)][:20]
+    runners = [u for u in runners if c.uid not in blocks.hidden(db, u)]  # they reported the writer: nothing to hear until staff decide
     lines = {u: db.collection("users").document(u).collection("inbox").document(f"c_{pid}") for u in runners}
+
+    quiet = bool(parent_uid) and c.uid in blocks.hidden(db, parent_uid)
 
     @fs.transactional
     def run(txn):
@@ -558,7 +561,7 @@ def add_discussion(pid: str, body: DiscussionIn, c: Caller = Depends(full_accoun
                     {"kind": "users", "uids": fresh, "status": "pending", "attempts": 0, "created_at": now,
                      "data": {"type": "new_comment", "inbox_id": f"c_{pid}", "community_id": p["community_id"], "publication_id": pid,
                               "passage": body.passage}})
-        if parent_uid and parent_uid != c.uid:
+        if parent_uid and parent_uid != c.uid and not quiet:
             alert(txn, db, [parent_uid], f"cr_{did}", "comment_reply", p["community_id"], name, publication_id=pid, passage=body.passage)
         txn.update(pref, {**_talk(body.passage, 1), "last_activity_at": now})
         txn.set(sref, {"publication_id": pid, "passage": body.passage, "discussions": fs.Increment(1), "updated_at": now,

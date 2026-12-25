@@ -1,7 +1,11 @@
 """Blocking a person (Bru, 25 Dec: from Settings, by name or username). It works both ways: neither sees the other's posts,
 comments, questions or page, and neither can follow, comment on or save the other's things. Nobody is told.
 
-One record per account, blocks/{uid}: "out" the people they blocked, "by" the people who blocked them. Staff see everything.
+Somebody who reports a person, or a post, comment or photo of theirs, doesn't see that person either until staff decide (Bru, 25 Dec).
+This goes one way: the other still sees them, and nobody else's view changes.
+
+One record per account, blocks/{uid}: "out" the people they blocked, "by" the people who blocked them, "paused" the people they
+reported, by the open report. Staff see everything.
 """
 
 import threading
@@ -27,19 +31,35 @@ def _forget(*uids: str) -> None:
 
 
 def hidden(db, uid: str) -> frozenset[str]:
-    """Everybody [uid] doesn't see and isn't seen by. Kept for a few seconds."""
+    """Everybody [uid] doesn't see: blocked by either of the two, or reported by [uid] and not decided yet. Kept for a few seconds."""
     now = time.monotonic()
     with _lock:
         hit = _kept.get(uid)
     if hit and now - hit[0] < _TTL:
         return hit[1]
     d = db.collection("blocks").document(uid).get().to_dict() or {}
-    out = frozenset([*(d.get("out") or []), *(d.get("by") or [])])
+    out = frozenset([*(d.get("out") or []), *(d.get("by") or []), *(d.get("paused") or {}).values()])
     with _lock:
         if len(_kept) > 20_000:
             _kept.clear()
         _kept[uid] = (now, out)
     return out
+
+
+def pause(txn, db, uid: str, report: str, about: str) -> None:
+    """[uid] stops seeing [about] while [report] is open. Several reports about one person: until the last is decided."""
+    txn.set(db.collection("blocks").document(uid), {"paused": {report: about}}, merge=True)
+
+
+def paused(uid: str) -> None:
+    """After the transaction with pause() is through."""
+    _forget(uid)
+
+
+def decided(db, report: str, reporter: str | None) -> None:
+    if reporter:
+        db.collection("blocks").document(reporter).set({"paused": {report: _fs().DELETE_FIELD}}, merge=True)
+        _forget(reporter)
 
 
 def _rows(db, uid: str) -> list[dict]:
@@ -114,5 +134,8 @@ def erase(db, uid: str) -> None:
         for s in col.where(filter=fs.FieldFilter(mine_, "array_contains", uid)).stream():
             s.reference.update({mine_: fs.ArrayRemove([uid])})
             _forget(s.id)
+    for r in db.collection("reports").where(filter=fs.FieldFilter("about_uid", "==", uid)).stream():
+        decided(db, r.id, r.to_dict().get("reporter_uid"))
+        r.reference.update({"about_uid": fs.DELETE_FIELD})
     col.document(uid).delete()
     _forget(uid)

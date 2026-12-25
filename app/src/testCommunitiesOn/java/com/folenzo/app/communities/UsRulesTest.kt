@@ -63,6 +63,7 @@ class UsRulesTest {
                 if (method == "PUT") record = JSONObject().put("agreed", body!!.getBoolean("adult") && body.getBoolean("terms")).put("under_age", !body.getBoolean("adult"))
                 record
             }
+            path == "/reports" -> JSONObject().put("ok", true).put("away", away != null).put("username", away?.ifEmpty { null } ?: JSONObject.NULL)
             path == "/me/blocks" -> people(blocked)
             path.startsWith("/me/blocks/find") -> people(listOf("rick_harlan" to "Rick Harlan", "ricky_t" to "Ricky Tran"))
             path == "/people/rick_harlan/block" -> { blocked.add(0, "rick_harlan" to "Rick Harlan"); people(blocked) }
@@ -77,6 +78,9 @@ class UsRulesTest {
     }
     private fun comment(id: String, name: String, text: String, mine: Boolean) = JSONObject().put("id", id).put("passage", "b0").put("quote", "").put("label", "")
         .put("text", text).put("name", name).put("username", name.drop(1)).put("mine", mine).put("can_delete", mine).put("created_at", "2026-12-24T05:00:00+00:00")
+
+    /** Who a report is about: "" when the server doesn't say, null when nobody goes out of sight. */
+    private var away: String? = null
 
     @Before fun setUp() {
         FakeAndroidKeyStore.install()
@@ -221,5 +225,46 @@ class UsRulesTest {
         rule.onNodeWithText("Nude or sexual, shown without agreement").performScrollTo().performClick(); settle()
         val sent = calls.single { it.first == "POST /reports" }.second!!
         assertEquals("comment d1 intimate", listOf("target", "id", "reason").joinToString(" ") { sent.getString(it) })
+    }
+
+    @Test fun whoeverIReportIsOutOfSightAtOnce() {
+        away = "rick_harlan"
+        val post = Seen.keep(Publication("p7", "c7", "rick_harlan", "Rick Harlan", false, "Deals", "text", "text/plain", 900, "", "ready", null, personal = true))
+        val other = Seen.keep(post.copy(id = "p8"))
+        var closed = false; var gone = false
+        show { if (!closed) ReportPost(post, onAway = { gone = true }) { closed = true } }
+        rule.onNodeWithText("Abuse or hate").performScrollTo().performClick(); settle()
+        rule.onNodeWithText("You won't see @rick_harlan until our team decides. They are not told.").assertExists()
+        assertFalse(gone); picture("us-12-reported")
+        rule.onNodeWithText("Done").performClick(); settle()
+        assertTrue(closed && gone && post.id in PostActs.deleted && other.id in PostActs.deleted)
+        assertTrue(calls.none { it.first.startsWith("PUT") }) // blocking is only offered
+        PostActs.forget(); assertTrue(PostActs.deleted.isEmpty())
+    }
+
+    @Test fun afterAReportThePersonCanBeBlockedForGood() {
+        away = "rick_harlan"
+        show { ReportSheet("person", "rick_harlan", "@rick_harlan") {} }
+        rule.onNodeWithText("Is under 18").performClick(); settle()
+        rule.onNodeWithText("Block for good").performClick(); settle()
+        assertTrue(calls.any { it.first == "PUT /people/rick_harlan/block" })
+    }
+
+    @Test fun aReportInACommunityNamesNobody() {
+        away = ""
+        show { ReportSheet("publication", "p9", "Harbor News") {} }
+        rule.onNodeWithText("Spam", substring = true).performScrollTo().performClick(); settle()
+        rule.onNodeWithText("You won't see whoever posted this until our team decides. They are not told.").assertExists()
+        rule.onAllNodesWithText("Block for good").assertCountEquals(0)
+    }
+
+    @Test fun theirOtherCommentsGoToo() {
+        away = "jo_reads"
+        show { CommentsPanel(Publication("p1", "c1", "ann", "Ann", false, "Tides", "text", "text/plain", 900, "", "ready", null)) {} }
+        rule.onNode(hasLabel("Report the comment of @jo_reads")).performClick(); settle()
+        rule.onNodeWithText("Spam", substring = true).performScrollTo().performClick(); settle()
+        rule.onNodeWithText("Done").performClick(); settle()
+        rule.onAllNodesWithText("The part about tides", substring = true).assertCountEquals(0)
+        rule.onNodeWithText("Thanks, I'll check it.").assertExists()
     }
 }

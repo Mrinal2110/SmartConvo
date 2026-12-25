@@ -335,6 +335,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
                 }
 
                 fun show(list: List<HomePost>) {
+                    PostActs.fresh()
                     posts = list.distinctBy { it.p.id }.sortedByDescending { it.p.publishedAt.orEmpty() }
                     loaded = true
                     HomeCache.posts = posts; HomeCache.more = more; HomeCache.keywords = keywords; HomeCache.locked = ended; HomeCache.every = every

@@ -197,11 +197,13 @@ def test_reporting_a_profile_photo(school):
     from smartcloud.communities import api
     t, fan, db, be = school["teacher"], school["fan"], school["be"].db, school["be"]
 
+    other = Account(school["client"], "looker", old=True)
+
     def send():
         return school["client"].put("/v1/c/me/photo", headers={**t.h(), "Content-Type": "image/png"}, content=PNG)
 
     def seen():
-        return fan.get("/people/meera_teaches/photo").status_code
+        return other.get("/people/meera_teaches/photo").status_code  # not who reported it: they stop seeing the person
 
     def staff(action):
         return api.apply_moderation("staff1", "moderator", api.ModerateIn(target="photo", id=t.uid, action=action), via="console")

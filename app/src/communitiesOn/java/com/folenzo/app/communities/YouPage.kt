@@ -364,5 +364,5 @@ internal fun PersonPage(host: CommunitiesHost, username: String) {
             Spacer(Modifier.height(32.dp + LocalDockSpace.current))
         }
     }
-    reporting?.let { what -> ReportSheet(what, username, "@$username") { reporting = null } }
+    reporting?.let { what -> ReportSheet(what, username, "@$username", onAway = host.back) { reporting = null } }
 }

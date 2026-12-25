@@ -91,6 +91,21 @@ internal object PostActs {
         if (on) deleted += theirs.filter { it !in deleted } else deleted -= theirs.toSet()
     }
 
+    private val reportedAt = HashMap<String, Long>()
+
+    /** After a report: its post, and what else of that person is on the screen, leaves the lists at once. */
+    fun away(post: String?, username: String?) {
+        val theirs = Seen.publications.values.filter { it.personal && username != null && it.communityHandle == username }.map { it.id } + listOfNotNull(post)
+        val now = android.os.SystemClock.elapsedRealtime()
+        theirs.filter { it !in deleted }.forEach { deleted += it; reportedAt[it] = now }
+    }
+
+    /** Home has a fresh list, and the server leaves out who is still away: what it does send may show again. */
+    fun fresh() {
+        val old = android.os.SystemClock.elapsedRealtime() - 60_000
+        reportedAt.filterValues { it < old }.keys.toList().forEach { deleted -= it; reportedAt -= it }
+    }
+
     /** Deletes a comment when Undo is over. [back] puts it in its place again: Undo was tapped, or the server refused. */
     fun deleteComment(id: String, back: () -> Unit) = Removals.start(Removals.Kind.COMMENT, id, "Comment deleted", back)
 
@@ -103,7 +118,7 @@ internal object PostActs {
         prefs(context).edit().putStringSet("reported", all).apply()
     }
 
-    fun forget() { comments.clear(); reported = null }
+    fun forget() { comments.clear(); reported = null; deleted -= reportedAt.keys; reportedAt.clear() }
 }
 
 /** Whether this post is mine to delete: on my own page, or in a community I run. */
@@ -147,20 +162,43 @@ private val REPORT_WORDS = mapOf("publication" to "this post", "comment" to "thi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ReportPost(p: Publication, onClose: () -> Unit) {
+internal fun ReportPost(p: Publication, onAway: () -> Unit = {}, onClose: () -> Unit) {
     val context = LocalContext.current
-    ReportSheet("publication", p.id, p.byline, { PostActs.keepReported(context, p.id) }, onClose)
+    ReportSheet("publication", p.id, p.byline, { PostActs.keepReported(context, p.id) }, onAway, onClose)
 }
 
-/** Reports a post, a comment, a person, their photo or a community. [who] made it, when that can be said. */
+/**
+ * Reports a post, a comment, a person, their photo or a community. [who] made it, when that can be said. Then it says that they
+ * are out of sight until our team decides (Bru, 25 Dec), and offers to block them for good. [onAway] hears of it at the end,
+ * so what is under the sheet doesn't go while it is read.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ReportSheet(target: String, id: String, who: String?, onSent: () -> Unit = {}, onClose: () -> Unit) {
+internal fun ReportSheet(target: String, id: String, who: String?, onSent: () -> Unit = {}, onAway: () -> Unit = {}, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var done by remember { mutableStateOf<Reported?>(null) }
+    fun finish() {
+        onClose()
+        done?.let { HomeCache.prefs(context).edit().remove("feed").apply(); PostActs.away(id.takeIf { target == "publication" }, it.username); onAway() }
+    }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    Panel(onDismissRequest = onClose, grip = false) {
+    Panel(onDismissRequest = ::finish, grip = false) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 18.dp)) {
+            done?.let { d ->
+                val them = d.username?.let { "@$it" }
+                PanelTitle("Reported")
+                Text("You won't see ${them ?: "whoever posted this"} until our team decides. They are not told.", fontSize = 14.ds, lineHeight = 20.ds, color = Muted, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+                Status(error, true)
+                Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    if (d.username != null) com.folenzo.app.ui.PanelButton("Block for good", main = false, Modifier.weight(1f), enabled = !busy) {
+                        scope.work({ busy = it }, { error = it }) { Api.block(d.username, true); finish(); UndoNote.show("$them is blocked. Settings has the list") }
+                    }
+                    com.folenzo.app.ui.PanelButton("Done", main = true, Modifier.weight(1f), enabled = !busy) { finish() }
+                }
+                return@Column
+            }
             PanelTitle("Report ${REPORT_WORDS.getValue(target)}")
             Text("What is wrong? ${who ?: "Whoever it is about"} is not told who reported it.", fontSize = 14.ds, lineHeight = 20.ds, color = Muted, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
             val reasons = if (target == "person") listOf("Is under 18" to "underage") + REPORT_REASONS else REPORT_REASONS
@@ -169,9 +207,9 @@ internal fun ReportSheet(target: String, id: String, who: String?, onSent: () ->
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 50.dp).pressable(label = words, enabled = !busy) {
                         scope.work({ busy = it }, { error = it }) {
-                            Api.report(target, id, code)
+                            val sent = Api.report(target, id, code)
                             onSent()
-                            onClose(); UndoNote.show("Reported. Our team will look at it")
+                            if (sent.away) done = sent else { onClose(); UndoNote.show("Reported. Our team will look at it") }
                         }
                     }.semantics { role = Role.Button },
                     verticalAlignment = Alignment.CenterVertically,
@@ -259,5 +297,5 @@ internal fun CommentsPanel(p: Publication, onClose: () -> Unit) {
             }
         }
     }
-    reporting?.let { d -> ReportSheet("comment", d.id, d.name) { reporting = null } }
+    reporting?.let { d -> ReportSheet("comment", d.id, d.name, onAway = { gone = gone + all.orEmpty().filter { it.name == d.name }.map { it.id }; counted() }) { reporting = null } }
 }

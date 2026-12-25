@@ -136,6 +136,8 @@ def my_people(c: Caller = Depends(caller)) -> dict:
     col = db.collection("people_follows")
     ers = [s.to_dict() for s in col.where(filter=fs.FieldFilter("followee", "==", c.uid)).limit(LIST_MAX).stream()]
     ing = [s.to_dict() for s in col.where(filter=fs.FieldFilter("follower", "==", c.uid)).limit(LIST_MAX).stream()]
+    away = blocks.hidden(db, c.uid)  # somebody I reported, until staff decide; a block ends both follows
+    ers, ing = [x for x in ers if x["follower"] not in away], [x for x in ing if x["followee"] not in away]
     ers.sort(key=lambda x: x.get("created_at") or 0, reverse=True)
     ing.sort(key=lambda x: x.get("created_at") or 0, reverse=True)
     ing_ids = {x["followee"] for x in ing}
@@ -170,13 +172,13 @@ def person_profile(username: str, c: Caller = Depends(caller)) -> dict:
     from . import ownpage
     out["hashtags"] = ownpage.hashtags_of(db, uid)  # the hashtags they made and post in
     out["communities"] = [community_out(s.id, s.to_dict()) for s in owned if sees and not s.to_dict().get("personal")]
-    posts = []
+    posts, away = [], blocks.hidden(db, c.uid)
     ids = [s.id for s in owned]
     for i in range(0, len(ids), 30):
         q = (db.collection("publications").where(filter=fs.FieldFilter("community_id", "in", ids[i:i + 30]))
              .where(filter=fs.FieldFilter("status", "==", "ready"))
              .order_by("published_at", direction=fs.Query.DESCENDING).limit(20))
-        posts += [(s.id, s.to_dict()) for s in q.stream()]
+        posts += [(s.id, s.to_dict()) for s in q.stream() if s.to_dict().get("author_uid") not in away]
     from .pages import _documents, community_totals
     out["totals"] = community_totals(_documents(db, ids))  # counts of what they shared in communities, never My Space
     out["files"] = out["totals"]["files"]
@@ -198,7 +200,8 @@ def my_subs(c: Caller = Depends(caller)) -> dict:
         rows = [s.to_dict() for s in db.collection(col).where(filter=fs.FieldFilter(field, "==", c.uid)).limit(LIST_MAX).stream()]
         return sorted(rows, key=lambda x: str(x.get("created_at") or ""), reverse=True)[:SUBS_MAX]
 
-    people = [r["followee"] for r in newest("people_follows", "follower")]
+    away = blocks.hidden(db, c.uid)
+    people = [r["followee"] for r in newest("people_follows", "follower") if r["followee"] not in away]
     owned = {s.id: s.to_dict() for s in db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(50).stream()}
     followed = [r["community_id"] for r in newest("follows", "uid") if r["community_id"] not in owned]
     users = {s.id: s.to_dict() or {} for s in (db.get_all([db.collection("users").document(u) for u in people]) if people else [])}
@@ -210,8 +213,9 @@ def my_subs(c: Caller = Depends(caller)) -> dict:
 
     def last(row: dict) -> dict:
         q = (db.collection("publications").where(filter=fs.FieldFilter("community_id", "==", row["page"]))
-             .where(filter=fs.FieldFilter("status", "==", "ready")).order_by("published_at", direction=fs.Query.DESCENDING).limit(1))
-        got = [publication_out(i, d) for i, d in still_up(db, [(s.id, s.to_dict()) for s in q.stream()])]
+             .where(filter=fs.FieldFilter("status", "==", "ready")).order_by("published_at", direction=fs.Query.DESCENDING).limit(10 if away else 1))
+        newest_ = [(s.id, s.to_dict()) for s in q.stream() if s.to_dict().get("author_uid") not in away]
+        got = [publication_out(i, d) for i, d in still_up(db, newest_[:1])]
         return {**{k: v for k, v in row.items() if k != "page"}, "last": got[0] if got else None}
 
     with ThreadPoolExecutor(max_workers=12) as pool:

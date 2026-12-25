@@ -1608,11 +1608,24 @@ def _reported(db, body: ReportIn, c: Caller) -> tuple[str, object, dict]:
     return body.id, ref, d
 
 
+def _about(db, target: str, target_id: str, item: dict) -> tuple[str | None, str | None]:
+    """Whose it is, and their @username where the phone shows it already. A community is nobody's, and neither is what staff
+    post as {name}: hiding that would hide everything official. The name of who posts in a community stays unsaid."""
+    from ..admin.official import OFFICIAL_UID
+    uid = {"publication": item.get("author_uid"), "comment": item.get("uid"),
+           "community": item.get("owner_uid") if item.get("personal") else None}.get(target, target_id)
+    if not uid or uid == OFFICIAL_UID:
+        return None, None
+    told = target != "publication" or item.get("personal")
+    return uid, usernames(db, [uid]).get(uid) if told else None
+
+
 @router.post("/reports", status_code=201)
 def report(body: ReportIn, c: Caller = Depends(full_account)) -> dict:
     """One report per person per item. Enough distinct reporters whose accounts aren't brand new hide the item until a
     moderator looks (REPORTER_DAYS). One such report is enough for an URGENT reason, unless staff already looked at an
-    urgent report on this item and kept it, or this person's urgent reports were turned down before."""
+    urgent report on this item and kept it, or this person's urgent reports were turned down before.
+    Whoever reports stops seeing the person it is about until staff decide (blocks.py): "away", and "username" to block them."""
     db = backend.get().db
     fs = _fs()
     target_id, tref, item = _reported(db, body, c)
@@ -1627,20 +1640,33 @@ def report(body: ReportIn, c: Caller = Depends(full_account)) -> dict:
     rref = db.collection("reports").document(hashlib.sha256(f"{c.uid}:{body.target}:{target_id}".encode()).hexdigest()[:40])
     group = db.collection("communities").document(item["community_id"]).get().to_dict() or {} if body.target == "publication" else {}
 
+    about, username = _about(db, body.target, target_id, item)
+    away = {"away": True, "username": username} if about and about != c.uid else {"away": False, "username": None}
+
     @fs.transactional
     def run(txn):
         old = rref.get(transaction=txn).to_dict()
+        if old and old["status"] != "open" and (person or photo):  # what was decided was about then; this is about now
+            old = None
         # Somebody who reported it for another reason can still say it is urgent.
         if old and not (urgent and old["reason"] not in URGENT and old["status"] == "open"):
-            return {"ok": True, "duplicate": True}
+            if old["status"] != "open":  # decided already, so nothing is waiting
+                return {"ok": True, "duplicate": True, "away": False, "username": None}
+            if away["away"]:  # from before reports did this
+                txn.update(rref, {"about_uid": about})
+                blocks.pause(txn, db, c.uid, rref.id, about)
+            return {"ok": True, "duplicate": True, **away}
         cur = tref.get(transaction=txn).to_dict() or {}
         _take(txn, counter, counter.get(transaction=txn), limit)
         now = _now()
         txn.set(rref, {"reporter_uid": c.uid, "target": body.target, "target_id": target_id, "reason": body.reason,
                        "detail": body.detail, "status": "open", "created_at": now,
+                       **({"about_uid": about} if about else {}),
                        **({"urgent": True, "due_at": now + timedelta(hours=hours)} if urgent else {})})
+        if away["away"]:
+            blocks.pause(txn, db, c.uid, rref.id, about)
         if person:  # staff decide about a person; nothing is hidden by itself
-            return {"ok": True}
+            return {"ok": True, **away}
         prefix = "photo_reports" if photo else "reports"
         new = int(not old)
         many = counts and cur.get(f"{prefix}_counted", 0) + new >= config.get("moderation")["auto_hide_reports"]
@@ -1649,7 +1675,7 @@ def report(body: ReportIn, c: Caller = Depends(full_account)) -> dict:
         update = {prefix: fs.Increment(new), f"{prefix}_counted": fs.Increment(int(counts) * new)}
         if photo:
             txn.set(tref, {**update, **({"photo_hidden": "reports"} if hide else {})}, merge=True)
-            return {"ok": True}
+            return {"ok": True, **away}
         if hide and cur.get("status") in ("active", "ready", "visible"):
             update["status"] = "hidden"
             if body.target == "comment":
@@ -1659,9 +1685,10 @@ def report(body: ReportIn, c: Caller = Depends(full_account)) -> dict:
                 from . import tagstore
                 tagstore.count(db, cur["hashtags"], group.get("kind", "other"), -1, batch=txn)
         txn.update(tref, update)
-        return {"ok": True}
+        return {"ok": True, **away}
 
     out = run(db.transaction())
+    blocks.paused(c.uid)
     if urgent and not out.get("duplicate"):
         tell_staff(db, f"report_{rref.id[:20]}")
     return out
@@ -1748,6 +1775,20 @@ def _moderate_person(db, body: ModerateIn) -> tuple[str, str]:
 
 
 def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> dict:
+    """_decide, also for something that was deleted while its reports waited: they can still be closed, or whoever reported it
+    would never see the person again."""
+    try:
+        return _decide(actor_uid, role, body, via)
+    except HTTPException as e:
+        db = backend.get().db
+        if e.status_code != 404 or body.action not in ("remove", "dismiss") or not any(
+                (r.to_dict() or {}).get("status") == "open" and r.to_dict()["target"] == body.target for r in
+                db.collection("reports").where(filter=_fs().FieldFilter("target_id", "==", body.id)).stream()):
+            raise
+        return _close_reports(db, actor_uid, role, body, "deleted", "deleted", via)
+
+
+def _decide(actor_uid: str, role: str, body: ModerateIn, via: str) -> dict:
     """Takedown, restore, dismiss and the verified badge, shared by the app endpoint and admin panel.
 
     remove: hidden from everyone at once; a publication's file is kept REMOVED_HOLD_DAYS and then purged by
@@ -1831,8 +1872,9 @@ def _close_reports(db, actor_uid: str, role: str, body: ModerateIn, before: str,
                 turned_down.append(d.get("reporter_uid"))
             r.reference.update({"status": "closed", "closed_by": actor_uid, "closed_at": _now(),
                                 "outcome": body.action})
+            blocks.decided(db, r.id, d.get("reporter_uid") if d.get("about_uid") else None)
             closed += 1
-    if turned_down and body.target != "person":  # the next urgent report doesn't hide it again by itself (report())
+    if turned_down and body.target != "person" and after != "deleted":  # the next urgent report doesn't hide it again by itself (report())
         col = {"community": "communities", "publication": "publications", "comment": "discussions"}.get(body.target, "users")
         db.collection(col).document(body.id).set({"urgent_kept": True}, merge=True)
     for uid in filter(None, turned_down):
@@ -1854,7 +1896,7 @@ def open_reports(c: Caller = Depends(moderator)) -> dict:
     db = backend.get().db
     q = db.collection("reports").where(filter=_fs().FieldFilter("status", "==", "open")).limit(100)
     return {"reports": [{"id": s.id, **{k: (_iso(v) if isinstance(v, datetime) else v)
-                                        for k, v in s.to_dict().items() if k != "reporter_uid"}}
+                                        for k, v in s.to_dict().items() if k not in ("reporter_uid", "about_uid")}}
                         for s in q.stream()]}
 
 
