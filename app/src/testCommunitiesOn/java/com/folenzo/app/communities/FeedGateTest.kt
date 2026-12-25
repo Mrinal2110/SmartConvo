@@ -24,7 +24,6 @@ import com.folenzo.app.ui.MainScreen
 import com.folenzo.app.ui.PlanGate
 import com.folenzo.app.ui.FolenzoTheme
 import com.folenzo.app.ui.detailProblems
-import com.folenzo.app.ui.indianMobile
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.json.JSONArray
 import org.json.JSONObject
@@ -58,9 +57,8 @@ class FeedGateTest {
         .put("title", "Notice $i").put("kind", "text").put("mime", "text/plain").put("size", 900).put("status", "ready")
         .put("published_at", "2026-12-1${9 - i}T04:00:00+00:00").put("matched", JSONArray().put("exams"))
 
-    private fun details() = JSONObject().put("first_name", "Asha").put("last_name", "Rao").put("email", "asha@example.com").put("country", "India")
-        .put("mobile", "").put("state", "").put("city", "").put("missing", JSONArray(if (given) emptyList<String>() else listOf("mobile", "state", "city")))
-        .put("states", JSONArray(listOf("Karnataka", "Kerala"))).put("complete", given)
+    private fun details() = JSONObject().put("first_name", "Asha").put("last_name", if (given) "Rao" else "").put("email", "asha@example.com")
+        .put("missing", JSONArray(if (given) emptyList<String>() else listOf("last_name"))).put("complete", given)
 
     private fun answer(method: String, path: String, body: JSONObject?): JSONObject {
         asked += "$method $path"
@@ -109,16 +107,11 @@ class FeedGateTest {
         rule.onAllNodesWithText("Notice 0").onFirst().performClick(); settle()
         rule.onNodeWithText("asha@example.com").assertExists(); rule.onAllNodesWithText("First name").assertCountEquals(0)
         rule.onNodeWithText("Open feed").performClick(); settle()
-        rule.onNodeWithText("Choose your state").assertExists(); assertNull(sent)
+        rule.onNodeWithText("Enter your last name").assertExists(); assertNull(sent)
         picture("61-open-your-feed")
-        rule.onNodeWithContentDescription("Mobile (optional)").performTextInput("12")
-        rule.onNodeWithContentDescription("City").performTextInput("Mysuru")
-        PlanGate.draft["state"] = "Karnataka"; settle()
+        rule.onNodeWithContentDescription("Last name").performTextInput("Rao"); settle()
         rule.onNodeWithText("Open feed").performScrollTo().performClick(); settle()
-        rule.onNodeWithText("Check this number, or leave it empty").assertExists(); assertNull(sent) // it can be left empty, but not wrong
-        PlanGate.draft["mobile"] = ""; settle()
-        rule.onNodeWithText("Open feed").performScrollTo().performClick(); settle()
-        assertEquals("", sent!!.optString("mobile")); assertEquals("Asha", sent!!.getString("first_name"))
+        assertEquals(setOf("first_name", "last_name"), sent!!.keys().asSequence().toSet()); assertEquals("Rao", sent!!.getString("last_name")) // nothing else is asked
         assertFalse(PlanGate.homeLocked); assertTrue(PlanGate.draft.isEmpty())
         rule.onAllNodesWithText("Notice 2").onFirst().assertExists()
         settle(); rule.onNodeWithContentDescription("Community").assertExists()
@@ -132,9 +125,6 @@ class FeedGateTest {
         assertFalse(PlanGate.gate); assertNull(DockFilter.tag)
     }
 
-    @Test fun mobileNumbers() {
-        listOf("9845012345", "+91 98450 12345", "09845012345", "919845012345").forEach { assertTrue(it, indianMobile(it)) }
-        listOf("", "12345", "5845012345", "9999999999", "9898989898", "98450x12345").forEach { assertFalse(it, indianMobile(it)) }
-        assertEquals(setOf("state"), detailProblems(mapOf("country" to "India", "mobile" to "9845012345"), listOf("mobile", "state")).keys)
-    }
+    @Test fun bothNamesAreNeeded() =
+        assertEquals(setOf("last_name"), detailProblems(mapOf("first_name" to "Asha", "last_name" to " ")).keys)
 }

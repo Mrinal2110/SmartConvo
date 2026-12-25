@@ -96,7 +96,7 @@ again gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member "ser
 bash "$(dirname "$0")/backups.sh" on || note "Backups are not on yet: run  bash cloud/deploy/backups.sh on"
 
 echo "== Old counters, retries, pushes and tokens delete themselves"
-for group in counters requests outbox push_tokens signals usage admin_audit answer_reports arrivals; do
+for group in counters requests outbox push_tokens signals usage admin_audit answer_reports arrivals removal_requests; do
   gcloud firestore fields ttls update expire_at --collection-group "$group" --enable-ttl --async >/dev/null || note "Clean-up for $group not set"
 done
 

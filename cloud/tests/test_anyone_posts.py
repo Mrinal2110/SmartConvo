@@ -16,7 +16,7 @@ from smartcloud.communities import backend, config, rules
 
 from test_communities import Account, env, pytestmark as emulated  # noqa: F401
 
-GIVEN = {"first_name": "Ravi", "last_name": "Kumar", "mobile": "9845012367", "country": "India", "state": "Karnataka", "city": "Mysuru"}
+GIVEN = {"first_name": "Ravi", "last_name": "Kumar"}
 PAGE = (b"<!DOCTYPE html><html><head><title>Rain on glass</title><style>.hiddenstyle{color:red}</style></head>"
         b"<body><h1>Monsoon &amp; rain</h1><script>var secretword='<p>notshown</p>'</script><!-- <p>commented</p> -->"
         b"<p>Water drops run down the window.</p><img src=x><table><tr><td>One</td></tr></table></body></html>")

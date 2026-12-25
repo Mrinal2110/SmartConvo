@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -84,6 +85,12 @@ internal object PostActs {
         Removals.start(Removals.Kind.POST, p.id, "Post deleted") { deleted -= p.id }
     }
 
+    /** Somebody was blocked or let back in: their posts leave the lists already on the screen, or come back to them. */
+    fun blocked(username: String, on: Boolean) {
+        val theirs = Seen.publications.values.filter { it.personal && it.communityHandle == username }.map { it.id }
+        if (on) deleted += theirs.filter { it !in deleted } else deleted -= theirs.toSet()
+    }
+
     /** Deletes a comment when Undo is over. [back] puts it in its place again: Undo was tapped, or the server refused. */
     fun deleteComment(id: String, back: () -> Unit) = Removals.start(Removals.Kind.COMMENT, id, "Comment deleted", back)
 
@@ -131,30 +138,39 @@ internal fun PostDots(p: Publication, onReport: () -> Unit) {
     }
 }
 
-/** What can be wrong with a post, and the server's word for it. */
-internal val REPORT_REASONS = listOf(
-    "Spam" to "spam", "Abuse or hate" to "abuse", "Private information" to "privacy", "Copied work" to "copyright",
-    "Pretending to be someone else" to "impersonation", "Something else" to "other",
+/** What can be wrong, and the server's word for it. The two that matter most are looked at within 48 hours. */
+private val REPORT_REASONS = listOf(
+    "Nude or sexual, shown without agreement" to "intimate", "Harms a child" to "minor", "Abuse or hate" to "abuse", "Spam or scam" to "spam",
+    "Private information" to "privacy", "Copied work" to "copyright", "Pretending to be someone else" to "impersonation", "Something else" to "other",
 )
+private val REPORT_WORDS = mapOf("publication" to "this post", "comment" to "this comment", "person" to "this person", "photo" to "this photo", "community" to "this community")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReportPost(p: Publication, onClose: () -> Unit) {
     val context = LocalContext.current
+    ReportSheet("publication", p.id, p.byline, { PostActs.keepReported(context, p.id) }, onClose)
+}
+
+/** Reports a post, a comment, a person, their photo or a community. [who] made it, when that can be said. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ReportSheet(target: String, id: String, who: String?, onSent: () -> Unit = {}, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     Panel(onDismissRequest = onClose, grip = false) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 18.dp)) {
-            PanelTitle("Report this post")
-            Text("What is wrong with it? ${p.byline} is not told who reported it.", fontSize = 14.ds, lineHeight = 20.ds, color = Muted, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
-            REPORT_REASONS.forEachIndexed { i, (words, code) ->
+            PanelTitle("Report ${REPORT_WORDS.getValue(target)}")
+            Text("What is wrong? ${who ?: "Whoever it is about"} is not told who reported it.", fontSize = 14.ds, lineHeight = 20.ds, color = Muted, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+            val reasons = if (target == "person") listOf("Is under 18" to "underage") + REPORT_REASONS else REPORT_REASONS
+            Column(Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState())) { reasons.forEachIndexed { i, (words, code) ->
                 if (i > 0) Hairline()
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 50.dp).pressable(label = words, enabled = !busy) {
                         scope.work({ busy = it }, { error = it }) {
-                            Api.report("publication", p.id, code)
-                            PostActs.keepReported(context, p.id)
+                            Api.report(target, id, code)
+                            onSent()
                             onClose(); UndoNote.show("Reported. Our team will look at it")
                         }
                     }.semantics { role = Role.Button },
@@ -163,7 +179,7 @@ internal fun ReportPost(p: Publication, onClose: () -> Unit) {
                     Text(words, fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi, modifier = Modifier.weight(1f))
                     Icon(painterResource(R.drawable.nk_next), null, Modifier.size(18.dp), tint = Muted)
                 }
-            }
+            } }
             Status(error, true)
         }
     }
@@ -182,6 +198,7 @@ internal fun CommentsPanel(p: Publication, onClose: () -> Unit) {
     var draft by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var reporting by remember { mutableStateOf<Discussion?>(null) }
     val list = rememberLazyListState()
     val shown = all.orEmpty().filter { it.id !in gone }
     fun counted() { PostActs.comments[p.id] = all.orEmpty().count { it.id !in gone } }
@@ -212,6 +229,9 @@ internal fun CommentsPanel(p: Publication, onClose: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(d.name, fontSize = 13.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
                             Text(ago(d.createdAt), fontSize = 12.ds, color = Muted, modifier = Modifier.padding(start = 8.dp).weight(1f))
+                            if (!d.mine) Box(Modifier.heightIn(min = 32.dp).pressable(label = "Report the comment of ${d.name}") { reporting = d }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                                Text("Report", fontSize = 12.ds, color = Muted)
+                            }
                             if (d.canDelete) Box(
                                 Modifier.heightIn(min = 32.dp).pressable(label = if (d.mine) "Delete your comment" else "Delete the comment of ${d.name}") {
                                     gone = gone + d.id; counted()
@@ -239,4 +259,5 @@ internal fun CommentsPanel(p: Publication, onClose: () -> Unit) {
             }
         }
     }
+    reporting?.let { d -> ReportSheet("comment", d.id, d.name) { reporting = null } }
 }

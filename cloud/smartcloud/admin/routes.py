@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..auth import RateLimiter, limiter, require_app
-from ..communities import access, audit, backend, brand, config, rules, tagstore
+from ..communities import access, audit, backend, brand, config, erase, rules, tagstore, takedown
 from ..communities import ticks as tick_store
 from ..communities.api import ID, KIND_PATTERN, MAX_FILES, ModerateIn, apply_moderation, all_paths
 from ..communities.usage import GA4_ID, GA4_PLATFORMS, GA4_SECRET, PLATFORMS, RETENTION_DAYS
@@ -117,7 +117,7 @@ def audience_route(days: int = Query(default=30, ge=7, le=90), s: Staff = Depend
 
 # ------------------------------------------------------------------ moderation
 
-REASONS = ("copyright", "impersonation", "spam", "abuse", "privacy", "other", "not_upheld")
+REASONS = ("copyright", "impersonation", "spam", "abuse", "privacy", "other", "intimate", "minor", "underage", "not_upheld")
 
 
 class ConsoleModerateIn(ModerateIn):
@@ -135,7 +135,7 @@ def moderate(body: ConsoleModerateIn, s: Staff = Depends(any_staff)) -> dict:
     db = backend.get().db
     if body.action in ("verify", "unverify"):  # the tick also shows on what the community has already posted
         tick_store.show(db, body.id, body.action == "verify")
-    elif body.target != "photo":
+    elif body.target in ("community", "publication"):
         db.collection("communities" if body.target == "community" else "publications").document(body.id).update(
             {"hidden_by": _fs().DELETE_FIELD})
     return out
@@ -187,42 +187,109 @@ def _reported_photo(db, uid: str) -> dict:
             "owner_strikes": int(d.get("strikes", 0)), "photo_url": url}
 
 
+def _owner(db, uid: str | None) -> dict:
+    d = (db.collection("users").document(uid).get().to_dict() or {}) if uid else {}
+    return {"owner": _short(uid), "owner_uid": uid, "owner_name": d.get("name") or "", "owner_username": d.get("username") or "",
+            "owner_strikes": int(d.get("strikes") or 0)}
+
+
+NOTHING = {"title": None, "community": None, "community_id": None, "status": None, "verified": False, "kind": None, "mime": None,
+           "allow_saving": False, "auto_hidden": False}
+
+
+def _reported_person(db, uid: str) -> dict:
+    who = _owner(db, uid)
+    return {**NOTHING, **who, "title": who["owner_name"] or who["owner_username"], "status": "reported"}
+
+
+def _reported_comment(db, did: str) -> dict:
+    """The comment's own words, which staff need to judge it, and the post it stands under."""
+    d = db.collection("discussions").document(did).get().to_dict() or {}
+    p = (db.collection("publications").document(d["publication_id"]).get().to_dict() or {}) if d else {}
+    return {**NOTHING, **_owner(db, d.get("uid")), "title": p.get("title"), "text": d.get("text", ""), "publication_id": d.get("publication_id"),
+            "community_id": d.get("community_id"), "status": d.get("status"), "auto_hidden": d.get("status") == "hidden"}
+
+
+def _reported_item(db, i: str) -> dict:
+    for col in ("publications", "communities"):
+        d = db.collection(col).document(i).get().to_dict()
+        if d is not None:
+            break
+    d = d or {}
+    return {**_owner(db, d.get("owner_uid") or d.get("author_uid")),
+            "title": d.get("title") or d.get("name"), "community": d.get("community_name") or d.get("handle"),
+            "community_id": d.get("community_id") or (i if d and col == "communities" else None),
+            "status": d.get("status"), "verified": bool(d.get("verified")), "kind": d.get("kind"),
+            "mime": d.get("mime"), "allow_saving": bool(d.get("allow_saving")),
+            "auto_hidden": d.get("status") == "hidden" and d.get("hidden_by") != "staff"}
+
+
 @router.get("/reports")
 def reports(s: Staff = Depends(any_staff)) -> dict:
-    """Open reports grouped by item, oldest first. Reporter identity never leaves the server."""
+    """Open reports grouped by item: those with 48 hours first, then the oldest. Reporter identity never leaves the server."""
     db = backend.get().db
     fs = _fs()
     groups: dict[str, dict] = {}
     for snap in db.collection("reports").where(filter=fs.FieldFilter("status", "==", "open")).limit(500).stream():
         r = snap.to_dict() or {}
-        g = groups.setdefault(r["target_id"], {"target": r["target"], "id": r["target_id"], "count": 0, "reasons": {},
-                                               "details": [], "first_at": r["created_at"], "last_at": r["created_at"]})
+        g = groups.setdefault(f"{r['target']}:{r['target_id']}", {
+            "target": r["target"], "id": r["target_id"], "count": 0, "reasons": {}, "details": [], "urgent": False, "due_at": None,
+            "first_at": r["created_at"], "last_at": r["created_at"]})
         g["count"] += 1
         g["reasons"][r["reason"]] = g["reasons"].get(r["reason"], 0) + 1
         if r.get("detail") and len(g["details"]) < 5:
             g["details"].append(r["detail"])
+        if r.get("urgent"):
+            g["urgent"], g["due_at"] = True, min(filter(None, (g["due_at"], r.get("due_at"))), default=None)
         g["first_at"], g["last_at"] = min(g["first_at"], r["created_at"]), max(g["last_at"], r["created_at"])
-    out = []
-    for g in groups.values():
-        if g["target"] == "photo":
-            out.append({**{k: _iso(v) for k, v in g.items()}, **_reported_photo(db, g["id"])})
-            continue
-        col = "communities" if g["target"] == "community" else "publications"
-        snap = db.collection(col).document(g["id"]).get()
-        d = snap.to_dict() if snap.exists else {}
-        owner = d.get("owner_uid") or d.get("author_uid")
-        person = (db.collection("users").document(owner).get().to_dict() or {}) if owner else {}
-        strikes = int(person.get("strikes") or 0)
-        out.append({**{k: _iso(v) for k, v in g.items()},
-                    "title": d.get("title") or d.get("name"), "community": d.get("community_name") or d.get("handle"),
-                    "community_id": d.get("community_id") or (g["id"] if g["target"] == "community" else None),
-                    "status": d.get("status"), "verified": bool(d.get("verified")), "kind": d.get("kind"),
-                    "mime": d.get("mime"), "allow_saving": bool(d.get("allow_saving")),
-                    "auto_hidden": d.get("status") == "hidden" and d.get("hidden_by") != "staff", "owner": _short(owner),
-                    "owner_name": person.get("name") or "", "owner_username": person.get("username") or "", "owner_strikes": strikes,
-                    **({"owner_uid": owner} if s.admin else {})})
-    out.sort(key=lambda x: x["first_at"])
+    shown = {"photo": _reported_photo, "person": _reported_person, "comment": _reported_comment}
+    out = [{**{k: _iso(v) for k, v in g.items()}, **shown.get(g["target"], _reported_item)(db, g["id"])} for g in groups.values()]
+    if not s.admin:
+        out = [{k: v for k, v in x.items() if k != "owner_uid"} for x in out]
+    out.sort(key=lambda x: (not x["urgent"], x["due_at"] or x["first_at"]))
     return {"items": out}
+
+
+# ------------------------------------------------------------------ requests from people without an account (takedown.py)
+
+@router.get("/removal-requests")
+def removal_requests(status: str = Query(default="open", pattern="^(open|removed|refused)$"), s: Staff = Depends(any_staff)) -> dict:
+    """The urgent ones first, then the oldest. The writer's address and phone are only on a copyright notice."""
+    db = backend.get().db
+    rows = [(x.id, x.to_dict() or {}) for x in db.collection("removal_requests").where(
+        filter=_fs().FieldFilter("status", "==", status)).limit(200).stream()]
+    rows.sort(key=lambda r: (not r[1].get("urgent"), r[1]["created_at"]))
+    out = []
+    for number, d in rows:
+        p = db.collection("publications").document(d["publication_id"]).get().to_dict() if d.get("publication_id") else None
+        out.append({"id": number, **{k: _iso(v) for k, v in d.items() if k != "expire_at"}, "post_title": (p or {}).get("title"),
+                    "post_status": (p or {}).get("status")})
+    return {"items": out}
+
+
+class RequestDecisionIn(BaseModel):
+    decision: str = Field(pattern="^(removed|refused)$")
+    note: str = Field(min_length=2, max_length=500)
+
+
+@router.post("/removal-requests/{number}")
+def decide_request(number: str, body: RequestDecisionIn, s: Staff = Depends(any_staff)) -> dict:
+    """removed: the post it names is taken down too, if it is still there. The answer to the writer is an email staff send."""
+    db = backend.get().db
+    try:
+        d = takedown.close(db, number, body.decision, body.note.strip(), s.uid)
+    except KeyError:
+        raise HTTPException(404, "not found")
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    pid = d.get("publication_id")
+    p = (db.collection("publications").document(pid).get().to_dict() or {}) if pid else {}
+    if body.decision == "removed" and p.get("status") not in (None, "removed", "withdrawn"):
+        reason = {"child": "minor"}.get(d["kind"], d["kind"])
+        apply_moderation(s.uid, s.role, ModerateIn(target="publication", id=pid, action="remove", strike=True,
+                                                   reason=f"{reason}: request {number}"), via="console")
+    audit.write(db, s.uid, s.role, f"request.{body.decision}", "request", number, body.note.strip(), extra={"kind": d["kind"]})
+    return {"ok": True}
 
 
 # ------------------------------------------------------------------ library
@@ -425,16 +492,6 @@ def reveal_email(uid: str, body: ReasonIn, s: Staff = Depends(admin_only)) -> di
     return {"email": rec.email}
 
 
-@router.post("/users/{uid}/reveal-mobile")
-def reveal_mobile(uid: str, body: ReasonIn, s: Staff = Depends(admin_only)) -> dict:
-    if not body.reason.strip():
-        raise HTTPException(422, "say why you need the number")
-    db = backend.get().db
-    d = db.collection("users").document(uid).get().to_dict() or {}
-    audit.write(db, s.uid, s.role, "user.reveal_mobile", "user", uid, body.reason)
-    return {"mobile": (d.get("registration") or {}).get("mobile") or None}
-
-
 class AccessIn(BaseModel):
     community: bool
     reason: str = Field(default="", max_length=300)
@@ -502,7 +559,7 @@ def delete_user(uid: str, body: EraseIn, s: Staff = Depends(admin_fresh)) -> dic
     st = db.collection("staff").document(uid).get()
     if st.exists and (st.to_dict() or {}).get("active"):
         raise HTTPException(409, "revoke this person's staff role first")
-    counts = users.erase(uid)
+    counts = erase.everything(uid)
     audit.write(db, s.uid, s.role, "user.delete", "user", uid, body.reason, extra=counts)
     return {"ok": True, "deleted": counts}
 
@@ -855,7 +912,14 @@ def purge(now: datetime | None = None) -> int:
         if not d.get("purged_at"):
             for path in all_paths(snap.id, d):
                 be.delete_blob(path)
-        snap.reference.update({"purged_at": now, "purge_after": fs.DELETE_FIELD})
+        if d.get("evidence") and not db.collection("users").document(d.get("author_uid") or "-").get().exists:
+            snap.reference.delete()  # its account went meanwhile; only the year for the authorities had kept it
+        else:
+            snap.reference.update({"purged_at": now, "purge_after": fs.DELETE_FIELD})
+        n += 1
+    for snap in db.collection("evidence").where(filter=fs.FieldFilter("purge_after", "<=", now)).limit(200).stream():
+        be.delete_blob(snap.to_dict()["path"])
+        snap.reference.delete()
         n += 1
     if n:
         audit.write(db, "scheduler", "system", "job.purge", "publication", "", extra={"purged": n}, via="job")

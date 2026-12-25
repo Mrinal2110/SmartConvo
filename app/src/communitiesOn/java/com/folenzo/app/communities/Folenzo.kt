@@ -71,6 +71,7 @@ object Folenzo {
             checks.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
         }
         app = fb
+        Agreed.use(context)
         prefs = context.getSharedPreferences("folenzo_beta", android.content.Context.MODE_PRIVATE)
         syncState()
     }

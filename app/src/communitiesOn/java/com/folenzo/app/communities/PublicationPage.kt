@@ -265,7 +265,7 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
         }
     }
     }
-    if (reporting) ReportDialog("publication", pub.id) { reporting = false }
+    if (reporting) ReportSheet("publication", pub.id, pub.byline) { reporting = false }
 }
 
 /**

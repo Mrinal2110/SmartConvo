@@ -13,8 +13,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from ..auth import MAX_PICTURE_BODY, require_app
-from . import backend, numbers, rules
-from .api import (_community, _counter_ref, _follows, _fs, _is_admin, _iso, _limit_for, _now, _profile, _readable,
+from . import backend, blocks, numbers, rules
+from .api import (_community, _counter_ref, _fs, _is_admin, _iso, _limit_for, _now, _profile, _readable,
                   _take, alert, tally, Caller, caller, community_out, drain_outbox, full_account, ID, KIND_PATTERN, KINDS,
                   publication_out,
                   shown_name, still_there, usernames)
@@ -134,6 +134,8 @@ def discover(kind: str = Query(default="all", pattern=KIND_PATTERN.replace("^(",
         return (3 * p.get("saves", 0) + 2 * p.get("discussions", 0) + 2 * p.get("useful", 0) + 2 * p.get("reposts", 0)
                 + sum((p.get("reactions") or {}).values()))
 
+    away = blocks.hidden(db, c.uid)
+    recent = [r for r in recent if r[1].get("author_uid") not in away]
     popular = sorted(recent, key=lambda r: (score(r[1]), r[1]["published_at"]), reverse=True)[:12]
     verified = [r for r in recent if r[1].get("verified")][:12]
     q = db.collection("communities").where(filter=fs.FieldFilter("status", "==", "active"))
@@ -158,15 +160,15 @@ def discover(kind: str = Query(default="all", pattern=KIND_PATTERN.replace("^(",
     return {"popular": [publication_out(pid, p) for pid, p in popular],
             "verified_new": [publication_out(pid, p) for pid, p in verified],
             "communities": [community_out(cid, d, cid in followed) for cid, d in communities],
-            "people": _people_to_follow(db, c.uid)}
+            "people": _people_to_follow(db, c.uid, away)}
 
 
-def _people_to_follow(db, me: str, limit: int = 12) -> list[dict]:
+def _people_to_follow(db, me: str, away: frozenset[str], limit: int = 12) -> list[dict]:
     """People with the most followers who have a username, apart from you and people you already follow."""
     fs = _fs()
     cands = [(s.id, s.to_dict() or {}) for s in db.collection("users")
              .order_by("followers_people", direction=fs.Query.DESCENDING).limit(60).stream()]
-    cands = [(uid, d) for uid, d in cands if uid != me and d.get("username") and not d.get("disabled")]
+    cands = [(uid, d) for uid, d in cands if uid != me and uid not in away and d.get("username") and not d.get("disabled")]
     if not cands:
         return []
     # Both follow directions for every candidate in one batched read (was two reads per person).
@@ -369,9 +371,11 @@ def my_saves(c: Caller = Depends(caller)) -> dict:
     rows.sort(key=lambda r: _iso(r.get("created_at")) or "", reverse=True)
     refs = [db.collection("publications").document(r["publication_id"]) for r in rows]
     got = {s.id: s.to_dict() for s in (db.get_all(refs) if refs else []) if s.exists}
+    away = blocks.hidden(db, c.uid)
     items = [{**publication_out(r["publication_id"], got[r["publication_id"]]),
               "saved_files": saved_files(r, got[r["publication_id"]]), "saved_at": _iso(r.get("created_at"))} for r in rows
-             if r["publication_id"] in got and got[r["publication_id"]].get("status") == "ready"]
+             if r["publication_id"] in got and got[r["publication_id"]].get("status") == "ready"
+             and got[r["publication_id"]].get("author_uid") not in away]
     leaving = [f for r in rows if r["publication_id"] in got for f in _leaving(r, got[r["publication_id"]])]
     return {"items": [i for i in items if i["saved_files"]], "leaving": leaving}
 
@@ -453,6 +457,12 @@ def my_marks(c: Caller = Depends(caller)) -> dict:
 
 # ---------------------------------------------------------------- passages: discussions and reactions
 
+def comment_count(db, d: dict, step: int, txn) -> None:
+    """A comment comes up or goes: its post's number and its passage's follow."""
+    txn.update(db.collection("publications").document(d["publication_id"]), _talk(d["passage"], step, d.get("created_at")))
+    txn.set(_passage_ref(db, d["publication_id"], d["passage"]), {"discussions": _fs().Increment(step)}, merge=True)
+
+
 def _passage_ref(db, pid: str, passage: str):
     return db.collection("passages").document(f"{pid}_{hashlib.sha256(passage.encode()).hexdigest()[:16]}")
 
@@ -483,6 +493,8 @@ def add_discussion(pid: str, body: DiscussionIn, c: Caller = Depends(full_accoun
         if not parent.exists or parent.to_dict()["publication_id"] != pid:
             raise HTTPException(404, "message not found")
         parent_uid = parent.to_dict()["uid"]
+        if parent_uid in blocks.hidden(db, c.uid):
+            raise HTTPException(404, "message not found")
     did = uuid.uuid4().hex[:20]
     dref = db.collection("discussions").document(did)
     pref = db.collection("publications").document(pid)
@@ -550,7 +562,8 @@ def discussions(pid: str, passage: str | None = Query(default=None, max_length=4
         q = q.where(filter=fs.FieldFilter("passage", "==", passage))
     rows = [(s.id, s.to_dict()) for s in q.order_by("created_at").limit(300).stream()]
     gone = {i: d for i, d in rows if d.get("status") != "visible"}
-    rows = [(i, d) for i, d in rows if d.get("status") == "visible"]
+    away = blocks.hidden(db, c.uid)
+    rows = [(i, d) for i, d in rows if d.get("status") == "visible" and d["uid"] not in away]
     at = usernames(db, [d["uid"] for _, d in rows])
     items = [{**_discussion_out(i, d, c.uid, at.get(d["uid"])), "can_delete": runs or d["uid"] == c.uid} for i, d in rows]
     return {"items": _with_gone(items, gone) if chain else items}
@@ -588,6 +601,8 @@ def delete_discussion(did: str, c: Caller = Depends(caller)) -> dict:
         snap.reference.update({"status": "removed"})
         db.collection("publications").document(d["publication_id"]).update(_talk(d["passage"], -1, d.get("created_at")))
         _passage_ref(db, d["publication_id"], d["passage"]).set({"discussions": fs.Increment(-1)}, merge=True)
+    elif d.get("status") == "hidden":  # waiting for staff: it doesn't come back when they decide
+        snap.reference.update({"status": "removed"})
     return {"ok": True}
 
 
@@ -680,7 +695,8 @@ def activity(c: Caller = Depends(caller)) -> dict:
     replies = [(s.id, s.to_dict()) for s in db.collection("discussions").where(filter=fs.FieldFilter("reply_to_uid", "==", c.uid))
                .order_by("created_at", direction=fs.Query.DESCENDING).limit(20).stream()]
     from .api import feed
-    replies = [(i, d) for i, d in replies if d.get("status") == "visible"]
+    away = blocks.hidden(db, c.uid)
+    replies = [(i, d) for i, d in replies if d.get("status") == "visible" and d["uid"] not in away]
     at = usernames(db, [d["uid"] for _, d in replies])
     return {"shelf": shelf[:30],
             "replies": [{**_discussion_out(i, d, c.uid, at.get(d["uid"])), "publication_id": d["publication_id"]} for i, d in replies],
@@ -690,7 +706,7 @@ def activity(c: Caller = Depends(caller)) -> dict:
 # ---------------------------------------------------------------- erase (delete account)
 
 def erase(db, uid: str) -> None:
-    """Called by DELETE /me: this person's saves, views, marks, reactions and discussions (removed, counters kept honest)."""
+    """Called when an account is deleted (erase.py): this person's saves, views, marks, reactions and discussions (removed, counters kept honest)."""
     fs = _fs()
     def bump(ref, patch):  # the publication may already be gone (owner deleting their own communities)
         try:
@@ -700,9 +716,9 @@ def erase(db, uid: str) -> None:
 
     numbers.erase(db, uid)
     db.collection("previews").document(uid).delete()
-    for s in db.collection("own_hashtags").where(filter=fs.FieldFilter("uid", "==", uid)).limit(100).stream():
+    for s in db.collection("own_hashtags").where(filter=fs.FieldFilter("uid", "==", uid)).stream():
         s.reference.delete()
-    for s in db.collection("saves").where(filter=fs.FieldFilter("uid", "==", uid)).limit(1000).stream():
+    for s in db.collection("saves").where(filter=fs.FieldFilter("uid", "==", uid)).stream():
         r = s.to_dict()
         pref = db.collection("publications").document(r["publication_id"])
         post = pref.get().to_dict() or {}
@@ -710,7 +726,7 @@ def erase(db, uid: str) -> None:
         bump(pref, {"saves": fs.Increment(-1), **each, **numbers.ticked("bookmarks", -1, r.get("created_at"))})
         s.reference.delete()
     opened: dict = {}  # post: when they first opened it
-    for s in db.collection("file_views").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
+    for s in db.collection("file_views").where(filter=fs.FieldFilter("uid", "==", uid)).stream():
         v = s.to_dict()
         bump(db.collection("publications").document(v["publication_id"]), {f"file_views.{v['file']}": fs.Increment(-1)})
         first = opened.get(v["publication_id"])
@@ -721,18 +737,18 @@ def erase(db, uid: str) -> None:
         ref = db.collection("publications").document(pid)
         if (ref.get().to_dict() or {}).get("opened"):
             bump(ref, {"opened": fs.Increment(-1), **numbers.ticked("opened", -1, at)})
-    for s in db.collection("reactions").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
+    for s in db.collection("reactions").where(filter=fs.FieldFilter("uid", "==", uid)).stream():
         r = s.to_dict()
         bump(db.collection("publications").document(r["publication_id"]), {f"reactions.{r['kind']}": fs.Increment(-1)})
         _passage_ref(db, r["publication_id"], r["passage"]).set({r["kind"]: fs.Increment(-1)}, merge=True)
         s.reference.delete()
-    for s in db.collection("marks").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
+    for s in db.collection("marks").where(filter=fs.FieldFilter("uid", "==", uid)).stream():
         m = s.to_dict()
         if m.get("kind") in MARKS:
             bump(db.collection("publications").document(m["publication_id"]), {
                 MARKS[m["kind"]]: fs.Increment(-1), **(numbers.ticked("useful", -1, m.get("created_at")) if m["kind"] == "useful" else {})})
         s.reference.delete()
-    for s in db.collection("discussions").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
+    for s in db.collection("discussions").where(filter=fs.FieldFilter("uid", "==", uid)).stream():
         d = s.to_dict()
         if d.get("status") == "visible":
             bump(db.collection("publications").document(d["publication_id"]), _talk(d["passage"], -1, d.get("created_at")))

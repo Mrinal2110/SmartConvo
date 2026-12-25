@@ -31,7 +31,7 @@ def _code(stay: list, go: list) -> str:
 
 
 def plan(be) -> dict:
-    from smartcloud.admin import users  # noqa: F401 - fails here, not half-way, when the erase code can't load
+    from smartcloud.communities import erase  # noqa: F401 - fails here, not half-way, when the erase code can't load
     db = be.db
     stay, go = _accounts(be)
     keep = {u.uid for u in stay}
@@ -70,7 +70,7 @@ def plan(be) -> dict:
 
 def clear(be, code: str, seconds: float = 800) -> dict:
     """Deletes what "list" showed. Stops before the time limit and says so; running it again with a new list carries on."""
-    from smartcloud.admin import users
+    from smartcloud.communities import erase
     from . import seed_demo
     stay, go = _accounts(be)
     if not stay:
@@ -85,7 +85,7 @@ def clear(be, code: str, seconds: float = 800) -> dict:
     for u in go:
         if datetime.now(timezone.utc) > late:
             return {"done": False, "accounts": n, "demo": demo}
-        users.erase(u.uid)
+        erase.everything(u.uid)
         n += 1
     return {"done": True, "accounts": n, "demo": demo}
 

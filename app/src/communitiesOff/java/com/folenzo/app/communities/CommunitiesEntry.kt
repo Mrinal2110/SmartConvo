@@ -51,7 +51,7 @@ object CommunitiesEntry {
     /** The offline build never goes online, so it has no update check. */
     @Composable fun UpdateRow() {}
     @Composable fun StaffConsoleRow() {}
-    @Composable fun PlaceRow() {}
+    @Composable fun BlockedRow() {}
     val accountName: String? get() = null
     val notifications: Boolean get() = false
     fun setNotifications(on: Boolean) {}

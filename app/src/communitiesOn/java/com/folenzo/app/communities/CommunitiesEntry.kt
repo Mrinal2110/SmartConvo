@@ -290,7 +290,10 @@ object CommunitiesEntry {
             NewArticle.use(uid)
             Removals.use(uid)
             if (uid == null) Posting.forget()
-            if (uid != null && !Folenzo.setupDone.value) {
+        }
+        // The server says nothing about the account before it agreed, so its profile is read back after that.
+        androidx.compose.runtime.LaunchedEffect(uid, Agreed.account == uid) {
+            if (uid != null && Agreed.account == uid && !Folenzo.setupDone.value) {
                 val p = kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { Api.myProfile() }.getOrNull() }
                 if (p != null && p.setupDone) {
                     p.name?.let { vm.updateDisplayName(it) }
@@ -303,7 +306,8 @@ object CommunitiesEntry {
         CrashReports.Ask()
         when {
             !Folenzo.configured -> SignInMissingScreen()
-            !signed -> SignInScreen()
+            !signed -> AgeFirst { SignInScreen() }
+            uid != null && Agreed.account != uid -> AgreeFirst(uid) {}
             restoring || (asking && Folenzo.setupDone.value) -> com.folenzo.app.ui.LaunchHold()
             !Folenzo.setupDone.value -> SetupScreen(vm)
             (fresh || vm.welcomeReplay) && !vm.welcomed -> com.folenzo.app.ui.WelcomeGuide(vm, slides = vm.welcomeReplay)
@@ -347,22 +351,14 @@ object CommunitiesEntry {
     @Composable
     fun UpdateRow() = Updates.Row()
 
-    /** Settings > Home: whether my city and country show under my name on my posts. Off until I turn it on. */
+    /** Settings > Account: the people I blocked. The only place to block somebody (Bru, 25 Dec). */
     @Composable
-    fun PlaceRow() {
-        var place by remember { mutableStateOf<String?>(null) }
-        var on by remember { mutableStateOf(false) }
-        var problem by remember { mutableStateOf<String?>(null) }
-        val scope = androidx.compose.runtime.rememberCoroutineScope()
-        androidx.compose.runtime.LaunchedEffect(Folenzo.signedIn.value) { runCatching { Api.place() }.getOrNull()?.let { (at, shown) -> on = shown; place = at } }
-        val at = place ?: return
-        com.folenzo.app.ui.SwitchRow("Show my city and country", on, problem ?: if (on) "$at shows under your name on your posts." else "Everybody would see $at under your name on your posts.") { want ->
-            on = want; problem = null
-            scope.launch {
-                try { Api.showPlace(want) } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (_: Exception) { on = !want; problem = "Couldn't change it. Check your connection and try again." }
-            }
-        }
+    fun BlockedRow() {
+        var open by remember { mutableStateOf(false) }
+        var n by remember { mutableStateOf<Int?>(null) }
+        androidx.compose.runtime.LaunchedEffect(Folenzo.signedIn.value) { runCatching { Api.blocked() }.getOrNull()?.let { n = it.size } }
+        com.folenzo.app.ui.SetRow("Blocked people", n?.let { if (it == 0) "None" else "$it" }) { open = true }
+        if (open) BlockedPanel({ n = it }) { open = false }
     }
 
     @Composable

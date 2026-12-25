@@ -10,7 +10,6 @@ Everything here waits behind one switch, config/switches "premium_gate". Off: no
 My Space, the account and a person's own things always work. The server refuses, not only the app.
 """
 
-import re
 import threading
 import time
 from datetime import timedelta
@@ -19,64 +18,26 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..auth import require_app
-from . import backend, config, rules
+from . import agree, backend, config, rules
 from .api import Caller, _folenzo_admin, _fs, _now, _profile, caller
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
-FIELDS = ("first_name", "last_name", "mobile", "country", "state", "city")
-INDIA = "India"
-STATES = (
-    "Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chandigarh", "Chhattisgarh",
-    "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Goa", "Gujarat", "Haryana", "Himachal Pradesh",
-    "Jammu and Kashmir", "Jharkhand", "Karnataka", "Kerala", "Ladakh", "Lakshadweep", "Madhya Pradesh", "Maharashtra",
-    "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Puducherry", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu",
-    "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal")
+FIELDS = ("first_name", "last_name")
+# The first launch is in the US only (Bru, 25 Dec), so the country isn't asked. When another country opens, the question comes
+# back here. No city, state or mobile number: nothing in the app needs them.
+COUNTRY = "United States"
 
 
 # ---------------------------------------------------------------- the details
 
-def clean_mobile(raw: str, country: str) -> str | None:
-    """The number as it is kept ("+919876543210"), or None when it can't be one. India: ten digits starting 6 to 9,
-    with or without +91 or a 0 in front, and at least three different digits. Elsewhere: 6 to 14 digits."""
-    text = raw.strip()
-    if not text or re.search(r"[^\d+\s().-]", text) or "+" in text[1:]:
-        return None
-    digits = re.sub(r"\D", "", text)
-    if country == INDIA:
-        if text.startswith("+") and not digits.startswith("91"):
-            return None
-        if len(digits) == 12 and digits.startswith("91"):
-            digits = digits[2:]
-        elif len(digits) == 11 and digits.startswith("0"):
-            digits = digits[1:]
-        if not re.fullmatch(r"[6-9]\d{9}", digits) or len(set(digits)) < 3:
-            return None
-        return "+91" + digits
-    return ("+" if text.startswith("+") else "") + digits if 6 <= len(digits) <= 14 else None
-
-
-def _state(raw: str) -> str | None:
-    return next((s for s in STATES if s.casefold() == raw.casefold()), None)
-
-
 def problems(d: dict) -> dict[str, str]:
     """What is still missing or wrong, by field, in words the panel can show under the box."""
     out = {}
-    india = d.get("country") == INDIA
     if not d.get("first_name"):
         out["first_name"] = "Enter your first name"
     if not d.get("last_name"):
         out["last_name"] = "Enter your last name"
-    if not d.get("country"):
-        out["country"] = "Choose your country"
-    # The number is the person's choice (round 4, 23 Dec); one they give has to be a number.
-    if d.get("mobile") and not clean_mobile(d["mobile"], d.get("country") or INDIA):
-        out["mobile"] = "Enter a 10-digit Indian mobile number" if india or not d.get("country") else "Enter your mobile number"
-    if not d.get("state") or (india and not _state(d["state"])):
-        out["state"] = "Choose your state" if india else "Enter your state"
-    if not d.get("city"):
-        out["city"] = "Enter your city"
     return out
 
 
@@ -87,55 +48,28 @@ def register(db, c: Caller, me: dict) -> dict:
     if have:
         return have
     _profile(db, c.uid)  # when the account was made; Console lists people by it
-    old = me.get("premium") or {}  # the sign-up of 20 Dec: name, mobile and city
-    first, _, last = " ".join((old.get("name") or c.name or me.get("name") or "").split()).partition(" ")
-    data = {"first_name": first[:40], "last_name": last[:40], "email": c.email, "country": INDIA,
-            "mobile": clean_mobile(old.get("mobile") or "", INDIA) or "", "state": "", "city": old.get("city") or "",
+    first, _, last = " ".join((c.name or me.get("name") or "").split()).partition(" ")
+    data = {"first_name": first[:40], "last_name": last[:40], "email": c.email, "country": COUNTRY,
             "source": c.provider, "created_at": _now(), "completed_at": None}
     db.collection("users").document(c.uid).set({"registration": data}, merge=True)
     return data
 
 
 def details_out(d: dict) -> dict:
-    wrong = problems(d)
-    # An empty number is still a box to show, though it isn't needed.
-    return {**{k: d.get(k) or "" for k in (*FIELDS, "email")}, "missing": [f for f in FIELDS if f in wrong or (f == "mobile" and not d.get(f))],
-            "complete": bool(d.get("completed_at"))}
-
-
-def place_of(me: dict) -> str | None:
-    """City and country under the person's name on their posts, only when they turned it on themselves."""
-    d = me.get("registration") or {}
-    return ", ".join(x for x in (d.get("city"), d.get("country")) if x) or None if me.get("show_place") is True else None
+    return {**{k: d.get(k) or "" for k in (*FIELDS, "email")}, "missing": list(problems(d)), "complete": bool(d.get("completed_at"))}
 
 
 @router.get("/me/details")
 def my_details(c: Caller = Depends(caller)) -> dict:
-    """"Open your feed": what folenzo already has, to confirm, and which boxes are still empty."""
+    """"Open your feed": what the app already has, to confirm, and which boxes are still empty."""
     db = backend.get().db
-    me = db.collection("users").document(c.uid).get().to_dict() or {}
-    return {**details_out(register(db, c, me)), "states": list(STATES), "show_place": me.get("show_place") is True}
-
-
-class PlaceIn(BaseModel):
-    show: bool
-
-
-@router.put("/me/place")
-def show_place(body: PlaceIn, c: Caller = Depends(caller)) -> dict:
-    """The person's own switch. The city and country were given to open the feed, so nobody else sees them until it is on."""
-    backend.get().db.collection("users").document(c.uid).set({"show_place": body.show}, merge=True)
-    return {"show_place": body.show}
+    return details_out(register(db, c, db.collection("users").document(c.uid).get().to_dict() or {}))
 
 
 class DetailsIn(BaseModel):
     """Only the fields sent change, so the panel can ask for just what is missing."""
     first_name: str | None = Field(default=None, max_length=40)
     last_name: str | None = Field(default=None, max_length=40)
-    mobile: str | None = Field(default=None, max_length=24)
-    country: str | None = Field(default=None, max_length=60)
-    state: str | None = Field(default=None, max_length=60)
-    city: str | None = Field(default=None, max_length=60)
 
 
 @router.put("/me/details")
@@ -147,15 +81,13 @@ def set_details(body: DetailsIn, c: Caller = Depends(caller)) -> dict:
     d = dict(register(db, c, me))
     d.update({k: " ".join(v.split()) for k, v in body.model_dump(exclude_none=True).items()})
     wrong = problems(d)
-    for k in ("first_name", "last_name", "city", "state"):
+    for k in FIELDS:
         if k not in wrong and (rules.abusive(d[k]) or not any(ch.isalpha() for ch in d[k])):
             wrong[k] = "Check this one"
     if wrong:
         raise HTTPException(422, detail={"code": "details", "message": next(iter(wrong.values())), "fields": wrong})
     now = _now()
-    d.update(mobile=clean_mobile(d["mobile"], d["country"]), completed_at=d.get("completed_at") or now, updated_at=now)
-    if d["country"] == INDIA:
-        d["state"] = _state(d["state"])
+    d.update(completed_at=d.get("completed_at") or now, updated_at=now)
     patch = {"registration": d}
     if not me.get("name"):  # the name others see, until the person writes another in their profile
         patch["name"] = f"{d['first_name']} {d['last_name']}"
@@ -196,7 +128,7 @@ def plan(me: dict, admin: bool = False) -> dict:
     gate = config.get("switches")["premium_gate"]
     given = bool((me.get("registration") or {}).get("completed_at"))
     home = not gate or given or admin
-    return {"premium_gate": gate, "signed_up": given or bool((me.get("premium") or {}).get("signed_up_at")),
+    return {"premium_gate": gate, "signed_up": given,
             "details": given or (gate and admin), "home": home, "community": home,
             # How many posts Home shows before the details are given (None: no limit).
             "preview_posts": None if home else config.get("access")["preview_posts"]}
@@ -234,7 +166,8 @@ def _shown(db, uid: str, pid: str) -> bool:
 # left open by accident.
 OPEN = {
     "GET /me/profile", "PATCH /me/profile", "POST /me/profile", "PUT /me/profile", "GET /usernames/{username}",
-    "GET /me/details", "PUT /me/details", "PUT /me/place", "PUT /me/premium", "PUT /me/came-by", "GET /me/tick", "POST /me/tick", "GET /me/photo", "PUT /me/photo", "DELETE /me/photo",
+    "GET /me/details", "PUT /me/details", "GET /me/agree", "PUT /me/agree", "GET /me/blocks", "GET /me/blocks/find", "PUT /people/{username}/block", "DELETE /people/{username}/block",
+    "PUT /me/came-by", "GET /me/tick", "POST /me/tick", "GET /me/photo", "PUT /me/photo", "DELETE /me/photo",
     "DELETE /me", "GET /app/look", "GET /app/latest", "POST /me/push-token", "DELETE /me/push-token", "POST /me/usage",
     # What is already mine: saved files in My Space, my alerts and questions, my own numbers and people.
     "GET /me/saves", "GET /me/marks", "DELETE /publications/{pid}/save", "GET /me/inbox", "POST /me/inbox/{item_id}/read",
@@ -277,10 +210,11 @@ COMMUNITY = {
 
 
 def check(request: Request, c: Caller = Depends(caller)) -> None:
-    """On every Community address (see app.py). Reads the person's record only while the switch is on."""
+    """On every Community address (see app.py): the age and the terms first, then the lock while its switch is on."""
+    key = f"{request.method} {request.scope['route'].path.removeprefix('/v1/c')}"
+    agree.check(key, c.uid)
     if not config.get("switches")["premium_gate"]:
         return
-    key = f"{request.method} {request.scope['route'].path.removeprefix('/v1/c')}"
     if key in OPEN or key in PREVIEW:
         return
     db = backend.get().db

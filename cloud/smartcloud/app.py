@@ -16,12 +16,13 @@ app = FastAPI(title="folenzo", version="0.9.4", docs_url=None, redoc_url=None, o
 light = limiter(RateLimiter(per_minute=30, burst=10))
 
 if os.environ.get("SC_COMMUNITIES") == "1":  # folenzo Communities (Firebase); off until the project exists
-    from .communities import access, alarms, api, config, legal, numbers, ownpage, pages, people, sharepage, social, tagstore, ticks
+    from .communities import access, agree, alarms, api, blocks, config, legal, numbers, ownpage, pages, people, sharepage, social, tagstore, takedown, ticks
     app.include_router(api.jobs)
-    for part in (api, alarms, access, social, people, pages, ownpage, tagstore, ticks, numbers):
+    for part in (api, agree, blocks, alarms, access, social, people, pages, ownpage, tagstore, ticks, numbers):
         app.include_router(part.router, dependencies=[Depends(access.check)])
 
     app.include_router(sharepage.router, dependencies=[Depends(light)])  # a shared post in a browser: no sign-in
+    app.include_router(takedown.router, dependencies=[Depends(light)])  # removal requests, deleting an account, child safety
 
     # An id the database itself refuses ("__x__") is a wrong address, not a fault of the server.
     from fastapi.responses import JSONResponse
@@ -57,16 +58,16 @@ if os.environ.get("SC_COMMUNITIES") == "1":  # folenzo Communities (Firebase); o
     from fastapi.responses import HTMLResponse
 
     @app.get("/v1/legal/{name}", dependencies=[Depends(light)])
-    def legal_text(name: str) -> dict:
+    def legal_text(name: str, request: Request) -> dict:
         if name not in legal.TITLES:
             raise HTTPException(404, "no such page")
-        return {"title": legal.TITLES[name], "text": legal.words(config.get("legal")[name])}
+        return {"title": legal.TITLES[name], "text": legal.words(config.get("legal")[name], f"https://{request.url.netloc}")}
 
     @app.get("/privacy", response_class=HTMLResponse, dependencies=[Depends(light)])
     @app.get("/terms", response_class=HTMLResponse, dependencies=[Depends(light)])
     def legal_page(request: Request) -> str:
         name = request.url.path.strip("/")
-        return legal.page(name, config.get("legal")[name])
+        return legal.page(name, config.get("legal")[name], f"https://{request.url.netloc}")
 
 
 # Cloud Run's front end answers 404 for paths ending in "z", so /health is the public one.

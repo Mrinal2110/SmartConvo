@@ -11,7 +11,7 @@ import threading
 import time
 
 from . import brand
-from .legal import PRIVACY, TERMS
+from .legal import BLANKS, PRIVACY, TERMS
 
 TTL_SECONDS = 60
 
@@ -45,7 +45,7 @@ DEFAULTS = {
     # The name and the logo everywhere, and the ones before them (see brand.py).
     "brand": brand.DEFAULT,
     # Read before signing in, and in Settings (see legal.py).
-    "legal": {"privacy": PRIVACY, "terms": TERMS},
+    "legal": {"privacy": PRIVACY, "terms": TERMS, **{k: "" for k in BLANKS}},
     # With the lock on: how many of the newest posts Home shows before the person gives their details (Bru, 22 Dec).
     "access": {"preview_posts": 20},
     # Motion outside Home (Master 20 Dec): folenzo's chat answers, the paper-plane upload drawer and My Space rows.
@@ -184,7 +184,7 @@ CHOICES = {"lit_by": ("visible", "top"), "post_box": ("lines", "boxes"), "fx_tin
 # Settings that are any number of words from a fixed list, joined with commas and kept in that list's order.
 LISTS = {"icon_set": POST_ICONS}
 # Free text settings and their longest length.
-FREE_TEXT = {"privacy": 40_000, "terms": 40_000}
+FREE_TEXT = {"privacy": 40_000, "terms": 40_000, **{k: 120 for k in BLANKS}}
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 _lock = threading.Lock()

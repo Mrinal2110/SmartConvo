@@ -18,7 +18,7 @@ from . import backend
 from . import hashtags as tagrules
 from .api import (Caller, PublicationIn, _counter_ref, _fs, _iso, _limit_for, _now, _profile, _take, caller, create_publication,
                   full_account, publication_out, publish, publishing_open, shown_name)
-from .people import _uid_for
+from .people import seen_uid
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 KIND = "person"  # not one of api.KINDS, so nobody can make a community of this kind
@@ -122,7 +122,7 @@ def theirs(username: str, hashtag: str = Query(default="", max_length=60), befor
     """What a person posted, newest first, all or in one of their hashtags. Live posts only. [about]: the latest ones that
     carry this hashtag, whoever made it."""
     db = backend.get().db
-    uid = _uid_for(db, username)
+    uid = seen_uid(db, username, c)
     if (db.collection("communities").document(page_id(uid)).get().to_dict() or {}).get("status") != "active":
         return {"items": [], "next_before": None}
     if about.strip():

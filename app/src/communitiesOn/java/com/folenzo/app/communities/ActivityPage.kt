@@ -44,6 +44,7 @@ internal fun noticeText(n: Notice): String = when (n.kind) {
     "comment_reply" -> "Someone answered you on ${n.title}"
     "post_approved" -> "${n.title} is checked and now live"
     "post_refused" -> "${n.title} was checked and not posted"
+    "staff_urgent" -> "Something was reported. Decide in the panel within 48 hours"
     else -> "Reply about ${n.title}"
 }
 

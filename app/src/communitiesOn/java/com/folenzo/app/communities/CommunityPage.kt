@@ -165,7 +165,7 @@ internal fun CommunityPage(host: CommunitiesHost, id: String) {
             scope.work({}, { error = it; c = Seen.keep(cur) }) { Api.setCard(id, look) }
         }
     }
-    if (reporting && cur != null) ReportDialog("community", cur.id) { reporting = false }
+    if (reporting && cur != null) ReportSheet("community", cur.id, null) { reporting = false }
 }
 
 /** The file a passage id points into: "b4" is in the main file, "f2-b4" in the second extra one. */

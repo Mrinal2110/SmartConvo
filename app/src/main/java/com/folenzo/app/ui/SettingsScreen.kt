@@ -96,7 +96,6 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onHashtags:
                 if (CommunitiesEntry.ENABLED) Section("Home") {
                     // The same page as the # at the top of Home.
                     SetRow("Hashtags", if (vm.keywords.isEmpty()) "None yet" else "${vm.keywords.size} of ${Keywords.MAX}") { onHashtags() }
-                    CommunitiesEntry.PlaceRow()
                     var alerts by remember { mutableStateOf(CommunitiesEntry.notifications) }
                     val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
                     SwitchRow("Notifications", alerts) {
@@ -124,6 +123,7 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onHashtags:
                 }
 
                 if (CommunitiesEntry.ENABLED) Section("Account") {
+                    CommunitiesEntry.BlockedRow()
                     SetRow("Sign out") { confirmOut = true }
                     SetRow("Delete account", color = Red) { confirmDelete = true }
                 }
@@ -199,7 +199,7 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onHashtags:
     }
     if (confirmDelete) AskPanel(
         "Delete your account?",
-        "Your profile, posts, hashtags, subscribers and the communities you own are deleted, and this account's files on this phone. This cannot be undone.",
+        "Your profile, posts, comments, hashtags, subscribers and the communities you own are deleted, and this account's files on this phone. This cannot be undone.",
         if (deleting) "Deleting" else "Delete", busy = deleting, error = deleteError, onClose = { confirmDelete = false },
     ) {
         deleting = true; deleteError = null
@@ -235,7 +235,7 @@ private val ROW_MIN = 48.dp
 
 /** One settings row: the label, then its value and a chevron. */
 @Composable
-private fun SetRow(title: String, value: String? = null, color: Color = TextHi, valueColor: Color = Muted, chevron: Boolean = true, onClick: () -> Unit) {
+internal fun SetRow(title: String, value: String? = null, color: Color = TextHi, valueColor: Color = Muted, chevron: Boolean = true, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = ROW_MIN).clickable(onClick = onClick).semantics { role = Role.Button }, verticalAlignment = Alignment.CenterVertically) {
         Text(title, fontSize = 14.ds, lineHeight = 20.ds, fontWeight = FontWeight.Medium, color = color, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         // A long value shortens with … instead of pushing the row out (handoff 19 Dec).
