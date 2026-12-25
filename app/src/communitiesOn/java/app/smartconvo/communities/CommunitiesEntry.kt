@@ -69,6 +69,7 @@ object CommunitiesEntry {
         PushTokens.init(app)
         Removals.init(app)
         Dore.init(app)
+        CrashReports.init(app)
         Removals.use(Dore.uid)
         Usage.init(app)
         PostViews.init(app)
@@ -299,6 +300,7 @@ object CommunitiesEntry {
                 restoring = false
             }
         }
+        CrashReports.Ask()
         when {
             !Dore.configured -> SignInMissingScreen()
             !signed -> SignInScreen()
@@ -324,6 +326,9 @@ object CommunitiesEntry {
     val accountEmail: String? get() = if (Dore.configured) Dore.email else null
     val accountKind: String get() = if (Dore.isGoogle) "Google account" else "Email account"
     val usageShared: Boolean get() = analytics
+    /** Crash reports go without asking first. Off until the person turns it on. */
+    val crashReports: Boolean get() = CrashReports.always
+    fun sendCrashReports(on: Boolean) = CrashReports.set(on)
     suspend fun signOut(context: android.content.Context) {
         // What was just deleted goes first: once signed out, this phone may not delete it any more.
         kotlinx.coroutines.withTimeoutOrNull(8_000) { Removals.sendAll(now = true) }

@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -75,6 +77,8 @@ val communitiesManifest: File = layout.buildDirectory.file("generated/communitie
                 "        <meta-data android:name=\"google_analytics_default_allow_ad_storage\" android:value=\"false\" />\n" +
                 "        <meta-data android:name=\"google_analytics_default_allow_ad_user_data\" android:value=\"false\" />\n" +
                 "        <meta-data android:name=\"google_analytics_default_allow_ad_personalization_signals\" android:value=\"false\" />\n" +
+            // Crash reports wait on the phone until the person says yes (CrashReports.kt).
+            "        <meta-data android:name=\"firebase_crashlytics_collection_enabled\" android:value=\"false\" />\n" +
             // Draws other people's PDFs in a process with no rights of its own.
             "        <service android:name=\"app.smartconvo.communities.PdfDrawing\" android:exported=\"false\" android:isolatedProcess=\"true\" android:process=\":pdf\" />\n" +
             // Deletes what the person deleted, also with the app closed. Only Android itself may start it.
@@ -99,6 +103,29 @@ val communitiesManifest: File = layout.buildDirectory.file("generated/communitie
     check(text.contains("android.permission.INTERNET\" />") && text.contains("PushService")) { "communities manifest not generated" }
     out.parentFile.mkdirs()
     if (!out.exists() || out.readText() != text) out.writeText(text)
+}
+
+/**
+ * Links this build to its R8 mapping file, so Crashlytics can show real names in a crash report. CI uploads the mapping
+ * with this same file (communities-app.yml). Crashlytics refuses to start without the id.
+ */
+val crashRes: File = layout.buildDirectory.dir("generated/crashRes").get().asFile.also { dir ->
+    if (!communities) return@also
+    val seed = "dore-" + file("../design/version.json").readText().hashCode() + "-" + (findProperty("dore.buildNumber") ?: "local")
+    val id = MessageDigest.getInstance("MD5").digest(seed.toByteArray()).joinToString("") { "%02x".format(it) }
+    val out = File(dir, "values/crash_mapping.xml")
+    val text = """<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="com.google.firebase.crashlytics.mapping_file_id" tools:ignore="UnusedResources,TypographyDashes" translatable="false">$id</string>
+</resources>
+"""
+    out.parentFile.mkdirs()
+    if (!out.exists() || out.readText() != text) out.writeText(text)
+    val keep = File(dir, "raw/crash_keep.xml")
+    keep.parentFile.mkdirs()
+    if (!keep.exists()) keep.writeText("""<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@string/com_google_firebase_crashlytics_mapping_file_id" />
+""")
 }
 
 android {
@@ -179,6 +206,7 @@ android {
     if (communities) sourceSets["main"].manifest.srcFile(communitiesManifest)
     if (communities) sourceSets["main"].assets.srcDir("src/communitiesOn/assets")
     if (communities) sourceSets["main"].res.srcDir("src/communitiesOn/res")
+    if (communities) sourceSets["main"].res.srcDir(crashRes)
     // The sample documents shared with the engine's JVM suite (testdata/).
     sourceSets["androidTest"].assets.srcDir(rootProject.file("testdata"))
     packaging {
@@ -224,6 +252,7 @@ dependencies {
         implementation("androidx.webkit:webkit:1.13.0") // the sealed box that posted web pages and code run in
         implementation("com.google.firebase:firebase-messaging")
         implementation("com.google.firebase:firebase-analytics")
+        implementation("com.google.firebase:firebase-crashlytics")
         implementation("androidx.lifecycle:lifecycle-process:2.9.4") // send queued usage events when the app leaves the screen
         implementation("com.google.firebase:firebase-appcheck-playintegrity")
         debugImplementation("com.google.firebase:firebase-appcheck-debug")

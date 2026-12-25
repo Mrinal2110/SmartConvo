@@ -123,6 +123,14 @@ jobs:
           service_account: ${{ vars.GCP_DEPLOY_SA }}
       - uses: google-github-actions/setup-gcloud@v2
         if: steps.gcp.outcome == 'success'
+      # Lets Crashlytics show real names in crash reports. Needs roles/firebasecrashlytics.admin on the deployer account.
+      - name: Give Crashlytics this build's mapping file
+        if: steps.gcp.outcome == 'success' && env.BUILD_TYPE == 'release'
+        continue-on-error: true
+        run: |
+          app=$(python3 -c "import json;print(next(c['client_info']['mobilesdk_app_id'] for c in json.load(open('app/google-services.json'))['client'] if c['client_info']['android_client_info']['package_name']=='app.smartconvo'))")
+          npx -y firebase-tools@15.39.0 crashlytics:mappingfile:upload --app "$app" --project "${{ vars.GCP_PROJECT_ID }}" \
+            --resource-file app/build/generated/crashRes/values/crash_mapping.xml "$RUNNER_TEMP/mapping.txt"
       - name: Offer this build to testers (Settings > Check for updates)
         if: steps.gcp.outcome == 'success'
         env:

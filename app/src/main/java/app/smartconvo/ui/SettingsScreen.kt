@@ -119,6 +119,7 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onHashtags:
                         SetRow("Files analytics", "Pages, words, pictures") { onAnalytics() }
                         var shared by remember { mutableStateOf(CommunitiesEntry.usageShared) }
                         SwitchRow("Share anonymous usage", shared, "Which features you use and your file types. Never your files or what is in them. Kept one year.") { shared = it; CommunitiesEntry.shareUsage(it) }
+                        SwitchRow("Send crash reports", CommunitiesEntry.crashReports, "When the app stops by mistake. Never your files, their names or your account. Off: it asks each time.") { CommunitiesEntry.sendCrashReports(it) }
                     }
                 }
 

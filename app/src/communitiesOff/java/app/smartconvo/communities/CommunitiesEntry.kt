@@ -59,6 +59,8 @@ object CommunitiesEntry {
     val accountKind: String get() = "This phone only"
     val usageShared: Boolean get() = false
     fun shareUsage(on: Boolean) {}
+    val crashReports: Boolean get() = false
+    fun sendCrashReports(on: Boolean) {}
     suspend fun signOut(context: android.content.Context) {}
     /** Deletes the account and everything it holds on the server. Nothing to delete without an account. */
     suspend fun deleteAccount(context: android.content.Context, wipe: () -> Unit = {}) {}

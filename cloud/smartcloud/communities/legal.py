@@ -26,6 +26,7 @@ Which posts were on your screen, so the person who posted can see how many peopl
 The hashtags you pick are sent to find posts for you. They are not stored with your account.
 If you report an answer in a chat, that question and answer are sent to us so we can check it. Nothing else from your chats is sent.
 If you turn on sharing usage, we count which features you use. Your files, questions and answers are never part of it.
+If the app stops by mistake, it asks whether to send a crash report. A report says where in the app it happened, your phone's model and Android version, the app's version, and random numbers that tell one installed copy of the app from another. It never holds your files, their names, your name or your email. You can let the app send reports without asking, in Settings. Google Firebase Crashlytics keeps them for 90 days.
 
 # What you post
 Files, articles, code and comments you post are stored on our servers and shown to other people with your full name.
@@ -38,7 +39,7 @@ A few people who run {name} can see your details when their work needs it. Openi
 Google runs the sign-in and the servers. We share details with the authorities only when the law asks for it.
 
 # How long we keep it
-Until you delete the post or your account. Some records may be kept longer if the law asks for it.
+Until you delete the post or your account. Safety copies of our servers are kept for 30 days, so something you delete can stay in them for up to 30 days before it is gone. We only open them to repair lost data. Some records may be kept longer if the law asks for it.
 
 # Your choices
 You can see and correct your details, take away your photo, turn off notifications, and delete your account in Settings.
