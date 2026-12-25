@@ -49,7 +49,7 @@ export function BackgroundsPage({ draft, setDraft }: { draft: BackDraft; setDraf
   const s = q.data;
   const { ask, say } = useDesk();
   const [w, setW] = useState<Which>("you");
-  const sub = "The moving pictures behind You and Community. Change them here and watch the phone.";
+  const sub = "The moving pictures behind Profile and Community. Change them here and watch the phone.";
   if (s && !s.backgrounds) return <Head title="Backgrounds" sub="The server needs its update before this page works." />;
   return (
     <>
@@ -74,7 +74,7 @@ export function BackgroundsPage({ draft, setDraft }: { draft: BackDraft; setDraf
           );
         };
         const toggle = (key: "you_on" | "you_moves" | "you_beam" | "globe_on" | "globe_moves", t: string, d: string) =>
-          <Row t={t} d={d} tg><Switch label={t} on={next[key]} disabled={off} onChange={(on) => set({ [key]: on })} /></Row>;
+          <Row t={t} d={d} tg><Switch label={t} on={next[key]} disabled={off} onChange={(on) => { set({ [key]: on }); setW(key.startsWith("you") ? "you" : "globe"); }} /></Row>;
         const save = (b: Back, reason: string) => put("/settings", { backgrounds: b, reason });
         const publish = () => ask({
           title: "Change it for everyone?", yes: "Publish", note: "Why (optional)",
@@ -87,12 +87,15 @@ export function BackgroundsPage({ draft, setDraft }: { draft: BackDraft; setDraf
         const on = next[`${w}_on`], tint = next[`${w}_tint`];
         return (
           <>
-            <Seg<Which> label="Which background" value={w} onChange={setW} options={[["you", "Icons behind You"], ["globe", "Globe behind Community"]]} />
+            <div className="shows">
+              {toggle("you_on", "Show the icons behind Profile", "Off leaves the profile page plain.")}
+              {toggle("globe_on", "Show the globe behind Community", "Off leaves the Community page plain.")}
+            </div>
+            <Seg<Which> label="Which background" value={w} onChange={setW} options={[["you", "Icons behind Profile"], ["globe", "Globe behind Community"]]} />
             <div className="backs">
               <Phone b={next} w={w} />
               <div>
-                {toggle(`${w}_on`, "Show it", "Off leaves the page plain.")}
-                {on && <>
+                {!on ? <p className="meta">This background is hidden. Switch it on above to change how it looks.</p> : <>
                   {MAIN[w].map(row)}
                   {w === "you" && <Icons v={next.you_icons} off={off} set={(v) => set({ you_icons: v })} />}
                   <Row t="Color" d="Black and white follows the light and dark look." wide>
@@ -109,7 +112,7 @@ export function BackgroundsPage({ draft, setDraft }: { draft: BackDraft; setDraf
               </div>
             </div>
             <div className="bulk backbar">
-              <span className="meta" style={{ flex: 1 }}>{none ? "Choose at least one icon, or switch Show it off." : changed ? <><mark>Not published</mark> People still see what was there before.{other && <> You also changed the {other === "you" ? "icons" : "globe"}.</>}</> : same(w, live, first) ? "People see your original now." : "This is what people see now."}</span>
+              <span className="meta" style={{ flex: 1 }}>{none ? "Choose at least one icon." : changed ? <><mark>Not published</mark> People still see what was there before.{other && <> You also changed the {other === "you" ? "icons" : "globe"}.</>}</> : same(w, live, first) ? "People see your original now." : "This is what people see now."}</span>
               {!same(w, next, first) && !off && <button className="b q" onClick={() => set(part(w, first))}>Back to your original</button>}
               <button className="b q" disabled={!changed} onClick={() => setDraft({})}>Undo changes</button>
               <button className="b k" disabled={!changed || none || off} onClick={publish}>Publish</button>
@@ -207,7 +210,7 @@ function Phone({ b, w }: { b: Back; w: Which }) {
       </div>
       <figcaption>
         <Seg label="Look of the preview" value={theme} options={[["light", "Light"], ["dark", "Dark"]]} onChange={setTheme} />
-        <span className="meta" aria-live="polite">{!on ? "Switched off." : fits !== null && fits < b.you_count ? `This phone has room for ${fits} of the ${b.you_count} icons.` : moves ? "Tap the phone to call the line. Tap twice and it hurries." : "It stands still."}</span>
+        <span className="meta" aria-live="polite">{!on ? "Hidden. People see the plain page." : fits !== null && fits < b.you_count ? `This phone has room for ${fits} of the ${b.you_count} icons.` : moves ? "Tap the phone to call the line. Tap twice and it hurries." : "It stands still."}</span>
       </figcaption>
     </figure>
   );
