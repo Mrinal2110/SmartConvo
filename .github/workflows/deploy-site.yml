@@ -1,0 +1,37 @@
+name: Deploy public site
+
+# Manual only. The site behind folenzo.com: its own Firebase Hosting site (<project>-web), apart from the admin panel's.
+# For now it holds one page, "Coming soon", and passes nothing on to the server. The public pages (privacy, terms, shared posts)
+# come with the US rules update, as rewrites in site/firebase.json.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "24" }
+      - uses: ./.github/actions/cloud
+      - name: Deploy Firebase Hosting (public site)
+        working-directory: site
+        run: |
+          SITE="$PROJECT-web"
+          fb() { npx -y firebase-tools@15.39.0 "$@" --project "$PROJECT" --non-interactive; }
+          fb hosting:sites:get "$SITE" >/dev/null 2>&1 || fb hosting:sites:create "$SITE"
+          fb target:apply hosting site "$SITE"
+          fb deploy --only hosting:site
+      - name: Check the page, and that nothing of the server answers
+        run: |
+          at="https://$PROJECT-web.web.app"
+          code() { curl -s -o /dev/null -w '%{http_code}' "$at$1"; }
+          test "$(code /)" = 200
+          test "$(code /privacy)" = 404
+          test "$(code /v1/admin/me)" = 404
+          test "$(code /v1/c/search?q=x)" = 404
