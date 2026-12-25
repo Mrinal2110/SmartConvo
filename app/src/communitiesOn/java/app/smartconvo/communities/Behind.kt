@@ -226,7 +226,7 @@ private const val BEHIND_WORDS = 0.35f
 internal class Water : Living() {
     private class Item(val glyph: Glyph, val s: Float, val rot: Float) {
         val half = s * (abs(cos(rot)) + abs(sin(rot))) / 2 + 4
-        var homeX = 0f; var homeY = 0f; var x = 0f; var y = 0f; var vx = 0f; var vy = 0f; var q = 1f
+        var homeX = 0f; var homeY = 0f; var x = 0f; var y = 0f; var vx = 0f; var vy = 0f; var q = -1f // not drawn yet
         val from = android.graphics.Rect()
     }
     private class Ring(val x: Float, val y: Float, var r: Float, val most: Float, var o: Float)
@@ -324,7 +324,7 @@ internal class Water : Living() {
         pen.color = ink; pen.style = Paint.Style.FILL
         for (o in items) {
             val q = if (over(o.x, o.y, o.half - 3)) BEHIND_WORDS else 1f
-            o.q = if (still) q else o.q + (q - o.q) * 0.16f
+            o.q = if (still || o.q < 0) q else o.q + (q - o.q) * 0.16f
             pen.alpha = (255 * ICON_INK * o.q).toInt()
             to.set(o.x - o.half, o.y - o.half, o.x + o.half, o.y + o.half); c.drawBitmap(pic, o.from, to, pen)
         }

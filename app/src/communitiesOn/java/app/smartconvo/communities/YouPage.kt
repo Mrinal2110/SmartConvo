@@ -194,11 +194,10 @@ private fun SelfView(host: CommunitiesHost, me: Profile, onEdit: () -> Unit) {
         Drafts(host)
         Communities(host, me)
         Spacer(Modifier.height(14.dp))
-        Hairline()
         RowsCard(fill = Color.Transparent) {
-        LeadRow(R.drawable.nk_rename, "Edit profile", onClick = onEdit)
-        if (You.unread > 0 || HomeCache.hasActivity) LeadRow(R.drawable.nk_bell, "Activity", You.unread.takeIf { it > 0 }?.let { "$it new" }) { host.open("activity", "") }
-        LeadRow(R.drawable.nk_save, "Saved", last = true) { host.open("saved", "") }
+            LeadRow(R.drawable.nk_rename, "Edit profile", onClick = onEdit)
+            if (You.unread > 0 || HomeCache.hasActivity) LeadRow(R.drawable.nk_bell, "Activity", You.unread.takeIf { it > 0 }?.let { "$it new" }) { host.open("activity", "") }
+            LeadRow(R.drawable.nk_save, "Saved", last = true) { host.open("saved", "") }
         }
         return
     }
