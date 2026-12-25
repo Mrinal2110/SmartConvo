@@ -210,10 +210,10 @@ internal fun Modifier.callsBeam(live: Living?, scroll: ScrollState, near: Float,
 
 private class Kept { var first: List<Hush.Box>? = null; var second = -1f; var third: List<Hush.Box> = emptyList(); var glass: List<Hush.Box> = emptyList() }
 
-/** Draws [live] behind a page, and moves it only while [awake]. */
+/** Draws [live] behind a page, and moves it only while [awake], and only if it [moves] at all. */
 @Composable
-internal fun Behind(live: Living, scroll: ScrollState, hush: Hush, awake: () -> Boolean, modifier: Modifier, sized: suspend (IntSize, Float) -> Unit, draw: (android.graphics.Canvas, Float, List<Hush.Box>, List<Hush.Box>, Boolean) -> Unit) {
-    val still = LocalReduceMotion.current
+internal fun Behind(live: Living, scroll: ScrollState, hush: Hush, awake: () -> Boolean, moves: Boolean, modifier: Modifier, sized: suspend (IntSize, Float) -> Unit, draw: (android.graphics.Canvas, Float, List<Hush.Box>, List<Hush.Box>, Boolean) -> Unit) {
+    val still = LocalReduceMotion.current || !moves
     val up by rememberUpdatedState(awake)
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val size = remember { androidx.compose.runtime.mutableStateOf(IntSize.Zero) }
@@ -247,22 +247,19 @@ internal fun Behind(live: Living, scroll: ScrollState, hush: Hush, awake: () -> 
 
 // ---------- the profile: icons on water ----------
 
-/** How the icons and the beam behind the profile behave, as Bru set them on 25 Dec. */
-private const val ICONS_MOST = 160
-private const val ICON_SIZE = 20f
+/** How the icons and the beam behind the profile behave, as Bru set them on 25 Dec. What the panel can change is in [WaterLook]. */
 private const val BEAM_SPEED = 1.3f
 private const val WAKE = 84f
 private const val PUSH = 1.7f * 2.1f
 private const val SPRING = 0.045f
 private const val TRAIL = 115
-private const val ICON_INK = 0.22f
 private const val BEHIND_WORDS = 0.35f
-private const val SOFT_INK = 0.36f
+private const val SOFT_INK = 0.36f / 0.22f
 private const val SOFT_BLUR = 2.1f
 /** Room round a blurred icon on its sheet. */
 private const val SOFT_ROOM = 4f
 
-internal class Water : Living() {
+internal class Water(val look: WaterLook = WaterLook()) : Living() {
     private class Item(val glyph: Glyph, val s: Float, val rot: Float) {
         val half = s * (abs(cos(rot)) + abs(sin(rot))) / 2 + 4
         var homeX = 0f; var homeY = 0f; var x = 0f; var y = 0f; var vx = 0f; var vy = 0f; var q = -1f // not drawn yet
@@ -289,10 +286,10 @@ internal class Water : Living() {
         val w = px.width / u; val h = px.height / u
         val d = u.coerceAtMost(3f)
         val (list, made, blurred) = withContext(Dispatchers.Default) {
-            val all = POST_ICONS + MORE_ICONS; val bag = ArrayList<Glyph>(); val out = ArrayList<Item>()
-            repeat(ICONS_MOST) {
+            val all = ALL_ICONS.filter { it.key in look.icons }; val bag = ArrayList<Glyph>(); val out = ArrayList<Item>()
+            repeat(look.count) {
                 if (bag.isEmpty()) bag += all.shuffled(rnd) // every icon once before any comes again
-                val o = Item(bag.removeAt(bag.lastIndex), ICON_SIZE * (0.65f + rnd.nextFloat() * 0.7f), (rnd.nextFloat() - 0.5f) * 0.6f)
+                val o = Item(bag.removeAt(bag.lastIndex), look.size * (0.65f + rnd.nextFloat() * 0.7f), (rnd.nextFloat() - 0.5f) * 0.6f)
                 for (n in 0 until 140) {
                     val x = 16 + rnd.nextFloat() * (w - 32); val y = 18 + rnd.nextFloat() * (h - 36)
                     if (x - o.half < 6 || x + o.half > w - 6 || y - o.half < 6 || y + o.half > h - 6 || out.any { abs(it.homeX - x) < it.half + o.half && abs(it.homeY - y) < it.half + o.half }) continue
@@ -332,22 +329,30 @@ internal class Water : Living() {
 
     override fun step() {
         if (items.isEmpty()) return
+        if (look.beam) roam()
+        part()
+    }
+
+    private fun roam() {
         val dx = toX - x; val dy = toY - y; val d = hypot(dx, dy).coerceAtLeast(0.001f)
         if (d < 18) { called = false; fast = false; mark() }
-        val ax = dx / d + edge(28 - x) - edge(x - (wide - 28)); val ay = dy / d + edge(28 - y) - edge(y - (high - 28)); val most = if (fast) 7.2f else 4.2f
+        val ax = dx / d + edge(28 - x) - edge(x - (wide - 28)); val ay = dy / d + edge(28 - y) - edge(y - (high - 28)); val most = (if (fast) 7.2f else 4.2f) * look.speed.coerceAtLeast(1f)
         av += ((turnIn(atan2(ay, ax) - a) * 3.4f).coerceIn(-most, most) - av) * 0.18f; a = turnIn(a + av * STEP)
         // Called, but only circling its mark: it goes straight there.
         if (called && ++steps > 240) { a = atan2(dy, dx); av = 0f }
-        val v = (if (fast) 270 else 120) * BEAM_SPEED * STEP
+        val v = (if (fast) 270 else 120) * BEAM_SPEED * look.speed * STEP
         x = (x + cos(a) * v).coerceIn(3f, wide - 3); y = (y + sin(a) * v).coerceIn(3f, high - 3)
         head = (head + TRAIL - 1) % TRAIL; tx[head] = x; ty[head] = y
+    }
 
-        var tall = 0f
+    /** The icons give way to the beam and to each other, and come back. */
+    private fun part() {
+        var tall = 0f; val push = if (look.beam) PUSH * look.push else 0f
         for (o in items) {
             var sy = (((o.homeY - drift) % high) + high) % high - o.y; if (sy > high / 2) sy -= high; if (sy < -high / 2) sy += high
             o.vx += (o.homeX - o.x) * SPRING; o.vy += sy * SPRING
             val ox = o.x - x; val oy = o.y - y; val d2 = ox * ox + oy * oy
-            if (d2 < WAKE * WAKE && d2 > 0.01f) { val l = sqrt(d2); val f = (1 - l / WAKE).let { it * it } * PUSH; o.vx += ox / l * f; o.vy += oy / l * f }
+            if (d2 < WAKE * WAKE && d2 > 0.01f) { val l = sqrt(d2); val f = (1 - l / WAKE).let { it * it } * push; o.vx += ox / l * f; o.vy += oy / l * f }
             o.vx *= 0.84f; o.vy *= 0.84f; o.x += o.vx; o.y += o.vy
             if (o.y < -o.half) o.y += high + o.half * 2 else if (o.y > high + o.half) o.y -= high + o.half * 2
             if (o.x < -o.half) o.x += wide + o.half * 2 else if (o.x > wide + o.half) o.x -= wide + o.half * 2
@@ -394,14 +399,14 @@ internal class Water : Living() {
         val whole = c.save()
         if (glass.isNotEmpty()) c.clipOutPath(round)
         for (o in items) if (o.g != 2) {
-            pen.alpha = (255 * ICON_INK * o.q).toInt()
+            pen.alpha = (255 * look.ink / 100f * o.q).toInt()
             to.set(o.x - o.half, o.y - o.half, o.x + o.half, o.y + o.half); c.drawBitmap(pic, o.from, to, pen)
         }
         if (!still) {
             pen.style = Paint.Style.STROKE; pen.strokeWidth = 1.1f
             for (r in rings) { pen.alpha = (255 * r.o * 0.3f).toInt(); c.drawCircle(r.x, r.y, r.r, pen) }
             var q = 1f
-            for (i in 1 until TRAIL) {
+            if (look.beam) for (i in 1 until TRAIL) {
                 val p = (head + i - 1) % TRAIL; val n = (head + i) % TRAIL; val l = 1 - i / TRAIL.toFloat()
                 if (i % 4 == 1) q = if (over(tx[p], ty[p], 1f)) BEHIND_WORDS else 1f
                 pen.alpha = (255 * l * l * 0.72f * q).toInt(); pen.strokeWidth = 0.6f + l * 1.9f
@@ -415,14 +420,14 @@ internal class Water : Living() {
         c.save(); c.clipPath(round)
         pen.style = Paint.Style.FILL
         for (o in items) if (o.g != 0) {
-            pen.alpha = (255 * SOFT_INK * (0.3f + 0.7f * o.q)).toInt(); val h = o.half + SOFT_ROOM
+            pen.alpha = (255 * SOFT_INK * look.ink / 100f * (0.3f + 0.7f * o.q)).toInt(); val h = o.half + SOFT_ROOM
             to.set(o.x - h, o.y - h, o.x + h, o.y + h); c.drawBitmap(soft, o.soft, to, pen)
         }
         if (!still) {
             pen.style = Paint.Style.STROKE; pen.strokeWidth = 1.1f
             for (r in rings) { pen.alpha = (255 * r.o * 0.14f).toInt(); c.drawCircle(r.x, r.y, r.r, pen) }
             var i = 1
-            while (i < TRAIL) {
+            while (look.beam && i < TRAIL) {
                 val p = (head + i - 1) % TRAIL; val n = (head + minOf(TRAIL - 1, i + 3)) % TRAIL; val l = 1 - i / TRAIL.toFloat()
                 if (within(tx[p], ty[p], 8f) != 0) {
                     val q = if (over(tx[p], ty[p], 1f)) BEHIND_WORDS else 1f
@@ -439,6 +444,6 @@ internal class Water : Living() {
 /** The icons behind a person's own profile. */
 @Composable
 internal fun WaterBehind(water: Water, scroll: ScrollState, hush: Hush, awake: () -> Boolean, modifier: Modifier = Modifier) {
-    val ink = TextHi.toArgb()
-    Behind(water, scroll, hush, awake, modifier, sized = { s, u -> water.fill(s, u) }) { c, _, words, glass, still -> water.draw(c, ink, words, glass, still) }
+    val ink = water.look.hex ?: TextHi.toArgb()
+    Behind(water, scroll, hush, awake, water.look.moves, modifier, sized = { s, u -> water.fill(s, u) }) { c, _, words, glass, still -> water.draw(c, ink, words, glass, still) }
 }

@@ -1995,7 +1995,7 @@ def app_look(c: Caller = Depends(caller)) -> dict:
     admin = _folenzo_admin(db, c)
     return {"home": config.get("home"), "plan": access.plan(me, admin),
             "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat"),
-            "brand": brand.now()}
+            "backgrounds": config.get("backgrounds"), "brand": brand.now()}
 
 
 def _folenzo_admin(db, c: Caller) -> bool:

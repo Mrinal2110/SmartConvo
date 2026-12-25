@@ -1,4 +1,5 @@
 import { FIRST_ICONS } from "./postIcons";
+import { BACK_ICONS } from "./backIcons";
 import { FIRST as BRAND } from "./brand";
 import type { Alarm, AuditEntry, Capacity, Community, Group, Installs, Match, Person, Publication, RemovalRequest, ReportItem, Settings, Speed, TickRow, UserRow, WaitingFile } from "./types";
 
@@ -199,6 +200,10 @@ const audit: Log[] = [
 ];
 const log = (...a: Parameters<typeof entry>) => audit.unshift(entry(...a));
 
+const BACKS: Settings["backgrounds"] = {
+  you_on: true, you_moves: true, you_count: 160, you_size: 20, you_ink: 22, you_icons: BACK_ICONS.map((x) => x[0]).join(","), you_beam: true, you_speed: 100, you_push: 100, you_tint: "ink", you_hex: "#F5B83D",
+  globe_on: true, globe_moves: true, globe_size: 41, globe_dots: 3800, globe_stars: 300, globe_ink: 72, globe_spin: 100, globe_beams: 3, globe_speed: 100, globe_tint: "ink", globe_hex: "#F5B83D",
+};
 const settings: Settings = {
   moderation: { auto_hide_reports: 5, new_account_days: 30, strict_after_strikes: 2, communities_total: 3,
     limits_new: { publication: 100, note: 10, comment: 20, report: 10 }, limits_old: { publication: 300, note: 30, comment: 60, report: 30 } },
@@ -209,6 +214,7 @@ const settings: Settings = {
   files: { expand_in_space: true, show_opened: true, show_keywords: true, show_top_word: true, show_picture_text: true },
   chat: { text_sp: 14, spotlight: true, source_line: true },
   access: { preview_posts: 20 },
+  backgrounds: BACKS, backgrounds_first: BACKS,
   brand: { ...BRAND, old_name: BRAND.name, old_view: BRAND.view, old_path: BRAND.path, old_word_view: BRAND.word_view, old_word_path: BRAND.word_path },
   legal: { privacy: "# Your own files\nFiles you add to My Space stay on your phone.", terms: "# Using {name}\nUse it lawfully and be kind to other people.", company: "", contact_email: "", law_state: "", effective: "" },
   bounds: { auto_hide_reports: [2, 100], new_account_days: [0, 365], strict_after_strikes: [1, 50], limit: [0, 1000],
@@ -217,6 +223,8 @@ const settings: Settings = {
     corner_dp: [0, 40], desc_lines: [0, 12], card_min_dp: [0, 600], fx_particles: [0, 30], fx_speed: [50, 200], icons_every_ms: [600, 10000], name_hold_s: [3, 60],
     type_lps: [10, 120], type_max_ms: [500, 5000], plane_ms: [300, 3000], plane_close_ms: [0, 3000], hide_btn_ms: [500, 10000],
     row_delay_ms: [0, 120], details_ms: [150, 700], delete_hold_ms: [1000, 3000], tag_drift_s: [6, 30], text_sp: [12, 18],
+    you_count: [20, 200], you_size: [12, 32], you_ink: [8, 35], you_speed: [40, 200], you_push: [0, 200], globe_size: [25, 48], globe_dots: [1500, 5000],
+    globe_stars: [0, 500], globe_ink: [30, 85], globe_spin: [0, 300], globe_beams: [0, 6], globe_speed: [40, 200],
     headline_sp: [16, 28], communities_total: [1, 10], preview_posts: [10, 30] },
   editable: true,
   info: { usage_retention_days: 90, audit_retention_days: 365, removed_hold_days: 30, ga4_forwarding: true, ga4_platforms: ["windows"], platforms: ["android", "ios", "windows"], appcheck_mode: "enforce" },

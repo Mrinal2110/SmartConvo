@@ -119,6 +119,18 @@ summary::-webkit-details-marker{display:none}details .i{transition:transform .16
 .pv.in,.pv.web{display:grid;gap:14px;justify-items:center;padding:24px 16px}.pv.web{justify-items:start;padding:16px}.lk.bigger svg{height:44px}.lk.bigger .wd{height:36px}.lk.bigger b{font-size:30px}
 .go{background:var(--ink);color:var(--sheet);border-radius:10px;min-height:40px;display:grid;place-items:center;font-weight:600;font-size:14px;width:100%;padding:0 10px}.still{width:72px;height:96px;border-radius:8px;background:var(--inset)}
 .swap{display:grid;grid-template-columns:1fr 1fr;gap:10px}.swap>div{display:grid;gap:8px;background:var(--inset);border-radius:10px;padding:12px;overflow:hidden}
+/* backgrounds: the phone stays in view while the settings beside it scroll */
+.backs{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px 44px;align-items:start;margin-top:20px}.backs .row:first-child{border-top:0}.row.sws,.row.wd2{grid-template-columns:minmax(0,1fr) auto}
+.phone{position:sticky;top:20px;display:grid;gap:12px}.phone figcaption{display:grid;gap:8px;justify-items:start}
+.scr{position:relative;height:551px;border-radius:26px;overflow:hidden;box-shadow:0 0 0 1px var(--edge);user-select:none;cursor:pointer;touch-action:manipulation;font-size:12px;line-height:1.4}
+.scr canvas{position:absolute;inset:43px 0 0;width:100%;height:508px}.scr .bar{height:43px;padding:0 16px;display:flex;align-items:center;font-weight:650;font-size:14px}
+.pg0{position:relative;padding:20px 16px;display:grid;gap:4px;justify-items:start}.pg0 .nm{font-size:20px;line-height:1.2;font-weight:650}
+.gl{display:flex;justify-content:space-between;width:100%;margin-top:14px;padding:12px 14px;border-radius:11px;backdrop-filter:blur(2px);border:1px solid rgba(10,10,10,.13);background:linear-gradient(rgba(255,255,255,.62),rgba(255,255,255,.34))}
+.dark .gl{border-color:rgba(255,255,255,.17);background:linear-gradient(rgba(255,255,255,.13),rgba(255,255,255,.045))}.gl p{display:grid}.gl p b{font-size:18px;line-height:1.2}.gl.col{display:grid;gap:2px}
+.pg0 ul{width:100%;margin-top:10px}.pg0 li{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600;font-size:13px}.pg0 li i{width:28px;height:28px;border-radius:50%;border:1px solid currentColor;opacity:.35}
+.backbar{position:sticky;bottom:0;margin-top:28px;padding:12px 0;background:var(--sheet);border-top:1px solid var(--rule)}
+@media(max-width:900px){.backs{grid-template-columns:minmax(0,1fr)}.phone{position:static;width:300px;max-width:100%;margin-inline:auto}.backbar{padding-bottom:8px}.backbar .meta{flex:1 0 100%!important}}
+@media(max-width:560px){.row.wd2{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:780px){.brandform,.looks{grid-template-columns:minmax(0,1fr)}}
 .tile{width:44px;height:44px;border-radius:10px;background:#0a0a0a;color:#fff;display:grid;place-items:center}.tile svg{height:30px;fill:currentColor}
 /* overlays */

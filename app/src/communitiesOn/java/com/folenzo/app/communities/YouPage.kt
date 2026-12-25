@@ -77,10 +77,10 @@ internal fun YouAlone(host: CommunitiesHost) {
             SmallCopy(myName(host), rememberPortrait(You.photo), fade, Modifier.align(Alignment.CenterStart).padding(start = 56.dp, end = 56.dp))
             com.folenzo.app.ui.BarButton(R.drawable.nk_gear, "Settings", Modifier.align(Alignment.CenterEnd)) { host.openSettings() }
         }
-        val water = remember { Water() }; val words = remember { Hush() }; fun awake() = com.folenzo.app.ui.nothingOver()
-        Box(Modifier.fillMaxSize().callsBeam(water, scroll, 36f, ::awake)) {
-            WaterBehind(water, scroll, words, ::awake, Modifier.fillMaxSize())
-            androidx.compose.runtime.CompositionLocalProvider(LocalHush provides words) { YouPage(host, fade, end = BAR_INSET, awake = ::awake) }
+        val behind = BackLook.now().you; val water = remember(behind) { Water(behind) }; val words = remember { Hush() }; fun awake() = com.folenzo.app.ui.nothingOver()
+        Box(Modifier.fillMaxSize().callsBeam(water.takeIf { behind.on && behind.moves }, scroll, 36f, ::awake)) {
+            if (behind.on) WaterBehind(water, scroll, words, ::awake, Modifier.fillMaxSize())
+            androidx.compose.runtime.CompositionLocalProvider(LocalHush provides words.takeIf { behind.on }) { YouPage(host, fade, end = BAR_INSET, awake = ::awake) }
         }
     }
 }

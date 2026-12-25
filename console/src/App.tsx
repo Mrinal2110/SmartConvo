@@ -10,6 +10,7 @@ import { signIn, signOut, watch } from "./lib/firebase";
 import { type Look, savedLook, setLook } from "./lib/theme";
 import type { Me } from "./lib/types";
 import { CapDrawer, Caps, Crowd, Speed } from "./pages/Capacity";
+import { type BackDraft, BackgroundsPage } from "./pages/Backgrounds";
 import { type BrandDraft, BrandPage } from "./pages/Brand";
 import { Codes } from "./pages/Codes";
 import { Communities, CommunityDrawer } from "./pages/Communities";
@@ -41,7 +42,7 @@ const MENU: Section[] = [
   { name: "Content", icon: FileText, pages: [{ id: "posts", name: "Posts" }, { id: "communities", name: "Communities" }, { id: "hashtags", name: "Hashtags" }, { id: "ticks", name: "Ticks" }] },
   { name: "Capacity", icon: Gauge, pages: [{ id: "caps", name: "Caps", admin: true }, { id: "crowd", name: "If more people come", admin: true }, { id: "speed", name: "Speed", admin: true }] },
   { name: "Numbers", icon: ChartColumn, pages: [{ id: "numbers", name: "People" }, { id: "doing", name: "What they do" }, { id: "space", name: "My Space" }] },
-  { name: "App", icon: SlidersHorizontal, pages: [{ id: "controls", name: "App controls", admin: true }, { id: "switches", name: "Switches", admin: true }, { id: "brand", name: "Name and logo", admin: true }, { id: "policies", name: "Policies", admin: true }] },
+  { name: "App", icon: SlidersHorizontal, pages: [{ id: "controls", name: "App controls", admin: true }, { id: "switches", name: "Switches", admin: true }, { id: "brand", name: "Name and logo", admin: true }, { id: "backgrounds", name: "Backgrounds", admin: true }, { id: "policies", name: "Policies", admin: true }] },
   { name: "Records", icon: History, pages: [{ id: "record", name: "Record" }, { id: "staff", name: "Staff", admin: true }] },
 ];
 /** Addresses from before the menu changed. */
@@ -154,11 +155,12 @@ function Shell({ me, admin }: { me: Me; admin: boolean }) {
   const [policy, setPolicy] = useState<PolicyDraft>({});
   const [brand, setBrandDraft] = useState<BrandDraft>({});
   const [writing, setWriting] = useState<Writing>(NOTHING);
+  const [backs, setBacks] = useState<BackDraft>({});
   const [picked, setPicked] = useState<string[]>([]);
   const things = useWaiting().items, waiting = things.length;
   const changes = Object.keys(draft).length;
   const count: globalThis.Record<string, number> = { waiting, ticks: things.filter((w) => w.kind === "tick").length, controls: changes };
-  const unsaved = changes > 0 || !!(writing.text || writing.code || writing.file || writing.given) || Object.values(policy).some((v) => v !== undefined) || Object.keys(brand).length > 0;
+  const unsaved = changes > 0 || !!(writing.text || writing.code || writing.file || writing.given) || Object.values(policy).some((v) => v !== undefined) || Object.keys(brand).length > 0 || Object.keys(backs).length > 0;
   useEffect(() => { document.title = `${page.name} · ${app()} admin panel`; }, [page.name, called]);
   useEffect(() => {
     setMenu(false);
@@ -213,6 +215,7 @@ function Shell({ me, admin }: { me: Me; admin: boolean }) {
           {page.id === "controls" && <Controls draft={draft} setDraft={setDraft} start={at.query.get("group") ?? ""} />}
           {page.id === "switches" && <Switches />}
           {page.id === "brand" && <BrandPage draft={brand} setDraft={setBrandDraft} />}
+          {page.id === "backgrounds" && <BackgroundsPage draft={backs} setDraft={setBacks} />}
           {page.id === "policies" && <Policies draft={policy} setDraft={setPolicy} />}
           {page.id === "record" && <Record />}
           {page.id === "staff" && <Staff />}

@@ -42,6 +42,8 @@ data class HomeLook(
     // 0.9.96: the icons in a code pin's description (Console "Post icons"), and how long the name on the own profile stays.
     val iconsOn: Boolean = true, val iconsEveryMs: Int = 1800, val iconsColors: String = "color",
     val iconSet: String = POST_ICONS.take(24).joinToString(",") { it.key }, val nameHoldS: Int = 7,
+    // The two pictures behind Community (panel: Backgrounds, config/backgrounds).
+    val back: BackLook = BackLook(),
 )
 
 /** Off: everything is open. On: everything after the details, except the first [previewPosts] on Home. */
@@ -498,7 +500,7 @@ object Api {
     private fun lookOf(o: JSONObject): HomeLook {
         val files = o.optJSONObject("files")
         return lookFrom(o.optJSONObject("home"), o.optJSONObject("plan")).copy(
-            motion = motionOf(o.optJSONObject("motion")),
+            motion = motionOf(o.optJSONObject("motion")), back = BackLook.of(o.optJSONObject("backgrounds")),
             showOpened = files?.optBoolean("show_opened", true) ?: true, showFileKeywords = files?.optBoolean("show_keywords", true) ?: true,
         )
     }
