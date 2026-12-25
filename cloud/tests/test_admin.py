@@ -6,6 +6,7 @@ Run:  cd cloud/firebase && firebase emulators:exec --only auth,firestore,storage
 Skipped when the emulators are not running.
 """
 
+import itertools
 import json
 import os
 import time
@@ -82,9 +83,13 @@ def env():
     config.invalidate()
     from smartcloud.admin import routes
     routes.LIMIT.burst, routes.LIMIT.rate = 10_000, 10_000.0  # one test client address for every caller
+    from smartcloud import auth
     from smartcloud.admin_app import app as admin_app
     from smartcloud.app import app
-    return TestClient(admin_app), TestClient(app), backend.get()
+    calls = itertools.count()
+    with pytest.MonkeyPatch.context() as m:  # the limit for one address too: every call comes from an address of its own
+        m.setattr(auth, "address", lambda request: f"test-{next(calls)}")
+        yield TestClient(admin_app), TestClient(app), backend.get()
 
 
 def _make_staff(be, p: Person, role: str):
