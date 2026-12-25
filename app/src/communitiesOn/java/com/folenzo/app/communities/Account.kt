@@ -191,6 +191,7 @@ private val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]{2,}$")
 @Composable
 internal fun SetupScreen(vm: AppViewModel) {
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scroll = rememberScrollState()
     var have by remember { mutableStateOf<com.folenzo.app.ui.FeedDetails?>(null) }
     var values by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -214,7 +215,8 @@ internal fun SetupScreen(vm: AppViewModel) {
             val d = Api.details()
             have = d
             val (first, last) = (vm.displayName.ifEmpty { Folenzo.displayName.orEmpty() }).trim().let { it.substringBefore(' ') to it.substringAfter(' ', "").trim() }
-            values = d.values + mapOf("first_name" to d.values["first_name"].orEmpty().ifEmpty { first }, "last_name" to d.values["last_name"].orEmpty().ifEmpty { last }) + values
+            val country = d.values["country"].orEmpty().ifEmpty { com.folenzo.app.ui.likelyCountry(context) }
+            values = d.values + mapOf("country" to country) + mapOf("first_name" to d.values["first_name"].orEmpty().ifEmpty { first }, "last_name" to d.values["last_name"].orEmpty().ifEmpty { last }) + values
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { error = "Can't reach ${com.folenzo.app.ui.Brand.name} right now. Check your connection." }
     }
     fun set(k: String, v: String) { values = values + (k to v); wrong = wrong - k; error = null }
@@ -239,7 +241,7 @@ internal fun SetupScreen(vm: AppViewModel) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     box("first_name", "First name", Modifier.weight(1f)) { text("first_name", "First name") }
-                    box("last_name", "Last name", Modifier.weight(1f)) { text("last_name", "Last name") }
+                    box("last_name", "Last name", Modifier.weight(1f), note = if (values["last_name"].isNullOrBlank()) "Only one name? Leave it empty." else null) { text("last_name", "Last name") }
                 }
                 values["email"].orEmpty().ifEmpty { Folenzo.email.orEmpty() }.takeIf { it.isNotEmpty() }?.let { mail ->
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -247,10 +249,15 @@ internal fun SetupScreen(vm: AppViewModel) {
                         Text("Not shown to others", fontSize = 12.ds, color = Muted, modifier = Modifier.padding(start = 10.dp))
                     }
                 }
+                Column(Modifier.padding(top = 22.dp)) {
+                    box("country", "Where do you live?", note = "So we follow the rules of your country.") {
+                        com.folenzo.app.ui.Choice("Country", values["country"].orEmpty(), com.folenzo.app.ui.COUNTRIES, labelled = true) { set("country", it) }
+                    }
+                }
                 Text("Choose a username", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(top = 26.dp, bottom = 14.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     val taken = if (username.isNotEmpty() && !handleOk) "Use 3 to 30 small letters, numbers or _" else free?.takeIf { !it.first }?.let { it.second?.replaceFirstChar(Char::uppercase) ?: "This one is taken" }
-                    box("username", "Username", note = taken ?: if (free?.first == true) "This one is free. Others see it." else "Others see this one.") {
+                    box("username", "Username", note = taken ?: if (free?.first == true) "This one is free. Others see it." else if (username.isEmpty()) "Small letters from a to z, numbers or _. Others see it." else "Others see this one.") {
                         KitField(username, { username = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' }.take(30); wrong = wrong - "username" }, "Username", prefix = "@", labelled = true)
                     }
                 }
@@ -267,12 +274,12 @@ internal fun SetupScreen(vm: AppViewModel) {
             }
             if (wrong.isNotEmpty()) { scope.launch { scroll.animateScrollTo(if (wrong.keys.any { it.endsWith("_name") }) 0 else scroll.maxValue) }; return@PillButton }
             scope.work({ busy = it }, { error = it }) {
-                val name = "${values["first_name"].orEmpty().trim()} ${values["last_name"].orEmpty().trim()}"
+                val name = "${values["first_name"].orEmpty().trim()} ${values["last_name"].orEmpty().trim()}".trim()
                 try { Api.setProfile(name, handle) } catch (e: ApiError) {
                     if (e.code == 409) { wrong = mapOf("username" to (e.message ?: "This one is taken")); return@work }
                     throw e
                 }
-                try { Api.saveDetails(com.folenzo.app.ui.DETAILS.associateWith { values[it].orEmpty().trim() }) } catch (e: com.folenzo.app.ui.DetailsProblem) { wrong = e.fields; return@work }
+                try { Api.saveDetails(com.folenzo.app.ui.answers(values)) } catch (e: com.folenzo.app.ui.DetailsProblem) { wrong = e.fields; return@work }
                 runCatching { Api.editBio("", "phone") }
                 com.folenzo.app.ui.PlanGate.details = true
                 vm.updateDisplayName(name)

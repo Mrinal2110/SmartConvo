@@ -190,7 +190,7 @@ CHILD_TEXT = """# Our rule
 # How to tell us
 In the app, open the menu of a post, comment, photo or person, choose Report, then "Harms a child". What you report is hidden while we look at it.
 Without an account, use the page {site}/remove-content.
-If a child is in danger now, call the police first: 911 in the United States.
+If a child is in danger now, call the police first: 911 in the United States, 112 in India.
 
 # What we do
 We take it down, close the account, and report it to the National Center for Missing & Exploited Children (NCMEC) as US law asks. We keep what the authorities may need for one year.

@@ -58,7 +58,7 @@ def row(record, profile: dict, staff_doc: dict | None, known: dict | None = None
         "details_given": bool((profile.get("registration") or {}).get("completed_at")),
         "community": admin or access.allowed(profile, "community", known),
         "came_by": profile.get("came_by"),
-        **{k: v for k, v in grants.person("", profile).items() if k in ("name", "username")},
+        **{k: v for k, v in grants.person("", profile).items() if k in ("name", "username", "place")},
         # My Space, as totals only: the app never sends file names or text.
         "space": {k: sum(int(d.get(k) or 0) for d in (profile.get("space") or {}).values())
                   for k in ("files", "pages", "words", "pictures", "tables", "topics")},

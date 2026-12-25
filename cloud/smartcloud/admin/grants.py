@@ -51,7 +51,7 @@ def admins(db) -> set[str]:
 def person(uid: str, d: dict) -> dict:
     reg = d.get("registration") or {}
     return {"uid": uid, "name": d.get("name") or " ".join(x for x in (reg.get("first_name"), reg.get("last_name")) if x) or "",
-            "username": d.get("username") or "", "created_at": _iso(d.get("created_at")),
+            "username": d.get("username") or "", "place": reg.get("country") or "", "created_at": _iso(d.get("created_at")),
             "details": bool(reg.get("completed_at"))}
 
 
@@ -332,13 +332,16 @@ def installs(days: int = Query(default=30, ge=1, le=90), s: Staff = Depends(admi
     base = os.environ.get("SC_PUBLIC_URL", "").rstrip("/")
     today = _now().date()
     series = {(today - timedelta(days=i)).strftime("%Y%m%d"): 0 for i in reversed(range(days))}
-    total = 0
-    for _, d in everyone(backend.get().db):
+    total, places = 0, {}
+    for u, d in everyone(backend.get().db):
         if not d.get("came_by"):
             continue
         total += 1
+        at = person(u, d)["place"]
+        places[at] = places.get(at, 0) + 1
         day = d["came_at"].astimezone(timezone.utc).strftime("%Y%m%d")
         if day in series:
             series[day] += 1
     return {"code": {"url": base + "/get", "total": total, "in_range": sum(series.values())},
-            "series": [{"day": k, "count": n} for k, n in series.items()]}
+            "series": [{"day": k, "count": n} for k, n in series.items()],
+            "places": [{"place": k, "count": n} for k, n in sorted(places.items(), key=lambda r: (-r[1], r[0]))]}

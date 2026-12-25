@@ -122,7 +122,7 @@ def test_the_one_code(crowd):
     config.invalidate()
     give = lambda p, code: p.c("PUT", "/me/came-by", {"code": code}).json()["came_by"]  # noqa: E731
     look = lambda p: p.c("GET", "/app/look").json()["plan"]["community"]  # noqa: E731
-    details = {"first_name": "Asha", "last_name": "Rao"}
+    details = {"first_name": "Asha", "last_name": "Rao", "country": "India"}
     assert app.c("PUT", "/me/details", details).status_code == 200
     for guess in ("community", "admin", "k" * 40, ""):
         assert give(app, guess) is None
@@ -131,6 +131,7 @@ def test_the_one_code(crowd):
     assert give(app, "plain") == "plain" and give(app, "plain") == "plain" and look(app) is True
     n = boss.get("/installs?days=7").json()
     assert (n["code"]["total"], n["code"]["in_range"]) == (1, 1)
+    assert n["places"] == [{"place": "India", "count": 1}]
     assert len(n["series"]) == 7 and n["series"][-1]["count"] == 1
     _apply(crowd, uids=[app.uid])
     assert look(app) is True

@@ -55,7 +55,7 @@ function Places({ rows }: { rows: Installs["places"] }) {
   const list = all ? rows : rows.slice(0, PLACES);
   return (
     <section>
-      <div className="sh"><h2>Where they are</h2><span className="meta">The city people gave when they signed up</span></div>
+      <div className="sh"><h2>Where they are</h2><span className="meta">The country people gave when they signed up</span></div>
       {rows.length ? <Bars rows={list.map((p) => ({ name: p.place || "Not known yet", value: p.count }))} /> : <Empty>Nobody has installed with the code yet.</Empty>}
       {rows.length > PLACES && <div className="more"><button className="b" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${rows.length}`}</button></div>}
     </section>

@@ -67,13 +67,26 @@ internal object PlanGate {
     fun reset() { gate = false; details = false; previewPosts = 0; ask = false; draft.clear() }
 }
 
-private val LABELS = listOf("first_name" to "First name", "last_name" to "Last name")
+private val LABELS = listOf("first_name" to "First name", "last_name" to "Last name", "country" to "Where do you live?")
 /** The boxes, in the order the server knows them. */
 internal val DETAILS = LABELS.map { it.first }
+/** The answers to "Where do you live?", the same words as the server's (access.py COUNTRIES). */
+internal val COUNTRIES = listOf("United States", "India", "Another country")
 
-/** What is wrong with the boxes, before asking the server. */
+/** What the phone's SIM card or network says, to begin with. The person can change it. */
+internal fun likelyCountry(context: android.content.Context): String {
+    val tel = context.getSystemService(android.content.Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager
+    return countryOf(tel?.simCountryIso.orEmpty().ifEmpty { tel?.networkCountryIso.orEmpty() })
+}
+internal fun countryOf(iso: String): String = when (iso.lowercase()) { "" -> ""; "us" -> COUNTRIES[0]; "in" -> COUNTRIES[1]; else -> COUNTRIES[2] }
+
+/** What goes to the server: the names, and the country only when it is one of the three (an older account has others). */
+internal fun answers(v: Map<String, String>): Map<String, String> =
+    DETAILS.associateWith { v[it].orEmpty().trim() }.filter { (k, x) -> k != "country" || x in COUNTRIES }
+
+/** What is wrong with the boxes, before asking the server. The last name may stay empty: many people have one name. */
 internal fun detailProblems(v: Map<String, String>): Map<String, String> =
-    LABELS.filter { v[it.first].isNullOrBlank() }.associate { (k, name) -> k to "Enter your ${name.lowercase()}" }
+    mapOf("first_name" to "Enter your first name", "country" to "Choose where you live").filterKeys { v[it].isNullOrBlank() }
 
 /**
  * "Open your feed": shows what the sign-in already gave (name and email), and asks only for a name that is missing. The
@@ -82,6 +95,7 @@ internal fun detailProblems(v: Map<String, String>): Map<String, String> =
 @Composable
 internal fun FeedSheet(onClose: () -> Unit, onOpened: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var have by remember { mutableStateOf<FeedDetails?>(null) }
     var editName by remember { mutableStateOf(false) }
     var wrong by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -90,14 +104,18 @@ internal fun FeedSheet(onClose: () -> Unit, onOpened: () -> Unit) {
     var again by remember { mutableIntStateOf(0) }
     LaunchedEffect(again) {
         problem = null
-        try { have = PlanGate.load?.invoke() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {
+        try {
+            have = PlanGate.load?.invoke()
+            val missing = have?.missing.orEmpty()
+            if ("country" in missing && "country" !in PlanGate.draft) likelyCountry(context).takeIf { it.isNotEmpty() }?.let { PlanGate.draft["country"] = it }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {
             problem = "Can't reach ${Brand.name} right now. Check your connection."
         }
     }
     val d = have
     val v = d?.values.orEmpty() + PlanGate.draft
     fun set(k: String, value: String) { PlanGate.draft[k] = value; wrong = wrong - k; problem = null }
-    val shown = DETAILS.filter { d != null && (editName || it in d.missing) }
+    val shown = DETAILS.filter { d != null && (editName && it != "country" || it in d.missing) }
     Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
@@ -120,7 +138,8 @@ internal fun FeedSheet(onClose: () -> Unit, onOpened: () -> Unit) {
             Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 LABELS.filter { it.first in shown }.forEach { (k, label) ->
                     Column {
-                        KitField(v[k].orEmpty(), { set(k, it.take(40)) }, label, keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
+                        if (k == "country") Choice(label, v[k].orEmpty(), COUNTRIES) { set(k, it) }
+                        else KitField(v[k].orEmpty(), { set(k, it.take(40)) }, label, keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
                         wrong[k]?.let { Text(it, fontSize = 12.ds, color = Danger, modifier = Modifier.padding(start = 4.dp, top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
                     }
                 }
@@ -133,17 +152,17 @@ internal fun FeedSheet(onClose: () -> Unit, onOpened: () -> Unit) {
         if (d == null) { if (problem != null) PillButton("Try again", modifier = Modifier.fillMaxWidth()) { again++ } }
         else PillButton("Open feed", modifier = Modifier.fillMaxWidth(), visual = 44.dp, enabled = !busy, busy = busy) {
             wrong = detailProblems(v)
-            if (wrong.isNotEmpty()) editName = true
+            if ("first_name" in wrong) editName = true
             val send = PlanGate.send
             if (wrong.isNotEmpty() || send == null) return@PillButton
             busy = true; problem = null
             scope.launch {
                 try {
-                    send(LABELS.associate { (k, _) -> k to v[k].orEmpty().trim() })
+                    send(answers(v))
                     PlanGate.details = true; PlanGate.draft.clear()
                     onOpened()
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (e: DetailsProblem) { wrong = e.fields; editName = true }
+                catch (e: DetailsProblem) { wrong = e.fields; if (e.fields.keys.any { it != "country" }) editName = true }
                 catch (_: Exception) { problem = "Couldn't save your details. Check your connection and try again." }
                 busy = false
             }

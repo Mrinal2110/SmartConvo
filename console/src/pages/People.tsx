@@ -36,7 +36,7 @@ function Directory({ start }: { start: string }) {
       <Loaded q={list}>
         {rows.length ? <>
           <table className="stack">
-            <thead><tr><th>Name</th><th>Place</th><th>Joined</th><th className="n">Files</th></tr></thead>
+            <thead><tr><th>Name</th><th>Country</th><th>Joined</th><th className="n">Files</th></tr></thead>
             <tbody>{rows.map((u) => (
               <tr key={u.uid} className={u.disabled ? "off" : ""}>
                 <td><button className="link" onClick={() => open({ kind: "person", uid: u.uid })}>{whoIs(u)}</button> {u.role && <span className="meta">{u.role === "admin" ? "Admin" : "Moderator"}</span>}<br />
@@ -87,7 +87,7 @@ export function PersonDrawer({ uid, onClose }: { uid: string; onClose: () => voi
         <div><h3 style={{ marginBottom: 10 }}>Details they registered with</h3><KV rows={[
           ["Email", seen.email ?? (u.email_masked ? <>{u.email_masked} <button className="link" onClick={() => reveal("email")}>Show</button></> : "None")],
           !!u.registration?.mobile_masked && ["Mobile", seen.mobile ?? <>{u.registration.mobile_masked} <button className="link" onClick={() => reveal("mobile")}>Show</button></>],
-          ["Place", place || "Not given yet"], ["Joined", when(u.created_at)],
+          ["Country", place || "Not given yet"], ["Joined", when(u.created_at)],
           u.came_by !== undefined && ["Came by", u.came_by ? "QR code" : "Another way"],
           ["Signs in with", u.providers.map((p) => SIGN_IN[p] ?? p).join(", ") || "–"],
           ["App", phone ? `${PLATFORM_LABEL[phone[0] as Platform]} ${phone[1]?.app_version ?? ""}, ${when(phone[1]?.last_seen)}` : "Doesn’t share usage"],

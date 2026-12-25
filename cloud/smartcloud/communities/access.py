@@ -13,6 +13,7 @@ My Space, the account and a person's own things always work. The server refuses,
 import threading
 import time
 from datetime import timedelta
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -23,10 +24,10 @@ from .api import Caller, _folenzo_admin, _fs, _now, _profile, caller
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
-FIELDS = ("first_name", "last_name")
-# The first launch is in the US only (Bru, 25 Dec), so the country isn't asked. When another country opens, the question comes
-# back here. No city, state or mobile number: nothing in the app needs them.
-COUNTRY = "United States"
+FIELDS = ("first_name", "last_name", "country")
+# The public launch is US first, and friends in India test it too (Bru, 25 Dec): the country decides which rules a person has.
+# Older accounts may have another country's name. No city, state or mobile number: nothing in the app needs them.
+COUNTRIES = ("United States", "India", "Another country")
 
 
 # ---------------------------------------------------------------- the details
@@ -35,9 +36,9 @@ def problems(d: dict) -> dict[str, str]:
     """What is still missing or wrong, by field, in words the panel can show under the box."""
     out = {}
     if not d.get("first_name"):
-        out["first_name"] = "Enter your first name"
-    if not d.get("last_name"):
-        out["last_name"] = "Enter your last name"
+        out["first_name"] = "Enter your first name"  # the last name may stay empty: many people have one name
+    if not d.get("country"):
+        out["country"] = "Choose where you live"
     return out
 
 
@@ -49,7 +50,7 @@ def register(db, c: Caller, me: dict) -> dict:
         return have
     _profile(db, c.uid)  # when the account was made; Console lists people by it
     first, _, last = " ".join((c.name or me.get("name") or "").split()).partition(" ")
-    data = {"first_name": first[:40], "last_name": last[:40], "email": c.email, "country": COUNTRY,
+    data = {"first_name": first[:40], "last_name": last[:40], "email": c.email,
             "source": c.provider, "created_at": _now(), "completed_at": None}
     db.collection("users").document(c.uid).set({"registration": data}, merge=True)
     return data
@@ -70,6 +71,7 @@ class DetailsIn(BaseModel):
     """Only the fields sent change, so the panel can ask for just what is missing."""
     first_name: str | None = Field(default=None, max_length=40)
     last_name: str | None = Field(default=None, max_length=40)
+    country: Literal[COUNTRIES] | None = None
 
 
 @router.put("/me/details")
@@ -81,8 +83,8 @@ def set_details(body: DetailsIn, c: Caller = Depends(caller)) -> dict:
     d = dict(register(db, c, me))
     d.update({k: " ".join(v.split()) for k, v in body.model_dump(exclude_none=True).items()})
     wrong = problems(d)
-    for k in FIELDS:
-        if k not in wrong and (rules.abusive(d[k]) or not any(ch.isalpha() for ch in d[k])):
+    for k in ("first_name", "last_name"):
+        if k not in wrong and d.get(k) and (rules.abusive(d[k]) or not any(ch.isalpha() for ch in d[k])):
             wrong[k] = "Check this one"
     if wrong:
         raise HTTPException(422, detail={"code": "details", "message": next(iter(wrong.values())), "fields": wrong})
@@ -90,7 +92,7 @@ def set_details(body: DetailsIn, c: Caller = Depends(caller)) -> dict:
     d.update(completed_at=d.get("completed_at") or now, updated_at=now)
     patch = {"registration": d}
     if not me.get("name"):  # the name others see, until the person writes another in their profile
-        patch["name"] = f"{d['first_name']} {d['last_name']}"
+        patch["name"] = f"{d['first_name']} {d.get('last_name') or ''}".strip()
     ref.set(patch, merge=True)
     if "name" in patch:
         from . import ownpage

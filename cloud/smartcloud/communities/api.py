@@ -36,6 +36,7 @@ NOTE_MAX = 600
 # accounts made this minute could take down any post.
 URGENT = ("intimate", "minor")  # looked at first, within 48 hours (Take It Down Act), and hidden while it waits
 URGENT_HOURS = 48
+URGENT_HOURS_INDIA = 2  # for somebody in India who reports a nude or sexual picture (IT Rules, 3(2)(b), since 20 Feb 2026)
 EVIDENCE_DAYS = 365       # what was taken down for harming a child is kept this long for the authorities (18 U.S.C. 2258A)
 REPORTER_DAYS = 7  # also for break-out alarms (alarms.py)
 REPLY_MAX = 2000
@@ -1234,7 +1235,7 @@ def alert(txn, db, uids: list[str], item_id: str, kind: str, community_id: str, 
 
 
 def tell_staff(db, item_id: str) -> None:
-    """Rings the phones of the admins and moderators: something waits in the panel that has to be decided within 48 hours."""
+    """Rings the phones of the admins and moderators: something waits in the panel that has to be decided within hours."""
     uids = [s.id for s in db.collection("staff").limit(200).stream()
             if (d := s.to_dict() or {}).get("active") and d.get("role") in ("admin", "moderator")][:20]
     if uids:
@@ -1580,6 +1581,8 @@ def report(body: ReportIn, c: Caller = Depends(full_account)) -> dict:
     me = _profile(db, c.uid)
     counts = _now() - me["created_at"] >= timedelta(days=REPORTER_DAYS)
     urgent = body.reason in URGENT
+    fast = body.reason == "intimate" and (me.get("registration") or {}).get("country") == "India"
+    hours = URGENT_HOURS_INDIA if fast else URGENT_HOURS
     limit = _limit_for(me, "report")
     counter = _counter_ref(db, c.uid, "report")
     rref = db.collection("reports").document(hashlib.sha256(f"{c.uid}:{body.target}:{target_id}".encode()).hexdigest()[:40])
@@ -1596,7 +1599,7 @@ def report(body: ReportIn, c: Caller = Depends(full_account)) -> dict:
         now = _now()
         txn.set(rref, {"reporter_uid": c.uid, "target": body.target, "target_id": target_id, "reason": body.reason,
                        "detail": body.detail, "status": "open", "created_at": now,
-                       **({"urgent": True, "due_at": now + timedelta(hours=URGENT_HOURS)} if urgent else {})})
+                       **({"urgent": True, "due_at": now + timedelta(hours=hours)} if urgent else {})})
         if person:  # staff decide about a person; nothing is hidden by itself
             return {"ok": True}
         prefix = "photo_reports" if photo else "reports"
