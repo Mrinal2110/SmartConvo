@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
@@ -250,7 +251,7 @@ class CommunityShotTest {
         org.junit.Assert.assertEquals("3 new comments on Tides", noticeText(n("new_comment", 3)))
         org.junit.Assert.assertEquals("Someone answered you on Tides", noticeText(n("comment_reply")))
         org.junit.Assert.assertEquals("read" to "p1|1|f1-b4", noticeTarget(n("comment_reply")))
-        org.junit.Assert.assertEquals("You have 3 new subscribers", noticeText(n("new_follower", 3)))
+        org.junit.Assert.assertEquals("3 people subscribed to you", noticeText(n("new_follower", 3)))
         org.junit.Assert.assertNull(noticeTarget(n("note_reply")))
     }
     /** Six numbers leave the phone and nothing else, once for each change; no word of a file is kept outside the library. */
@@ -285,10 +286,10 @@ class CommunityShotTest {
     /** Two steps, what is missing is said in words, and what is sent. */
     @Test fun n01NewCommunity() {
         var sent: JSONObject? = null
-        Api.fake = { m, p, b -> if (m == "POST" && p == "/communities") { sent = b; JSONObject().put("community", community) } else answer(m, p) }
+        Api.fake = { m, p, b -> if (m == "POST" && p == "/communities") { sent = b; JSONObject().put("community", community) } else if (p.startsWith("/community-names")) JSONObject().put("state", "free") else answer(m, p) }
         shot("n01-new-community", dark = false) { CreatePage(host) }
-        tap("Next"); rule.onNodeWithText("Give it a name first").assertExists()
-        rule.onNodeWithContentDescription("Name").performTextInput("Lake Road Residents")
+        rule.onNodeWithText("Next").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Name").performTextInput("Lake Road Residents"); settle(); rule.onNodeWithText("This name is free.").assertExists()
         tap("Residents"); rule.onRoot().captureRoboImage("build/screens/n01-new-community.png"); tap("Next")
         tap("Staff"); tap("Create"); rule.onNodeWithText("Tick the promise first").assertExists(); org.junit.Assert.assertNull(sent)
         rule.onNodeWithText("I'll post only", substring = true).performClick(); settle()
@@ -338,7 +339,7 @@ class CommunityShotTest {
     @Test fun f02FilesDark() = files("f02-files-dark", dark = true, allow = true)
     @Test fun f03FilesOnlineOnly() { files("f03-files-online-only", dark = false, allow = false); rule.onNodeWithText("Download").assertDoesNotExist() }
     @Test fun f04SavedFile() = shot("f04-saved-file", dark = false) { SpaceFilePage(host, "p1|0") }
-    @Test fun f05MySpace() { Saves.use("a"); shot("f05-my-space", dark = false) { com.folenzo.app.ui.SpaceScreen(vm) {} }; rule.onNodeWithText("The Little Prince").assertExists() }
+    @Test fun f05MySpace() { Saves.use("a"); shot("f05-my-space", dark = false) { com.folenzo.app.ui.SpaceScreen(vm) {} }; tap("Bookmarks"); rule.onNodeWithText("The Little Prince").assertExists() }
     @Test fun f05MySpaceDark() { Saves.use("a"); shot("f05-my-space-dark", dark = true) { com.folenzo.app.ui.SpaceScreen(vm) {} } }
     @Test fun r21Saved() { Saves.use("a"); shot("r21-saved", dark = false) { SavedPage(host) } }
     @Test fun r22Inbox() = shot("r22-inbox", dark = false) { ActivityPage(host) }

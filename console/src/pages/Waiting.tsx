@@ -152,7 +152,7 @@ export function Waiting({ picked, setPicked }: { picked: string[]; setPicked: (i
   return (
     <>
       <Head title={!all.ready ? "Waiting" : n ? <><mark>{plural(n, "thing")}</mark> waiting for you</> : "Nothing is waiting"}
-        sub={<>{soon ? `Start with the ${soon > 1 ? `${soon} things` : "one thing"} at the top: decide ${soon > 1 ? "them" : "it"} within 48 hours.` : alarms ? `Start with the ${alarms > 1 ? `${alarms} alarms` : "alarm"}: posted code tried to leave its box.` : n ? "Oldest first in each kind. Tap a line to see more before you decide." : "New reports, files and requests show up here."}{paused && <> <mark>{paused}</mark></>}</>} />
+        sub={<>{soon ? `Start with the ${soon > 1 ? `${soon} things` : "one thing"} at the top: decide ${soon > 1 ? "them" : "it"} before the time runs out.` : alarms ? `Start with the ${alarms > 1 ? `${alarms} alarms` : "alarm"}: posted code tried to leave its box.` : n ? "Oldest first in each kind. Tap a line to see more before you decide." : "New reports, files and requests show up here."}{paused && <> <mark>{paused}</mark></>}</>} />
       {admin && <Strip />}
       <Loaded q={all}>
         {!n ? <Empty>You are up to date.</Empty> : <>

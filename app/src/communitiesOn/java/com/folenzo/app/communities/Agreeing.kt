@@ -148,7 +148,9 @@ internal fun AgreeFirst(uid: String, content: @Composable () -> Unit) {
     LaunchedEffect(uid) {
         try {
             if (Agreed.ticked) Agreed.send(uid, adult = true, terms = true) else Agreed.ask(uid)
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {
+            error = "Can't reach ${Brand.name} right now. Check your connection and try again."
+        }
         asking = false
     }
     when {

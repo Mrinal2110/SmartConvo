@@ -1,4 +1,5 @@
-export type Role = "admin" | "moderator";
+/** A writer only posts, in the app's own communities. */
+export type Role = "admin" | "moderator" | "writer";
 export type Me = { uid: string; email: string; name: string; role: Role; brand?: Brand };
 export type Platform = "android" | "ios" | "windows";
 
@@ -148,7 +149,7 @@ export type Home = {
   hide_head: boolean; hide_after_dp: number; show_again_dp: number;
   keyword_chips: boolean; edge_dots: boolean; lit_by: "visible" | "top"; led_colours: boolean; chip_sp: number; chip_opacity: number; chip_lit_scale: number;
   side_dp: number; gap_dp: number; card_pad_dp: number; corner_dp: number; headline_sp: number; desc_lines: number; card_min_dp: number;
-  focus_border: boolean; show_source: boolean; show_date: boolean; show_verified: boolean; show_pinned: boolean; show_type_tag: boolean;
+  focus_border: boolean; show_source: boolean; show_date: boolean; show_verified: boolean; show_pinned: boolean; hashtag_filter: boolean; show_type_tag: boolean;
   show_file_size: boolean; show_reason: boolean; mark_keywords: boolean;
   show_bookmark: boolean; show_counts: boolean; show_char_count: boolean; show_end: boolean;
   post_box: "lines" | "boxes";
@@ -232,10 +233,9 @@ export type Audience = {
 };
 
 export type OfficialCommunity = { id: string; handle: string; name: string; description: string; kind: string; verified: boolean; followers: number; publications: number };
-export type OfficialPost = { id: string; title: string; kind: "file" | "text"; status: string; category?: string; published_at: string | null; created_at?: string | null; mime?: string; hashtags?: string[] };
-export type OfficialItem = { community: OfficialCommunity; publications: OfficialPost[] };
-/** The admin's own page, for posting as themselves. No username: they have to choose one in the app first. */
-export type Official = { items: OfficialItem[]; me: { name: string; username: string; publications: OfficialPost[] } | null };
+export type OfficialPost = { id: string; title: string; kind: "file" | "text"; status: string; category?: string; published_at: string | null; created_at?: string | null; mime?: string; hashtags?: string[]; community_name?: string | null; community_handle?: string | null; personal?: boolean };
+/** The app's own communities, and the admin's own page for posting as themselves. No username: they have to choose one in the app first. */
+export type Official = { items: OfficialCommunity[]; me: { name: string; username: string } | null };
 
 /** A person and the tick: what they wrote when they applied, or since when they have it. Admins always do. */
 export type TickRow = {

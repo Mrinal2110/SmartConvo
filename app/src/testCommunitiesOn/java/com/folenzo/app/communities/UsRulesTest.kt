@@ -49,6 +49,8 @@ class UsRulesTest {
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private val calls = java.util.Collections.synchronizedList(mutableListOf<Pair<String, JSONObject?>>())
     private val blocked = java.util.Collections.synchronizedList(mutableListOf("noise_bot" to "Deals Daily"))
+    @Volatile private var first = "Maya"
+    @Volatile private var last = "Collins"
     @Volatile private var record = JSONObject().put("agreed", false).put("under_age", false)
 
     private fun people(all: List<Pair<String, String>>) =
@@ -64,7 +66,7 @@ class UsRulesTest {
             path == "/me/blocks" -> people(blocked)
             path.startsWith("/me/blocks/find") -> people(listOf("rick_harlan" to "Rick Harlan", "ricky_t" to "Ricky Tran"))
             path == "/people/rick_harlan/block" -> { blocked.add(0, "rick_harlan" to "Rick Harlan"); people(blocked) }
-            path == "/me/details" -> JSONObject().put("first_name", "Maya").put("last_name", "Collins").put("email", "maya.collins@example.com").put("missing", JSONArray()).put("complete", false)
+            path == "/me/details" -> JSONObject().put("first_name", first).put("last_name", last).put("country", "").put("email", "maya.collins@example.com").put("missing", JSONArray().put("country")).put("complete", false)
             path.startsWith("/usernames/") -> JSONObject().put("available", true)
             path.contains("/discussions") -> JSONObject().put("items", JSONArray()
                 .put(comment("d1", "@jo_reads", "The part about tides is wrong, I think.", false)).put(comment("d2", "@maya_c", "Thanks, I'll check it.", true)))
@@ -160,9 +162,36 @@ class UsRulesTest {
     @Test fun onlyANameAndAUsernameAreAsked() {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
         show { SetupScreen(vm) }
-        listOf("Country", "State", "City", "Mobile").forEach { rule.onAllNodesWithText(it, substring = true).assertCountEquals(0) }
+        listOf("State", "City", "Mobile").forEach { rule.onAllNodesWithText(it, substring = true).assertCountEquals(0) }
         rule.onNodeWithText("Save and pick hashtags").assertExists()
-        type("Username", "maya_c"); picture("us-4-your-details")
+        type("Username", "maya_c")
+        rule.onNodeWithText("Save and pick hashtags").performClick(); settle()
+        rule.onNodeWithText("Choose where you live").assertExists() // a phone without a SIM card suggests nothing
+        assertTrue(calls.none { it.first.startsWith("PUT") })
+        rule.onNode(hasLabel("Choose Country")).performClick(); settle(); rule.onNodeWithText("United States").performClick(); settle()
+        picture("us-4-your-details")
+    }
+
+    @Test fun aFriendInIndiaWithOneNameJoins() {
+        first = "\u092a\u094d\u0930\u093f\u092f\u093e"; last = ""
+        org.robolectric.Shadows.shadowOf(context.getSystemService(android.telephony.TelephonyManager::class.java)).setSimCountryIso("in")
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        show { SetupScreen(vm) }
+        rule.onNodeWithText("India").assertExists(); rule.onNodeWithText("Only one name? Leave it empty.").assertExists()
+        type("Username", "priya_in"); picture("us-11-india-one-name")
+        rule.onNodeWithText("Save and pick hashtags").performClick(); settle()
+        assertEquals(first, calls.first { it.first == "PUT /me/profile" }.second!!.getString("name"))
+        val sent = calls.first { it.first == "PUT /me/details" }.second!!
+        assertEquals("India", sent.getString("country")); assertEquals("", sent.getString("last_name"))
+    }
+
+    @Test fun thePhonesSimSuggestsTheCountry() =
+        assertEquals(listOf("United States", "India", "Another country", ""), listOf("us", "IN", "gb", "").map { com.folenzo.app.ui.countryOf(it) })
+
+    @Test fun aDayIsTheDayWhereThePersonIs() { // 20:00 in London on the 24th is already the 25th in India
+        val at = java.time.Instant.parse("2026-12-24T20:00:00Z").toEpochMilli(); val now = java.time.Instant.parse("2026-12-25T06:00:00Z").toEpochMilli()
+        assertEquals("Today", com.folenzo.app.ui.sayDay(at, now, java.time.ZoneId.of("Asia/Kolkata")))
+        assertEquals("Yesterday", com.folenzo.app.ui.sayDay(at, now, java.time.ZoneId.of("America/Chicago")))
     }
 
     @Test fun blockingInSettings() {

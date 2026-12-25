@@ -38,9 +38,9 @@ export function ReportDrawer({ r, onClose }: { r: ReportItem; onClose: () => voi
   );
 }
 
-/** The law gives 48 hours for a nude or sexual picture shown without agreement. */
+/** The law gives 48 hours for a nude or sexual picture shown without agreement, and 2 hours when somebody in India complains. */
 function Hours({ due }: { due: string }) {
-  return <p><mark>{left(due)}</mark> <span className="meta">Decide by {new Date(due).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. It must be down within 48 hours if the report is right.</span></p>;
+  return <p><mark>{left(due)}</mark> <span className="meta">Decide by {new Date(due).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. It must be down by then if the report is right.</span></p>;
 }
 
 export const ASKED: Record<RemovalRequest["kind"], string> = {

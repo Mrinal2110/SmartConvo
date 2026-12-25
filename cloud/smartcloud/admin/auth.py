@@ -19,7 +19,8 @@ from fastapi import Depends, Header, HTTPException
 
 from ..communities import backend
 
-ROLES = ("admin", "moderator")
+ROLES = ("admin", "moderator", "writer")
+MODERATORS = ("admin", "moderator")  # a writer (Bru, 25 Dec) only posts in folenzo's own communities: see official.py
 SESSION_HOURS = 12
 FRESH_MINUTES = 10
 # Google only in production. The emulator tests sign in through the Auth emulator's fake Google provider.
@@ -67,8 +68,8 @@ def too_old(auth_time: float) -> bool:
 
 
 def staff(*allowed: str, fresh: bool = False):
-    roles = allowed or ROLES
-    assert all(r in ROLES for r in roles)
+    roles = allowed
+    assert roles and all(r in ROLES for r in roles)
 
     def dep(authorization: str | None = Header(default=None)) -> Staff:
         claims = _verify(authorization)
@@ -84,7 +85,9 @@ def staff(*allowed: str, fresh: bool = False):
     return dep
 
 
-any_staff = staff()
+signed_staff = staff(*ROLES)  # a writer too: only for what everyone who posts needs
+any_staff = staff(*MODERATORS)
+posters = staff("admin", "writer")
 admin_only = staff("admin")
 admin_fresh = staff("admin", fresh=True)
 
@@ -104,4 +107,4 @@ def scheduler_job(authorization: str | None = Header(default=None)) -> None:
         raise HTTPException(403, "not allowed")
 
 
-__all__ = ["Staff", "staff", "any_staff", "admin_only", "admin_fresh", "scheduler_job", "Depends"]
+__all__ = ["Staff", "staff", "signed_staff", "any_staff", "posters", "admin_only", "admin_fresh", "scheduler_job", "Depends"]

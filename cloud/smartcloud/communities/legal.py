@@ -26,7 +26,7 @@ Files you add to My Space stay on your phone, and so does their text. We don't h
 
 # Your details
 When you sign in, Google gives us your name and email. We don't use your Google photo. You check your first and last name and choose a username.
-We don't ask for your phone number, your city or your state, and we don't read your phone's location.
+You say which country you live in, so we know which rules apply. Your phone suggests the answer from its SIM card. We don't ask for your phone number, your city or your state, and we don't read your phone's location.
 We keep which version of these pages you agreed to, and when.
 Other people in {name} never see your email.
 
@@ -52,7 +52,7 @@ To run the app, show you posts for your hashtags, answer you, and keep people sa
 # Who sees it
 People in {name} see your name, username, photo, profile and posts. Someone you subscribe to can see your name and that you subscribed. So can the owner of a community you subscribe to.
 A few people who run {name} can see your details when their work needs it. Opening a full email address is recorded.
-Google runs the sign-in, the servers, the notifications and the crash reports for us. Our servers are in the United States.
+Google runs the sign-in, the servers, the notifications and the crash reports for us. Our servers are in the United States, so your details are kept there wherever you live.
 We share details with the authorities when the law asks for it. When something harms a child, we report it to the National Center for Missing & Exploited Children.
 
 # How long we keep it
@@ -72,7 +72,7 @@ Some browsers send a "Do Not Track" signal. We don't follow people across other 
 If we change this policy in a way that matters, we tell you in the app before it takes effect. The date at the top says which version you are reading.
 
 # Contact
-Write to {company} at {contact_email} with a question or a complaint. We answer within 30 days."""
+Write to {company} at {contact_email} with a question or a complaint. We answer within 30 days, and sooner in India, as the terms say."""
 
 TERMS = """# Using {name}
 These terms are an agreement between you and {company}, who runs {name}. You agree to them when you tick the box as you sign up. They take effect on {effective}. If you don't agree, please don't use {name}.
@@ -123,6 +123,9 @@ You can delete your account at any time in Settings. We may stop {name}, or a pa
 
 # Changes
 We tell you in the app before these terms change in a way that matters. If you go on using {name} after that, you agree to the new terms.
+
+# If you live in India
+For a complaint, write to our grievance contact for India: {company}, {contact_email}. We confirm it within 24 hours and settle it within 7 days, or sooner where Indian law asks for it.
 
 # Law
 These terms follow the law of {law_state} and of the United States. The courts of {law_state} decide a dispute, unless the law where you live says otherwise.

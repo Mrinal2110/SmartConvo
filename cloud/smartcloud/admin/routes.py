@@ -16,7 +16,7 @@ from ..communities import ticks as tick_store
 from ..communities.api import ID, KIND_PATTERN, MAX_FILES, ModerateIn, apply_moderation, all_paths
 from ..communities.usage import GA4_ID, GA4_PLATFORMS, GA4_SECRET, PLATFORMS, RETENTION_DAYS
 from . import analytics, audience, capacity, demo, grants, official, safety, ticks, users
-from .auth import Staff, admin_fresh, admin_only, any_staff, scheduler_job
+from .auth import MODERATORS, Staff, admin_fresh, admin_only, any_staff, scheduler_job, signed_staff
 
 LIMIT = RateLimiter(per_minute=120, burst=40)  # per client address; staff are few, this only stops runaway loops
 router = APIRouter(prefix="/v1/admin", dependencies=[Depends(require_app), Depends(limiter(LIMIT))])
@@ -59,7 +59,7 @@ def _cursor(q, col: str, cursor: str | None):
 # ------------------------------------------------------------------ me
 
 @router.get("/me")
-def me(s: Staff = Depends(any_staff)) -> dict:
+def me(s: Staff = Depends(signed_staff)) -> dict:
     return {"uid": s.uid, "email": s.email, "name": s.name, "role": s.role, "brand": brand.now()}
 
 
@@ -307,8 +307,9 @@ def library_communities(status: str | None = Query(default=None, pattern="^(acti
                         q: str | None = Query(default=None, max_length=60),
                         tick: str | None = Query(default=None, pattern="^(asked|verified)$"),
                         cursor: str | None = Query(default=None, max_length=40),
+                        ours: bool = Query(default=False),
                         s: Staff = Depends(any_staff)) -> dict:
-    """tick=asked: the owner said who they are and nobody has decided yet. q: the start of any word of the name, or the handle."""
+    """ours: only folenzo's own, made in the panel. tick=asked: the owner said who they are and nobody has decided yet. q: the start of any word of the name, or the handle."""
     db = backend.get().db
     fs = _fs()
     query = db.collection("communities")
@@ -320,7 +321,7 @@ def library_communities(status: str | None = Query(default=None, pattern="^(acti
         asked = {x.id for x in db.collection("community_checks").stream() if not (x.to_dict() or {}).get("later_at")}
 
     def fits(i: str, d: dict) -> bool:
-        return not d.get("personal") and (tick != "asked" or (i in asked and not d.get("verified"))) and (tick != "verified" or bool(d.get("verified"))) \
+        return not d.get("personal") and (not ours or d.get("owner_uid") == official.OFFICIAL_UID) and (tick != "asked" or (i in asked and not d.get("verified"))) and (tick != "verified" or bool(d.get("verified"))) \
             and (not q or _starts(q, d.get("name"), d.get("handle")))
     rows, more = _page(query, "communities", cursor, fits)
     owners = _names(db, [d.get("owner_uid") for _, d in rows])
@@ -581,7 +582,7 @@ def list_staff(s: Staff = Depends(admin_only)) -> dict:
 
 class GrantIn(BaseModel):
     email: str = Field(min_length=3, max_length=200)
-    role: str = Field(pattern="^(admin|moderator)$")
+    role: str = Field(pattern="^(admin|moderator|writer)$")
 
 
 def set_role(uid: str, role: str | None) -> None:
@@ -593,7 +594,7 @@ def set_role(uid: str, role: str | None) -> None:
     claims.pop("role", None)
     claims.pop("moderator", None)
     if role:
-        claims.update({"role": role, "moderator": True})
+        claims.update({"role": role, **({"moderator": True} if role in MODERATORS else {})})
     auth.set_custom_user_claims(uid, claims or None, app=be.app)
     if not role:
         auth.revoke_refresh_tokens(uid, app=be.app)
@@ -768,7 +769,7 @@ def admin_hashtag(tag_id: str, body: HashtagIn, s: Staff = Depends(admin_only)) 
 
 
 @router.get("/hashtags/list")
-def whole_list(s: Staff = Depends(any_staff)) -> dict:
+def whole_list(s: Staff = Depends(signed_staff)) -> dict:
     """Every hashtag of the list by group, with or without posts: to search while posting, and to choose a group."""
     from ..communities import hashtags, tagstore
     db = backend.get().db

@@ -895,7 +895,7 @@ object Api {
     private fun detailsOf(o: JSONObject): com.folenzo.app.ui.FeedDetails {
         fun list(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
         return com.folenzo.app.ui.FeedDetails(
-            listOf("first_name", "last_name", "email").associateWith { o.str(it).orEmpty() },
+            listOf("first_name", "last_name", "country", "email").associateWith { o.str(it).orEmpty() },
             list("missing"), o.optBoolean("complete"),
         )
     }

@@ -177,7 +177,7 @@ class NewPostTest {
         show(dark = true); page()
         NewPost.add(file("Shop opening notes.txt", notes)); wait(15); read(); shot("dark")
         // Nothing in the list fits a note like this, so none is guessed ("opening" once gave #Chess) and the person adds one.
-        assertEquals(emptyList<String>(), NewPost.tags); rule.onNodeWithText("Add at least one, so people can find it.").assertExists()
+        assertEquals(emptyList<String>(), NewPost.tags); rule.onNodeWithText("Add at least one topic, so people can find it.").assertExists()
     }
 
     /** Every kind of post gets hashtags from folenzo, and the person can take them out or add their own: an article too. */

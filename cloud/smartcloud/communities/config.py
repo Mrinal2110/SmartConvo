@@ -110,7 +110,7 @@ DEFAULTS = {
         "show_source": True,     # card: @handle and its letter
         "show_date": True,       # card: "2h"
         "show_verified": True,   # card: VERIFIED / COMMUNITY badge
-        "hashtag_filter": True, # a tap on a post's hashtag opens its card, which can show only its posts; off = a tap does nothing
+        "hashtag_filter": True,  # a tap on a post's hashtag opens its card, which can show only its posts; off = a tap does nothing
         "show_pinned": True,     # card: PINNED badge
         "show_type_tag": True,   # card: the .PDF tile in the file box
         "show_file_size": True,  # card: "notes · 1.2 MB · 14 pages"
@@ -144,7 +144,7 @@ BOUNDS = {
     "new_account_days": (0, 365),
     "strict_after_strikes": (1, 50),
     "limit": (0, 1000),
-    "communities_total": (1, 10),
+    "communities_total": (1, 100),
     "preview_posts": (10, 30),
     "page_size": (5, 50),
     "pages": (1, 10),

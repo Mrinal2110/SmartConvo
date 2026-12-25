@@ -43,7 +43,7 @@ def w(env):  # noqa: F811
     for n, p in people.items():
         assert p.put("/me/agree", {"adult": True, "terms": True}).json()["agreed"] is True
         assert p.put("/me/profile", {"name": f"{n.title()} Rivera", "username": f"{n}_rivera"}).status_code == 200
-        assert p.put("/me/details", {"first_name": n.title(), "last_name": "Rivera"}).status_code == 200
+        assert p.put("/me/details", {"first_name": n.title(), "last_name": "Rivera", "country": "United States"}).status_code == 200
     db.collection("staff").document(people["mod"].uid).set({"role": "admin", "active": True})
     return {**people, "client": client, "be": be}
 
@@ -173,7 +173,7 @@ def test_what_harms_a_child_is_kept_a_year_for_the_authorities(w):
     p = Account(w["client"], "leaver", old=True)
     p.put("/me/agree", {"adult": True, "terms": True})
     p.put("/me/profile", {"name": "Lee Voss", "username": "lee_voss"})
-    p.put("/me/details", {"first_name": "Lee", "last_name": "Voss"})
+    p.put("/me/details", {"first_name": "Lee", "last_name": "Voss", "country": "United States"})
     pid, other = _post(p, "Bad"), _post(p, "Fine")
     api.apply_moderation("staff", "admin", api.ModerateIn(target="publication", id=pid, action="remove", reason="minor: seen"), "test")
     left = _doc(w, "publications", pid)["purge_after"] - datetime.now(timezone.utc)
@@ -221,7 +221,7 @@ def test_a_deleted_account_leaves_nothing_behind(w):
     p, ann, db = Account(w["client"], "gone", old=True), w["ann"], w["be"].db
     p.put("/me/agree", {"adult": True, "terms": True})
     p.put("/me/profile", {"name": "Gail Onno", "username": "gail_onno"})
-    p.put("/me/details", {"first_name": "Gail", "last_name": "Onno"})
+    p.put("/me/details", {"first_name": "Gail", "last_name": "Onno", "country": "United States"})
     pid, theirs = _post(p, "Mine"), _post(ann, "Hers")
     _comment(p, theirs, "Hello")
     p.put("/people/ann_rivera/follow")
@@ -240,3 +240,43 @@ def test_a_deleted_account_leaves_nothing_behind(w):
     assert _doc(w, "publications", theirs)["saves"] == 0 and _doc(w, "publications", theirs)["discussions"] == 0
     assert erase.everything(p.uid)["publications"] == 0  # a second time finds nothing
     assert blocks.hidden(db, w["cat"].uid) == frozenset()
+
+
+def test_only_admins_and_moderators_are_rung(monkeypatch):
+    """Not staff who left, and not a role that may not open reports."""
+    from types import SimpleNamespace as Fake
+    from smartcloud.communities import api
+    staff = {"a": ("admin", True), "m": ("moderator", True), "w": ("writer", True), "gone": ("admin", False)}
+    rows = [Fake(id=k, to_dict=lambda v=v: {"role": v[0], "active": v[1]}) for k, v in staff.items()]
+    found = Fake(limit=lambda n: Fake(stream=lambda: iter(rows)))
+    rung = []
+    monkeypatch.setattr(api, "alert", lambda batch, db, uids, *rest: rung.extend(uids))
+    monkeypatch.setattr(api, "drain_outbox", lambda limit: None)
+    api.tell_staff(Fake(collection=lambda name: found, batch=lambda: Fake(commit=lambda: None)), "report_1")
+    assert rung == ["a", "m"]
+
+
+# ------------------------------------------------------------------ friends in India (Bru, 25 Dec)
+
+@emulated
+def test_somebody_in_india_with_one_name_in_hindi_joins_and_is_found(w):
+    p = Account(w["client"], "priya")
+    p.put("/me/agree", {"adult": True, "terms": True})
+    assert p.put("/me/profile", {"name": "\u092a\u094d\u0930\u093f\u092f\u093e", "username": "priya_in"}).status_code == 200
+    r = p.put("/me/details", {"first_name": "\u092a\u094d\u0930\u093f\u092f\u093e", "last_name": "", "country": "India"})
+    assert r.status_code == 200 and r.json()["complete"] is True and r.json()["country"] == "India"
+    assert p.put("/me/details", {"country": "Atlantis"}).status_code == 422
+    found = w["ann"].get("/me/blocks/find?q=\u092a\u094d\u0930").json()["items"]
+    assert found == [{"username": "priya_in", "name": "\u092a\u094d\u0930\u093f\u092f\u093e"}]
+
+
+@emulated
+def test_a_complaint_from_india_about_a_nude_picture_has_two_hours(w):
+    db = w["be"].db
+    hours = {}
+    for name, country in (("ben", "United States"), ("cat", "India")):
+        assert w[name].put("/me/details", {"country": country}).status_code == 200
+        assert w[name].post("/reports", {"target": "person", "id": "ann_rivera", "reason": "intimate"}).status_code == 201
+        r = next(x.to_dict() for x in db.collection("reports").where("reporter_uid", "==", w[name].uid).stream() if x.to_dict()["target"] == "person" and x.to_dict()["reason"] == "intimate")
+        hours[country] = round((r["due_at"] - r["created_at"]).total_seconds() / 3600)
+    assert hours == {"United States": 48, "India": 2}
