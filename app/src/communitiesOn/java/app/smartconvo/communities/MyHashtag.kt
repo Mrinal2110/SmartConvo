@@ -1,5 +1,7 @@
 package app.smartconvo.communities
 
+import app.smartconvo.ui.edged
+import app.smartconvo.ui.Rolling
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -73,10 +75,10 @@ internal fun MyHashtagPage(host: CommunitiesHost, tag: String) {
         if (page == null) { if (error == null) item { Spinner() }; return@LazyColumn }
         val seen = page.updatedAt != null // before anybody's views were counted there is nothing to show for it
         item {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp).edged().padding(horizontal = 14.dp, vertical = 12.dp)) {
                 listOfNotNull(if (seen) page.seen to "seen" else null, page.opened to "opened", page.subscribers to "subscribed").forEach { (n, l) ->
                     Column(Modifier.weight(1f)) {
-                        Text(shortNumber(n), style = FIGURES, fontSize = 22.ds, lineHeight = 26.ds, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1)
+                        Rolling(n, FIGURES.copy(fontSize = 22.ds, lineHeight = 26.ds, fontWeight = FontWeight.Bold, color = TextHi), key = "tag:$tag:$l", up = true, text = ::shortNumber)
                         Text(l, fontSize = 12.ds, color = Muted)
                     }
                 }
@@ -119,7 +121,7 @@ private fun OnePost(p: Publication, n: PostNumbers, seen: Boolean, open: Boolean
             Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                 listOfNotNull(if (seen) "Seen" to n.seen else null, "Opened" to n.opened, "Useful" to n.useful, "Subscribed" to n.subscribers).forEach { (l, v) ->
                     Column(Modifier.weight(1f)) {
-                        Text(shortNumber(v), style = FIGURES, fontSize = 15.ds, lineHeight = 20.ds, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1)
+                        Rolling(v, FIGURES.copy(fontSize = 15.ds, lineHeight = 20.ds, fontWeight = FontWeight.Bold, color = TextHi), key = "post:${p.id}:$l", text = ::shortNumber)
                         Text(l, fontSize = 12.ds, lineHeight = 16.ds, color = Muted, maxLines = 1)
                     }
                 }

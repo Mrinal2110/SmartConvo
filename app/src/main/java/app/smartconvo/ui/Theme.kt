@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -49,25 +50,30 @@ class Palette(
     val danger: Color, val gold: Color, val goldText: Color, val dark: Boolean,
 )
 
-// Black, white and grey only (Mrinal, 24 Dec), following the phone's light or dark. Colour comes from what people post, the logo's ice
+// shadcn/ui's neutral theme (Bru, 25 Dec; MIT, docs/third-party/shadcn-ui-MIT.txt), following the phone's light or dark. Colour comes from what people post, the logo's ice
 // tip and the Google "G" on Sign in. [gold] marks what is chosen or live; it is the ink too, kept apart so one line can change it.
 val LightPalette = Palette(
-    bg = Color(0xFFFAFAFA), card = Color(0xFFFFFFFF), card2 = Color(0xFFF0F0F1), textHi = Color(0xFF0A0A0A),
-    muted = Color(0xFF646A74), bar = Color(0xFFFAFAFA), line = Color(0xFFE0E0E2), pill = Color(0xFF0A0A0A), onPill = Color(0xFFFFFFFF),
+    bg = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF), card2 = Color(0xFFF5F5F5), textHi = Color(0xFF0A0A0A),
+    muted = Color(0xFF636363), bar = Color(0xFFFFFFFF), line = Color(0xFFE5E5E5), pill = Color(0xFF171717), onPill = Color(0xFFFAFAFA),
     yellow = Color(0xFFE4E4E7), green = Color(0xFFD4D4D8), blue = Color(0xFFE5E5E5), pink = Color(0xFFF4F4F5),
     danger = Color(0xFF0A0A0A), gold = Color(0xFF0A0A0A), goldText = Color(0xFF0A0A0A), dark = false,
 )
 
-/** Matte charcoal (Bru, 22 Dec, in place of pure black): warm greys with nothing at full black or full white. Values: DESIGN-HANDOFF.md. */
+/** The same theme's dark side (Bru, 25 Dec, in place of the warm charcoal of 22 Dec). */
 val DarkPalette = Palette(
-    bg = Color(0xFF1C1B1A), card = Color(0xFF262523), card2 = Color(0xFF302E2C), textHi = Color(0xFFE6E1D8),
-    muted = Color(0xFFAAA49B), bar = Color(0xFF1C1B1A), line = Color(0xFF3B3935), pill = Color(0xFFE6E1D8), onPill = Color(0xFF1C1B1A),
+    bg = Color(0xFF0A0A0A), card = Color(0xFF171717), card2 = Color(0xFF262626), textHi = Color(0xFFFAFAFA),
+    muted = Color(0xFFA1A1A1), bar = Color(0xFF0A0A0A), line = Color(0xFF2B2B2B), pill = Color(0xFFE5E5E5), onPill = Color(0xFF171717),
     yellow = Color(0xFFE4E4E7), green = Color(0xFFD4D4D8), blue = Color(0xFFE5E5E5), pink = Color(0xFFF4F4F5),
-    danger = Color(0xFFE6E1D8), gold = Color(0xFFE6E1D8), goldText = Color(0xFFE6E1D8), dark = true,
+    danger = Color(0xFFFAFAFA), gold = Color(0xFFFAFAFA), goldText = Color(0xFFFAFAFA), dark = true,
 )
 
 /** Selection background: the active chip, the current place. Neutral grey in the monochrome look. */
-val Tint get() = if (Colors.p.dark) Color(0xFF3C3A36) else Color(0xFFE4E4E7)
+val Tint get() = if (Colors.p.dark) Color(0xFF3A3A3A) else Color(0xFFE5E5E5)
+/** The one red: Delete account, and Delete in a menu. Everything else is ink. */
+val Red get() = if (Colors.p.dark) Color(0xFFFF6467) else Color(0xFFD40009)
+/** What a text box is filled with, and its edge. */
+val FieldFill get() = if (Colors.p.dark) Color(0xFF161616) else Colors.p.bg
+val FieldLine get() = if (Colors.p.dark) Color(0xFF383838) else Colors.p.line
 /** Confirmed information (the kit's "ok"). */
 val Ok get() = Colors.p.textHi
 /** The full stop of "dore.": the same ink as the letters in the monochrome look. */
@@ -98,8 +104,8 @@ val Danger get() = Colors.p.danger
 /** Small marks: the current place, a live state. Ink, like the rest. */
 val Gold get() = Colors.p.gold
 /** The paper in the reader and the words on it. */
-val ReaderPaper get() = if (Colors.p.dark) Color(0xFF242321) else Color(0xFFFFFFFF)
-val ReaderText get() = if (Colors.p.dark) Color(0xFFDDD8CF) else Colors.p.textHi
+val ReaderPaper get() = if (Colors.p.dark) Color(0xFF171717) else Color(0xFFFFFFFF)
+val ReaderText get() = Colors.p.textHi
 /** A lit bulb (Useful). */
 val Lit get() = Colors.p.textHi
 /** The words on a bookmark whose file its maker removed. */
@@ -169,8 +175,8 @@ val Sans = Geist
 /** Headings, titles and buttons (kept under its old name so callers don't change): Geist too. */
 val Serif = Geist
 
-/** Post headlines, file counts and the line on the sign-in page: Archivo at 76% width, weight 750 (SIL OFL, docs/third-party/Archivo-OFL.txt). */
-val Headline = FontFamily(Font(R.font.archivo_headline, FontWeight.Bold))
+/** Post headlines and the names of files: Geist, as everything else (0.9.96; was Archivo). */
+val Headline = Geist
 
 /**
  * The Compact size (round 1, Master 20 Dec: "fonts look too big"): every sp size in the app is drawn at 92%, about
@@ -189,12 +195,11 @@ val BookSerif = FontFamily(
     Font(R.font.source_serif_bold, FontWeight.Bold),
 )
 
-/** The soft shadow under the design's white pieces: [high] for what floats over the page, low for cards and top bar buttons. */
+/** [high]: the shadow under what floats over the page. A card on the page has a thin edge instead. */
 internal fun Modifier.soft(shape: androidx.compose.ui.graphics.Shape, high: Boolean = false): Modifier {
     val dark = Colors.p.dark
-    val ink = if (dark) Color.Black else Color(0xFF0A141E)
-    fun Modifier.drop(y: Int, blur: Int, a: Float) = dropShadow(shape, androidx.compose.ui.graphics.shadow.Shadow(blur.dp, ink, offset = androidx.compose.ui.unit.DpOffset(0.dp, y.dp), alpha = if (dark) a * 4 else a))
-    return if (high) drop(1, 1, 0.08f).drop(6, 14, 0.12f).drop(18, 34, 0.12f) else drop(1, 2, 0.10f).drop(3, 10, 0.08f)
+    fun Modifier.drop(y: Int, blur: Int, spread: Int) = dropShadow(shape, androidx.compose.ui.graphics.shadow.Shadow(blur.dp, Color.Black, spread = spread.dp, offset = androidx.compose.ui.unit.DpOffset(0.dp, y.dp), alpha = if (dark) 0.5f else 0.1f))
+    return if (high) drop(10, 15, -3).drop(4, 6, -4) else border(1.dp, Line, shape)
 }
 
 /** The letters of the "dore." logo (dore Glacier Identity, Wordmark-Blue.svg): the d carries an ice-blue glacier tip. */
@@ -282,10 +287,10 @@ private val typography = run {
 
 private val shapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(24.dp), // never above 24
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(14.dp),
+    extraLarge = RoundedCornerShape(14.dp), // never above 14
 )
 
 /** True when the phone's animations are off (Settings › Accessibility › Remove animations). */

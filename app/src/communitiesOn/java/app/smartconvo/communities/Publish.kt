@@ -1,11 +1,9 @@
 package app.smartconvo.communities
 
-import app.smartconvo.ui.ds
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,11 +32,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -55,7 +53,6 @@ import app.smartconvo.ui.KitChips
 import app.smartconvo.ui.KitField
 import app.smartconvo.ui.KitToggle
 import app.smartconvo.ui.KitTop
-import app.smartconvo.ui.Line
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.OnPill
 import app.smartconvo.ui.Overline
@@ -65,6 +62,8 @@ import app.smartconvo.ui.QuietButton
 import app.smartconvo.ui.Segmented
 import app.smartconvo.ui.Serif
 import app.smartconvo.ui.TextHi
+import app.smartconvo.ui.ds
+import app.smartconvo.ui.edged
 import app.smartconvo.ui.pressable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -341,7 +340,7 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
             if (!notice) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val dash = GoldText
                 Box(
-                    Modifier.width(76.dp).height(100.dp).clip(RoundedCornerShape(12.dp)).background(Card)
+                    Modifier.width(76.dp).height(100.dp).clip(RoundedCornerShape(10.dp)).background(Card)
                         .drawBehind {
                             drawRoundRect(dash.copy(alpha = 0.7f), cornerRadius = CornerRadius(12.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
                         }
@@ -377,10 +376,10 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
             if (mode == 0) {
                 files.forEachIndexed { i, f ->
                     Row(
-                        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(Card).border(0.5.dp, Line, RoundedCornerShape(14.dp)).padding(12.dp),
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp).edged(fill = Card).padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(Card2), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(Card2), contentAlignment = Alignment.Center) {
                             Text(f.name.substringAfterLast('.', "file").uppercase().take(4), fontSize = 12.ds, fontWeight = FontWeight.Bold, color = TextHi)
                         }
                         Spacer(Modifier.width(12.dp))

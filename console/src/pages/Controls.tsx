@@ -5,6 +5,7 @@ import { Head, Loaded, Seg, Switch, useDesk } from "../components/ui";
 import { get, put } from "../lib/api";
 import { BY_KEY, type Control, GROUPS, LIMIT_WHO, LIMITS, range, read, sections, show, type Value } from "../lib/controls";
 import { num, plural } from "../lib/format";
+import { FIRST_ICONS, POST_ICONS } from "../lib/postIcons";
 import type { Settings } from "../lib/types";
 
 /** Changes made here but not published yet, by setting key. Kept while staff move between pages. */
@@ -59,6 +60,7 @@ function Row({ c, s, draft, set }: { c: Control; s: Settings; draft: Draft; set:
   const changed = c.key in draft;
   const v = changed ? draft[c.key]! : live;
   const off = !s.editable;
+  if (c.kind === "icons") return <Icons c={c} v={v as string} live={changed ? show(c.key, live) : null} off={off} set={(x) => set(c.key, x)} />;
   let input;
   if (c.kind === "switch") input = <Switch label={c.name} on={v as boolean} disabled={off} onChange={(on) => set(c.key, on)} />;
   else if (c.kind === "choice") input = <Seg label={c.name} value={String(v)} options={Object.entries(c.options!)} onChange={(x) => !off && set(c.key, x)} />;
@@ -66,7 +68,7 @@ function Row({ c, s, draft, set }: { c: Control; s: Settings; draft: Draft; set:
   else {
     const [lo, hi] = range(s, c.key);
     input = <>
-      <input type="range" aria-label={c.name} aria-valuetext={show(c.key, v)} min={lo} max={hi} value={v as number} disabled={off}
+      <input type="range" aria-label={c.name} aria-valuetext={show(c.key, v)} min={lo} max={hi} step={c.step} value={v as number} disabled={off}
         style={{ "--p": `${((v as number) - lo) / (hi - lo) * 100}%` } as React.CSSProperties} onChange={(e) => set(c.key, Number(e.target.value))} />
       <output className="num">{changed ? <mark>{show(c.key, v)}</mark> : show(c.key, v)}</output></>;
   }
@@ -75,6 +77,24 @@ function Row({ c, s, draft, set }: { c: Control; s: Settings; draft: Draft; set:
       <div><h3>{c.name}</h3>{c.help && <p className="meta">{c.help}</p>}
         {changed && <p className="was">Phones have {show(c.key, live)}. <button className="link" onClick={() => set(c.key, live)}>Put back</button></p>}</div>
       <div className="c">{input}</div>
+    </div>
+  );
+}
+
+/** Which icons may show: all 36, each one on or off. Kept in the server's order. */
+function Icons({ c, v, live, off, set }: { c: Control; v: string; live: string | null; off: boolean; set: (v: string) => void }) {
+  const on = new Set(v ? v.split(",") : []);
+  const pick = (keys: string[]) => set(POST_ICONS.map((x) => x[0]).filter((k) => keys.includes(k)).join(","));
+  return (
+    <div className="pick">
+      <div className="ph4"><h3>{c.name}</h3><span className="meta" aria-live="polite">{on.size === 0 ? "None. Descriptions show as plain text." : `${on.size} of ${POST_ICONS.length}${on.size === 1 ? ". One icon stays still." : ""}`}</span>
+        <button className="link" disabled={off} onClick={() => pick(POST_ICONS.map((x) => x[0]))}>All</button>
+        <button className="link" disabled={off} onClick={() => set(FIRST_ICONS)}>First 24</button>
+        <button className="link" disabled={off} onClick={() => set("")}>None</button></div>
+      {live !== null && <p className="was">Phones have {live}.</p>}
+      <div className="pool" role="group" aria-label={c.name}>{POST_ICONS.map(([k, name, svg]) => (
+        <button key={k} title={name} aria-label={name} aria-pressed={on.has(k)} disabled={off} onClick={() => pick(on.has(k) ? [...on].filter((x) => x !== k) : [...on, k])}>
+          <svg viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: svg }} /></button>))}</div>
     </div>
   );
 }

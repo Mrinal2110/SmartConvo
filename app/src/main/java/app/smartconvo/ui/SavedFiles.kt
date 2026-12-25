@@ -1,6 +1,7 @@
 package app.smartconvo.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,7 +27,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.smartconvo.R
 import kotlinx.coroutines.delay
 
@@ -61,14 +61,16 @@ internal fun UndoBar() {
     LaunchedEffect(note) { delay(UNDO_MS); if (UndoNote.now === note) UndoNote.clear() }
     Box(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = DOCK_SPACE + 12.dp), contentAlignment = Alignment.BottomCenter) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Pill).heightIn(min = 52.dp).padding(start = 18.dp, end = 6.dp)
+            Modifier.fillMaxWidth().soft(RoundedCornerShape(10.dp), high = true).clip(RoundedCornerShape(10.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(10.dp)).heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(note.text, color = OnPill, fontSize = 13.ds, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
+            Text(note.text, color = TextHi, fontSize = 13.ds, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
             note.undo?.let { undo ->
-                Box(Modifier.height(48.dp).pressable(label = "Undo") { UndoNote.clear(); undo() }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-                    Text("Undo", color = OnPill, fontWeight = FontWeight.Bold, fontSize = 13.ds)
+                Box(Modifier.height(48.dp).pressable(label = "Undo") { UndoNote.clear(); undo() }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.height(30.dp).clip(RoundedCornerShape(6.dp)).background(Pill).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                        Text("Undo", color = OnPill, fontWeight = FontWeight.Medium, fontSize = 13.ds)
+                    }
                 }
             }
         }
@@ -79,12 +81,12 @@ internal fun UndoBar() {
 @Composable
 internal fun SavedFileRow(f: SavedFile, at: String, modifier: Modifier = Modifier, onRemove: () -> Unit, onClick: () -> Unit) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(18.dp)).pressable(label = "Open ${f.name}", onClick = onClick),
+        modifier.fillMaxWidth().heightIn(min = 62.dp).pressable(label = "Open ${f.name}", onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TypeSquare(f.type)
         Column(Modifier.weight(1f).padding(start = 11.dp, top = 8.dp, bottom = 8.dp)) {
-            Text(f.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(f.name, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(listOf(f.community, at).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 12.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp))
         }

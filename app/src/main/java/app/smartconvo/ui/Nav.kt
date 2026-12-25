@@ -5,16 +5,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -33,11 +33,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 
 /**
@@ -153,7 +152,7 @@ fun MainScreen(vm: AppViewModel) {
         NavDisplay(
             backStack = backStack,
             // Under an opened file the page can't be reached by a screen reader either.
-            modifier = Modifier.behindPanel().then(if (Covered.list.isEmpty()) Modifier else Modifier.clearAndSetSemantics {}),
+            modifier = if (Covered.list.isEmpty()) Modifier else Modifier.clearAndSetSemantics {},
             onBack = { pop() },
             entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
             // 300 ms slides instead of the library's 700 ms cross-fade: forward comes in from the right, back goes out
@@ -174,7 +173,8 @@ fun MainScreen(vm: AppViewModel) {
                             // A bookmark says "Added" in the bar while Home and the bar are what is on screen.
                             val homeUp = HOME_DECK && !typing && pager.settledPage == TAB_HOME && BehindPanel.open == 0 && Covered.list.isEmpty()
                             androidx.compose.runtime.DisposableEffect(homeUp) { DockFilter.onHome = homeUp; onDispose { DockFilter.onHome = false } }
-                            LaunchedEffect(pager.settledPage) { DockFilter.front = pager.settledPage == TAB_HOME }
+                            LaunchedEffect(pager.settledPage) { DockFilter.front = pager.settledPage == TAB_HOME; DockFilter.place = pager.settledPage }
+                            androidx.compose.runtime.DisposableEffect(Unit) { onDispose { DockFilter.place = -1 } }
                             if (vm.busy) LaunchHold(Modifier.align(Alignment.Center))
                             else if (vm.loadError != null) LoadFailed(vm.loadError!!, Modifier.align(Alignment.Center)) { vm.retryOpen() }
                             // Swipe left and right between the places; lists inside scroll first.
@@ -193,7 +193,7 @@ fun MainScreen(vm: AppViewModel) {
                                 Dock(
                                     places, pager,
                                     onSelect = { if (it == TAB_HOME && pager.settledPage == TAB_HOME) DockFilter.homeTaps++ else go(it) },
-                                    filterAt = if (HOME_DECK) TAB_HOME else -1,
+                                    filterAt = if (HOME_DECK) TAB_HOME else -1, twoAt = communityTab,
                                 )
                             }
                             // My Space imports fly in the paper-plane drawer (round 1): Add file, Paste, followed
@@ -240,7 +240,7 @@ fun MainScreen(vm: AppViewModel) {
     if (adding) {
         Panel(
             onDismissRequest = { adding = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
+            contentColor = TextHi, shape = SHEET_SHAPE,
         ) {
             Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -257,7 +257,7 @@ fun MainScreen(vm: AppViewModel) {
     LaunchedEffect(PlanGate.ask) { if (PlanGate.ask) { feedSheet = true; PlanGate.ask = false } }
     if (feedSheet) Panel(
         onDismissRequest = { feedSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
+        contentColor = TextHi, shape = SHEET_SHAPE,
     ) { FeedSheet(onClose = { feedSheet = false }) { feedSheet = false; backStack.retainAll { it == Dest.Tabs }; go(TAB_HOME) } }
     if ((pasting || pinning) && app.smartconvo.communities.CommunitiesEntry.ENABLED) app.smartconvo.communities.CommunitiesEntry.CodeBoxSheet(
         vm, if (pinning) "New code pin" else PASTE, onClose = { pasting = false; pinning = false }, onKept = { go(TAB_SPACE) }, onPost = { id -> host.open("publish", "|space=$id") },

@@ -14,14 +14,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -45,14 +46,13 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
 /**
@@ -99,8 +99,8 @@ internal fun UploadDrawer(flight: Flight?, modifier: Modifier = Modifier, onGone
     LaunchedEffect(flight?.finished) { if (flight?.finished == true) { if (!reduce) delay(MotionGate.settings.planeCloseMs.toLong()); tucked = false; onGone() } }
     LaunchedEffect(flight == null) { if (flight == null) tucked = false }
 
-    val ink = TextHi
-    val paper = Bg
+    val ink = Card // what it is made of, and the words on it
+    val paper = TextHi
     val failed = flight?.failure != null
     // Failed (Master, 20 Dec): the message and its buttons stay until the person taps a button or anywhere on the screen.
     Box(modifier.then(if (failed) Modifier.fillMaxSize() else Modifier.fillMaxWidth())) {
@@ -113,8 +113,8 @@ internal fun UploadDrawer(flight: Flight?, modifier: Modifier = Modifier, onGone
         ) {
             val f = flight ?: return@AnimatedVisibility
             Column(
-                Modifier.padding(horizontal = 10.dp).fillMaxWidth().clip(RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp, topStart = 14.dp, topEnd = 14.dp))
-                    .background(ink)
+                Modifier.padding(horizontal = 10.dp).fillMaxWidth().padding(top = 6.dp).soft(RoundedCornerShape(12.dp), high = true).clip(RoundedCornerShape(12.dp))
+                    .background(ink).border(1.dp, Line, RoundedCornerShape(12.dp))
                     .pointerInput(running) {
                         var pulled = 0f
                         detectVerticalDragGestures(onDragStart = { pulled = 0f }, onDragEnd = { if (pulled < -40f && running) tucked = true }) { _, dy -> pulled += dy }
@@ -132,13 +132,13 @@ internal fun UploadDrawer(flight: Flight?, modifier: Modifier = Modifier, onGone
                                 f.files > 1 -> "${f.file} of ${f.files} · ${f.step}"
                                 else -> f.step
                             },
-                            color = paper.copy(alpha = 0.72f), fontSize = 12.ds, lineHeight = 17.ds,
+                            color = Muted, fontSize = 12.ds, lineHeight = 17.ds,
                         )
                     }
                     if (f.failure == null) Text(percent(f), color = paper, fontWeight = FontWeight.Bold, fontSize = 15.ds)
                     if (canHide && running) Text(
                         "Hide", color = paper, fontWeight = FontWeight.SemiBold, fontSize = 13.ds,
-                        modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(10.dp)).pressable(label = "Hide the upload") { tucked = true }.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).pressable(label = "Hide the upload") { tucked = true }.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
                 if (f.failure == null) {
@@ -146,13 +146,13 @@ internal fun UploadDrawer(flight: Flight?, modifier: Modifier = Modifier, onGone
                     val shown by animateFloatAsState(f.progress.coerceIn(0.04f, 1f), if (reduce) snap<Float>() else tween<Float>(500), label = "flight")
                     LinearProgressIndicator(
                         progress = { shown }, modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).semantics { contentDescription = f.step },
-                        color = paper, trackColor = paper.copy(alpha = 0.18f), drawStopIndicator = {},
+                        color = Pill, trackColor = Card2, drawStopIndicator = {},
                     )
                 }
                 if (f.failure != null) Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
-                    f.secondary?.let { (label, go) -> DrawerButton(label, paper, ink, primary = false, onClick = go) }
+                    f.secondary?.let { (label, go) -> DrawerButton(label, primary = false, onClick = go) }
                     Spacer(Modifier.width(8.dp))
-                    f.primary?.let { (label, go) -> DrawerButton(label, paper, ink, primary = true, onClick = go) }
+                    f.primary?.let { (label, go) -> DrawerButton(label, primary = true, onClick = go) }
                 }
             }
         }
@@ -160,7 +160,7 @@ internal fun UploadDrawer(flight: Flight?, modifier: Modifier = Modifier, onGone
         AnimatedVisibility(flight != null && tucked, enter = fadeIn(), exit = fadeOut()) {
             val f = flight ?: return@AnimatedVisibility
             Row(
-                Modifier.padding(top = 6.dp).clip(CircleShape).background(ink).pressable(label = "Show the upload") { tucked = false }
+                Modifier.padding(top = 6.dp).soft(CircleShape, high = true).clip(CircleShape).background(ink).border(1.dp, Line, CircleShape).pressable(label = "Show the upload") { tucked = false }
                     .padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -203,10 +203,10 @@ private fun DriftingTags(words: List<String>, paper: androidx.compose.ui.graphic
 }
 
 @Composable
-private fun DrawerButton(label: String, paper: androidx.compose.ui.graphics.Color, ink: androidx.compose.ui.graphics.Color, primary: Boolean, onClick: () -> Unit) {
+private fun DrawerButton(label: String, primary: Boolean, onClick: () -> Unit) {
     Text(
-        label, color = if (primary) ink else paper, fontWeight = FontWeight.SemiBold, fontSize = 13.ds,
-        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (primary) paper else paper.copy(alpha = 0.12f))
+        label, color = if (primary) OnPill else TextHi, fontWeight = FontWeight.Medium, fontSize = 13.ds,
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (primary) Pill else quietFill()).border(1.dp, if (primary) Pill else Line, RoundedCornerShape(8.dp))
             .pressable(label = label, onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
     )
 }

@@ -1,5 +1,7 @@
 package app.smartconvo.communities
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.smartconvo.ui.Bar
+import app.smartconvo.ui.Card2
 import app.smartconvo.ui.Keywords
 import app.smartconvo.ui.LocalReduceMotion
 import app.smartconvo.ui.TextHi
@@ -174,33 +177,60 @@ internal class TagMotion(private val list: LazyListState, private val density: D
 /** Marks a post's row, so its hashtags know where in it they stand. */
 internal fun Modifier.tagRow(spot: TagMotion.Spot): Modifier = onPlaced { spot.row = it }
 
-private val NAME = TextStyle(fontSize = 12.ds, lineHeight = 17.ds, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
+private val NAME = TextStyle(fontSize = 12.ds, lineHeight = 17.ds, fontWeight = FontWeight.Medium, textAlign = TextAlign.End)
 private val WIDEST = 112.dp
 
-/** The first two hashtags of a post, one over the other. Hold one and slide to turn through [all]. */
+/** One hashtag of a post at a time, out of its first three: they slide upwards in turn. Hold it and slide to turn through [all]. With the phone's movement switched off, the first two stand one over the other. */
 @Composable
-internal fun PostTags(tags: List<String>, spot: TagMotion.Spot, dial: DialState, away: Boolean, all: () -> List<String>, onTap: (String) -> Unit) {
+internal fun PostTags(tags: List<String>, spot: TagMotion.Spot, dial: DialState, away: Boolean, moves: HomeMoves, id: String, all: () -> List<String>, onTap: (String) -> Unit) {
     // While one hashtag is open they are all away, and come back with the other posts.
     val here by animateFloatAsState(if (away) 0f else 1f, tween(if (LocalReduceMotion.current) 0 else 150), label = "tags")
     if (away && here == 0f) return
-    val shown = tags.take(ON_POST)
+    val still = LocalReduceMotion.current
+    val turns = remember(tags) { tags.distinct().take(ON_LINE) }
+    val n = (moves.tagAt[id] ?: 0) % turns.size.coerceAtLeast(1)
+    val shown = if (still) turns.take(ON_POST) else listOf(turns[n])
     val turning = dial.on === spot
     Box(
         Modifier.onGloballyPositioned { c -> spot.row?.takeIf { it.isAttached }?.let { spot.middle = it.localPositionOf(c, Offset.Zero).y + c.size.height / 2f } }
             .graphicsLayer { alpha = here * spot.out; translationX = (1 - (spot.out / 0.78f).coerceAtMost(1f)) * 14.dp.toPx() }
-            .then(if (away) Modifier else Modifier.tagTouch(dial, spot, shown, all, onTap)).padding(vertical = 14.dp),
+            .then(if (away) Modifier else Modifier.tagTouch(dial, spot, moves, shown, all, onTap)).padding(vertical = 14.dp),
         contentAlignment = Alignment.CenterEnd,
     ) {
-        Column(Modifier.graphicsLayer { alpha = if (turning) 0f else 1f }, horizontalAlignment = Alignment.End) {
-            shown.forEach { t ->
+        Column(Modifier.graphicsLayer { alpha = if (turning) 0f else 1f }, horizontalAlignment = Alignment.End, verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+            if (still) shown.forEach { t ->
                 val name = Keywords.tag(t)
                 // Its own button for a screen reader, not a part of the post around it.
-                Box(Modifier.widthIn(max = WIDEST).semantics(mergeDescendants = true) { contentDescription = "Show only $name"; role = Role.Button; onClick { onTap(t); true } }) {
-                    Text(name, Modifier.clearAndSetSemantics {}, color = TextHi, style = NAME, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                Pillow(name, { onTap(t) }) { Text(name, Modifier.clearAndSetSemantics {}, color = TextHi, style = NAME, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
+            else Pillow(Keywords.tag(shown[0]), { onTap(shown[0]) }) { Slider(turns, n) }
         }
         if (turning) Wheel(dial)
+    }
+}
+
+/** The soft field a post's hashtag stands on. */
+@Composable
+private fun Pillow(name: String, onTap: () -> Unit, content: @Composable () -> Unit) = Box(
+    Modifier.widthIn(max = WIDEST + 18.dp).height(23.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Card2).padding(horizontal = 9.dp)
+        .semantics(mergeDescendants = true) { contentDescription = "Show only $name"; role = Role.Button; onClick { onTap(); true } },
+    contentAlignment = Alignment.Center,
+) { content() }
+
+/** The names in one place, as wide as the widest, so nothing beside them moves. The next one pushes the last one up. */
+@Composable
+private fun Slider(names: List<String>, at: Int) {
+    val k = remember { androidx.compose.animation.core.Animatable(1f) }
+    var now by remember { androidx.compose.runtime.mutableIntStateOf(at) }
+    var before by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
+    LaunchedEffect(at) { if (at != now) { before = now; now = at; k.snapTo(0f); k.animateTo(1f, tween(500, easing = SoftOut)); before = -1 } }
+    Box(Modifier.fillMaxHeight().clipToBounds(), contentAlignment = Alignment.CenterEnd) {
+        names.forEachIndexed { i, t ->
+            Text(Keywords.tag(t), Modifier.widthIn(max = WIDEST).clearAndSetSemantics {}.graphicsLayer {
+                val v = k.value
+                when (i) { now -> { translationY = (1f - v) * 1.05f * 23.dp.toPx(); alpha = v }; before -> { translationY = -v * 1.05f * 23.dp.toPx(); alpha = 1f - v }; else -> alpha = 0f }
+            }, color = TextHi, style = NAME, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -284,18 +314,21 @@ private suspend fun AwaitPointerEventScope.touch(id: PointerId, from: Offset): T
 } catch (_: PointerEventTimeoutCancellationException) { Touch.HOLD }
 
 /** Tap a hashtag to open it; hold it and slide to turn through all of them. */
-private fun Modifier.tagTouch(dial: DialState, spot: TagMotion.Spot, shown: List<String>, all: () -> List<String>, open: (String) -> Unit): Modifier = composed {
+private fun Modifier.tagTouch(dial: DialState, spot: TagMotion.Spot, moves: HomeMoves, shown: List<String>, all: () -> List<String>, open: (String) -> Unit): Modifier = composed {
     val haptic = LocalHapticFeedback.current
     val onOpen by rememberUpdatedState(open)
     val list by rememberUpdatedState(all)
+    val names by rememberUpdatedState(shown)
     // Where the hashtags are: they grow to the left while they turn, so the finger is measured on the page and not on them.
     val place = androidx.compose.runtime.remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
-    onGloballyPositioned { place[0] = it }.pointerInput(dial, spot, shown) {
+    onGloballyPositioned { place[0] = it }.pointerInput(dial, spot) {
         awaitEachGesture {
             val down = awaitFirstDown()
             fun onPage(at: Offset) = place[0]?.takeIf { it.isAttached }?.localToRoot(at) ?: at
             val from = onPage(down.position)
+            val shown = names // the ones there when the finger came down; they wait for it
             if (dial.tags != null || shown.isEmpty()) return@awaitEachGesture
+            moves.finger = true; try {
             down.consume() // the post itself doesn't open
             val tag = shown[(down.position.y * shown.size / size.height).toInt().coerceIn(0, shown.lastIndex)]
             when (touch(down.id, down.position)) {
@@ -320,6 +353,7 @@ private fun Modifier.tagTouch(dial: DialState, spot: TagMotion.Spot, shown: List
                 }
             } finally { dial.close() }
             picked?.let(onOpen)
+            } finally { moves.finger = false }
         }
     }
 }

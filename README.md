@@ -4,7 +4,7 @@
 slides, books, scans and notes in one place, lets you read them or listen to them, tag them, and find posts by
 hashtag on Home. No generative AI is used, on the phone or in the cloud.
 
-Current version: **0.9.95** (beta), in progress.
+Current version: **0.9.96** (beta): the 0.9.95 app with a new look.
 
 **Answering questions about files is parked.** The full 0.9.94 app with chat, Spotlight and the answering engine, and
 the unfinished answering work, were taken off GitHub on 24 December 2026. The owner keeps the backup.

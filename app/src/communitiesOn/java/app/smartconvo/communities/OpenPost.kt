@@ -50,9 +50,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -72,11 +72,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import app.smartconvo.ui.ds
 import androidx.compose.ui.util.lerp
 import app.smartconvo.R
 import app.smartconvo.ui.BehindPanel
-import app.smartconvo.ui.Card
+import app.smartconvo.ui.Bg
 import app.smartconvo.ui.Card2
 import app.smartconvo.ui.CommunitiesHost
 import app.smartconvo.ui.Danger
@@ -85,8 +84,9 @@ import app.smartconvo.ui.Line
 import app.smartconvo.ui.LocalReduceMotion
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.OnPill
-import app.smartconvo.ui.Pill
 import app.smartconvo.ui.TextHi
+import app.smartconvo.ui.ds
+import app.smartconvo.ui.faced
 import app.smartconvo.ui.liftedPanel
 import app.smartconvo.ui.pressable
 import kotlinx.coroutines.launch
@@ -228,7 +228,7 @@ internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open
         val pageLine = if (paged) 34.dp else 0.dp
         val stageHigh = full - top - pageLine - foot
         val sheetHigh = lerp(smallHigh.value, full.value, g).dp
-        val corner = RoundedCornerShape(topStart = lerp(24f, 0f, g).dp, topEnd = lerp(24f, 0f, g).dp)
+        val corner = RoundedCornerShape(topStart = lerp(14f, 0f, g).dp, topEnd = lerp(14f, 0f, g).dp)
 
         val veil = app.smartconvo.ui.VEIL
         Box(Modifier.fillMaxSize().background(veil.copy(alpha = veil.alpha * up.value)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close") { if (big) grow(false) else close() })
@@ -237,7 +237,7 @@ internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .offset { IntOffset(0, (pulled + (1 - up.value) * smallPx.coerceAtLeast(1)).toInt()) }
                     .alpha(if (smallPx == 0) 0f else 1f)
-                    .height(if (smallPx == 0) full else sheetHigh).liftedPanel(up.value * (1 - g)) { 0f }.clip(corner).background(Card)
+                    .height(if (smallPx == 0) full else sheetHigh).liftedPanel(up.value * (1 - g)) { 0f }.clip(corner).background(Bg)
                     .clickable(remember { MutableInteractionSource() }, null, enabled = false) {},
             ) {
                 // ---- small: the name, the file's place, the other files, the maker
@@ -250,8 +250,8 @@ internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open
                         if (pulled > with(density) { 90.dp.toPx() } || v > 1_500f) close()
                         else { val from = Animatable(pulled); from.animateTo(0f, tween(200)) { pulled = value } }
                     })) {
-                        Box(Modifier.fillMaxWidth().height(30.dp).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close") { close() }.semantics { contentDescription = "Close"; role = Role.Button }, contentAlignment = Alignment.Center) {
-                            Box(Modifier.size(36.dp, 4.dp).clip(RoundedCornerShape(9.dp)).background(Muted.copy(alpha = 0.45f)))
+                        Box(Modifier.fillMaxWidth().height(34.dp).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close") { close() }.semantics { contentDescription = "Close"; role = Role.Button }, contentAlignment = Alignment.Center) {
+                            app.smartconvo.ui.Grip()
                         }
                         NameLine(host, p, f, file, alone = files.size == 1, onReport)
                     }
@@ -267,7 +267,7 @@ internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open
                 }
                 // ---- the whole screen: back, the name, download
                 if (g > 0f) Row(Modifier.fillMaxWidth().padding(top = bars).height(BAR).alpha(((g - 0.4f) / 0.6f).coerceIn(0f, 1f)).padding(horizontal = app.smartconvo.ui.BAR_INSET), verticalAlignment = Alignment.CenterVertically) {
-                    app.smartconvo.ui.BackButton({ grow(false) })
+                    app.smartconvo.ui.BackButton({ grow(false) }, fill = Bg)
                     Text(f.name, fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = app.smartconvo.ui.BAR_GAP))
                     if (files.size == 1) DownloadIcon(host, p, f)
                 }
@@ -275,7 +275,7 @@ internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open
                 // ---- the file, in one place for both
                 val boxed = file.live
                 val side = if (boxed) lerp(18f, 0f, g).dp else 0.dp
-                val shape = RoundedCornerShape(if (boxed) lerp(16f, 0f, g).dp else 0.dp)
+                val shape = RoundedCornerShape(if (boxed) lerp(14f, 0f, g).dp else 0.dp)
                 val y = lerp(with(density) { slotPx.toDp() }.value, top.value, g).dp
                 val high = lerp(SMALL_HIGH.value, stageHigh.value, g).dp
                 Box(Modifier.offset(y = y).fillMaxWidth().height(high).padding(horizontal = side).clip(shape).then(if (boxed) Modifier.background(Card2).then(if (g < 1f) Modifier.border(1.dp, Line, shape) else Modifier) else Modifier)) {
@@ -349,23 +349,23 @@ private fun OtherFiles(host: CommunitiesHost, p: Publication, files: List<PostFi
             val busy = can.any { "${p.id}|${it.index}" in Downloads.running }
             val say = if (left.isEmpty()) "All downloaded" else if (busy) "Downloading" else "Download all"
             Row(
-                Modifier.height(44.dp).clip(RoundedCornerShape(13.dp)).background(Card2).pressable(enabled = left.isNotEmpty() && !busy, label = say) { left.forEach { Downloads.start(host.vm, p, it) } }
+                Modifier.height(44.dp).faced(false).pressable(enabled = left.isNotEmpty() && !busy, label = say) { left.forEach { Downloads.start(host.vm, p, it) } }
                     .semantics { if (left.isEmpty()) disabled() }.padding(horizontal = 13.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(14.dp), color = TextHi, strokeWidth = 1.8.dp)
                 else Icon(painterResource(if (left.isEmpty()) R.drawable.nk_check else R.drawable.nk_download), null, Modifier.size(16.dp), tint = if (left.isEmpty()) Muted else TextHi)
-                Text(say, fontSize = 12.ds, fontWeight = FontWeight.SemiBold, color = if (left.isEmpty()) Muted else TextHi, maxLines = 1)
+                Text(say, fontSize = 13.ds, fontWeight = FontWeight.Medium, color = if (left.isEmpty()) Muted else TextHi, maxLines = 1)
             }
         }
         files.forEach { x ->
             val on = x.index == now.index
             Row(
-                Modifier.height(44.dp).clip(RoundedCornerShape(13.dp)).background(if (on) Pill else Card2).pressable(label = "Open ${x.name}") { onPick(x.index) }.semantics { selected = on }.padding(horizontal = 13.dp),
+                Modifier.height(44.dp).faced(on).pressable(label = "Open ${x.name}") { onPick(x.index) }.semantics { selected = on }.padding(horizontal = 13.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 Text(extOf(p.kind, x.mime), fontSize = 12.ds, fontWeight = FontWeight.Bold, color = if (on) OnPill.copy(alpha = 0.7f) else Muted)
-                Text(x.name, fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = if (on) OnPill else TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+                Text(x.name, fontSize = 13.ds, fontWeight = FontWeight.Medium, color = if (on) OnPill else TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
             }
         }
     }
@@ -397,9 +397,9 @@ private fun Maker(p: Publication, f: PostFile, modifier: Modifier, onComments: (
                     Text(maker.about.ifBlank { "Subscribe for new files." }, fontSize = 13.ds, lineHeight = 18.ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 maker.following?.let { on ->
-                    Box(Modifier.padding(start = 10.dp).height(44.dp).widthIn(min = 76.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Card2 else Pill)
+                    Box(Modifier.padding(start = 10.dp).height(44.dp).widthIn(min = 76.dp).faced(!on)
                         .pressable(label = if (on) "Unsubscribe from ${p.byline}" else "Subscribe to ${p.byline}") { scope.launch { maker.toggle() } }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                        Text(if (on) "Subscribed" else "Subscribe", fontSize = 13.ds, fontWeight = FontWeight.Bold, color = if (on) TextHi else OnPill)
+                        Text(if (on) "Subscribed" else "Subscribe", fontSize = 13.ds, fontWeight = FontWeight.Medium, color = if (on) TextHi else OnPill)
                     }
                 }
             }

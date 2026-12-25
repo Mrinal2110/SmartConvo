@@ -106,7 +106,7 @@ internal fun CreatePage(host: CommunitiesHost) {
     }
 
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal = 20.dp)) {
-        KitTop("New community", { if (step == 1 && !busy) { step = 0; error = null } else host.back() }) {
+        KitTop("New community", { if (step == 1 && !busy) { step = 0; error = null } else host.back() }, line = false) {
             if (!full) Text("${step + 1} of 2", fontSize = 14.ds, color = Muted, modifier = Modifier.padding(end = 12.dp))
         }
         if (full) {

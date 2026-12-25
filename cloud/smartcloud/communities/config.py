@@ -14,6 +14,16 @@ from .legal import PRIVACY, TERMS
 
 TTL_SECONDS = 60
 
+# The small icons a code pin's description can show (Bru, 24 Dec): the app and the panel draw the same 36 (Lucide, ISC).
+POST_ICONS = (
+    "file-text", "folder", "sparkles", "zap", "layers", "code", "terminal",
+    "bookmark", "star", "heart", "flame", "compass", "globe", "lock",
+    "shield", "cpu", "database", "cloud", "upload", "download", "paperclip",
+    "link", "image", "video", "music", "mic", "camera", "pen-tool",
+    "check-circle", "bell", "clock", "calendar", "map-pin", "search", "lightbulb",
+    "rocket",
+)
+
 DEFAULTS = {
     "moderation": {
         "auto_hide_reports": 5,      # distinct reporters before an item is hidden for review
@@ -116,6 +126,12 @@ DEFAULTS = {
         "file_dots": True,       # dotted line between a post and its files (and between files)
         "show_char_count": False,  # "120/300" characters used
         "show_end": True,        # "You're all caught up" after the last post
+        # 0.9.96: small icons inside the descriptions of code pin posts. No other post has them.
+        "icons_on": True,
+        "icons_every_ms": 1800,  # one icon on the screen changes this often
+        "icons_colors": "color", # color, soft or mono (black and grey)
+        "icon_set": ",".join(POST_ICONS[:24]),  # which icons, by name; none = plain descriptions
+        "name_hold_s": 7,        # own profile: how long the name stays before it types the @username, and back
     },
 }
 
@@ -146,6 +162,8 @@ BOUNDS = {
     "card_min_dp": (0, 600),
     "fx_particles": (0, 30),
     "fx_speed": (50, 200),
+    "icons_every_ms": (600, 10000),
+    "name_hold_s": (3, 60),
     "type_lps": (10, 120),
     "type_max_ms": (500, 5000),
     "plane_ms": (300, 3000),
@@ -159,7 +177,9 @@ BOUNDS = {
 }
 
 # Settings that are one word from a fixed list.
-CHOICES = {"lit_by": ("visible", "top"), "post_box": ("lines", "boxes"), "fx_tint": ("ink", "colour")}
+CHOICES = {"lit_by": ("visible", "top"), "post_box": ("lines", "boxes"), "fx_tint": ("ink", "colour"), "icons_colors": ("color", "soft", "mono")}
+# Settings that are any number of words from a fixed list, joined with commas and kept in that list's order.
+LISTS = {"icon_set": POST_ICONS}
 # Free text settings and their longest length.
 FREE_TEXT = {"privacy": 40_000, "terms": 40_000}
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -180,6 +200,9 @@ def _merge(default: dict, stored: dict) -> dict:
             out[k] = s if isinstance(s, int) and not isinstance(s, bool) else v
         elif isinstance(v, str) and k in FREE_TEXT:
             out[k] = s.strip()[:FREE_TEXT[k]] if isinstance(s, str) and s.strip() else v
+        elif isinstance(v, str) and k in LISTS:
+            picked = {x.strip() for x in s.split(",")} if isinstance(s, str) else None
+            out[k] = v if picked is None else ",".join(x for x in LISTS[k] if x in picked)
         elif isinstance(v, str):
             ok = isinstance(s, str) and (bool(_HEX.match(s)) if k.endswith("_hex") else s in CHOICES.get(k, (v,)))
             out[k] = s.upper() if ok and k.endswith("_hex") else (s if ok else v)

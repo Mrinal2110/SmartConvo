@@ -2,6 +2,7 @@ package app.smartconvo.communities
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -71,9 +73,8 @@ import app.smartconvo.ui.KitIconButton
 import app.smartconvo.ui.Line
 import app.smartconvo.ui.LocalReduceMotion
 import app.smartconvo.ui.Muted
-import app.smartconvo.ui.OnPill
 import app.smartconvo.ui.PillButton
-import app.smartconvo.ui.Pill
+import app.smartconvo.ui.Rolling
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.ds
 import app.smartconvo.ui.pressable
@@ -103,7 +104,7 @@ private fun rememberPicture(p: Publication, high: Dp): ImageBitmap? {
 @Composable
 private fun Block(kind: String, minutes: Int?, title: String, picture: ImageBitmap?, dark: Boolean, top: Dp, high: Dp, foot: @Composable (ink: Color) -> Unit) {
     val ink = if (dark) Color.White else TextHi
-    Box(Modifier.fillMaxWidth().heightIn(min = high).background(if (dark) NIGHT else Card2), contentAlignment = Alignment.BottomStart) {
+    Box(Modifier.fillMaxWidth().heightIn(min = high).background(if (dark) NIGHT else Card2.copy(alpha = 0.6f).compositeOver(Bg)), contentAlignment = Alignment.BottomStart) {
         if (dark) {
             picture?.let { Image(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
             // The words stay readable over any picture.
@@ -112,7 +113,7 @@ private fun Block(kind: String, minutes: Int?, title: String, picture: ImageBitm
         Column(Modifier.padding(start = 18.dp, end = 18.dp, top = top, bottom = 20.dp)) {
             Text(listOfNotNull(kind, minutes?.let { "$it min read" }).joinToString(" · "), fontSize = 12.ds, lineHeight = 18.ds, fontWeight = FontWeight.Medium, color = ink.copy(alpha = 0.8f))
             Text(
-                title, fontFamily = Headline, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 26.ds, color = ink, maxLines = 6, overflow = TextOverflow.Ellipsis,
+                title, fontFamily = Headline, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 27.ds, color = ink, maxLines = 6, overflow = TextOverflow.Ellipsis,
                 style = TextStyle(lineBreak = LineBreak.Heading), modifier = Modifier.padding(top = 8.dp).semantics { heading() },
             )
             foot(ink)
@@ -124,7 +125,7 @@ private fun Block(kind: String, minutes: Int?, title: String, picture: ImageBitm
 @Composable
 internal fun ArticlePoster(p: Publication, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     val high = if (p.hasCover) 260.dp else 0.dp
-    Box(modifier.clip(RoundedCornerShape(20.dp)).pressable(label = "Read ${p.title}", onClick = onOpen)) {
+    Box(modifier.clip(RoundedCornerShape(14.dp)).then(if (p.hasCover) Modifier else Modifier.border(1.dp, Line, RoundedCornerShape(14.dp))).pressable(label = "Read ${p.title}", onClick = onOpen)) {
         Block(kindOf(p), minutesOf(p), p.title, rememberPicture(p, high), p.hasCover, top = 22.dp, high = high) { ink ->
             if (p.description.isNotBlank()) Text(p.description, fontFamily = BookSerif, fontSize = 14.ds, lineHeight = 20.ds, color = ink.copy(alpha = 0.94f), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
         }
@@ -219,7 +220,7 @@ internal fun ArticleView(post: Publication, open: (route: String, arg: String) -
         Row(
             Modifier.fillMaxWidth().background(if (solid) Bg else Color.Transparent).padding(top = status).height(BAR_HEIGHT).padding(horizontal = BAR_INSET), verticalAlignment = Alignment.CenterVertically,
         ) {
-            BackButton(onClose, fill = if (glass) GLASS else Pill, tint = if (glass) Color.White else OnPill)
+            BackButton(onClose, fill = if (glass) GLASS else Bg, tint = if (glass) Color.White else TextHi)
             Box(Modifier.weight(1f).padding(horizontal = BAR_GAP)) {
                 if (solid && rail.isEmpty()) Text(p.title, fontSize = 15.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 else if (solid) {
@@ -262,7 +263,7 @@ internal fun CommentsLine(p: Publication, modifier: Modifier = Modifier, onOpen:
         Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).pressable(label = "Open the comments", onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.nk_chat), null, Modifier.size(20.dp), tint = TextHi)
-            Text(if (n == 0) "Comments" else count(n, "comment"), fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi, modifier = Modifier.weight(1f).padding(start = 12.dp))
+            Rolling(if (n == 0) "Comments" else count(n, "comment"), FIGURES.copy(fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi), Modifier.weight(1f).padding(start = 12.dp), key = "line:${p.id}")
             Icon(painterResource(R.drawable.nk_next), null, Modifier.size(18.dp), tint = Muted)
         }
     }

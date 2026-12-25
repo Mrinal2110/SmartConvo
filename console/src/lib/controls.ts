@@ -1,13 +1,14 @@
 // Every app setting the panel can change: what it is called, what it does, and whether it is a fine setting (folded
 // away). Allowed ranges are not written here: they come from the server with the settings ("bounds").
+import { POST_ICONS } from "./postIcons";
 import type { Settings } from "./types";
 
 export type Value = number | boolean | string;
 export type Control = {
   key: string; name: string; help: string; fine?: boolean; unit?: string;
-  kind: "number" | "switch" | "choice" | "color"; options?: Record<string, string>;
+  kind: "number" | "switch" | "choice" | "color" | "icons"; step?: number; options?: Record<string, string>;
 };
-type Extra = { unit?: string; fine?: true };
+type Extra = { unit?: string; fine?: true; step?: number };
 const n = (key: string, name: string, help = "", x: Extra = {}): Control => ({ key, name, help, kind: "number", ...x });
 const t = (key: string, name: string, help = "", x: Extra = {}): Control => ({ key, name, help, kind: "switch", ...x });
 const c = (key: string, name: string, help: string, options: Record<string, string>, x: Extra = {}): Control => ({ key, name, help, kind: "choice", options, ...x });
@@ -35,11 +36,20 @@ export const GROUPS: { name: string; sub: string; controls: Control[] }[] = [
     n("home.card_min_dp", "Least height", "0 is as tall as the content.", dp),
     c("home.post_box", "Shape", "Full width with lines, or boxes.", { lines: "Lines", boxes: "Boxes" }, fine),
   ] },
+  { name: "Post icons", sub: "Small icons inside the descriptions of code pin posts on Home. Other posts stay plain.", controls: [
+    t("home.icons_on", "Show icons", "Off shows the description as plain text."),
+    n("home.icons_every_ms", "Speed", "Time between changes. One icon changes at a time.", { unit: " ms", step: 200 }),
+    c("home.icons_colors", "Colors", "How the little squares are filled.", { color: "Color", soft: "Soft", mono: "Black and grey" }),
+    { key: "home.icon_set", name: "Icons", help: "Which ones may show. None shows descriptions as plain text.", kind: "icons" },
+  ] },
+  { name: "Profile", sub: "What moves on a person’s own profile.", controls: [
+    n("home.name_hold_s", "Name and username", "How long the name stays before it types the @username, and back.", { unit: " s" }),
+  ] },
   { name: "Buttons", sub: "What sits under a post, and how it moves when tapped.", controls: [
     t("home.show_useful", "Bulb", "Marks a file as useful."),
     t("home.show_repost", "Repost", "Counts up and ranks the post a little higher."),
     t("home.show_bookmark", "Bookmark", "Saves one file to My Space."),
-    t("home.show_counts", "Counts", "Numbers beside the bulb and Repost."),
+    t("home.show_counts", "Counts", "Numbers beside the buttons. How many bookmarked a post shows only to who posted it."),
     t("home.fx_on", "Tap animation", "The bulb’s glow and embers, and Repost’s turn."),
     c("home.fx_tint", "Glow color", "Black and white, or a color of its own.", { ink: "Text color", colour: "Own color" }),
     { key: "home.fx_hex", name: "Own color", help: "Used when Glow color is set to its own.", kind: "color", fine: true },
@@ -125,6 +135,7 @@ export function show(key: string, v: Value | undefined): string {
   const x = BY_KEY[key];
   if (v === undefined) return "";
   if (typeof v === "boolean") return v ? "On" : "Off";
+  if (x?.kind === "icons") return `${v ? String(v).split(",").length : 0} of ${POST_ICONS.length}`;
   return x?.options?.[String(v)] ?? `${v}${x?.unit ?? ""}`;
 }
 

@@ -80,7 +80,7 @@ internal fun PhotoFrame(picture: Bitmap, busy: Boolean, problem: String?, onSave
         KitTop("Place your photo", { if (!busy) onClose() })
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Canvas(
-                Modifier.widthIn(max = 520.dp).aspectRatio(1f).clip(RoundedCornerShape(18.dp)).semantics { contentDescription = "Your photo. Drag to move it, pinch to size it" }
+                Modifier.widthIn(max = 520.dp).aspectRatio(1f).clip(RoundedCornerShape(14.dp)).semantics { contentDescription = "Your photo. Drag to move it, pinch to size it" }
                     .pointerInput(picture, busy) { if (!busy) detectTransformGestures { at, pan, zoom, _ -> crop = crop.moved(pan, zoom, at, size.width.toFloat()) } }
                     .pointerInput(picture, busy) { if (!busy) detectTapGestures(onDoubleTap = { at -> crop = if (crop.side < minOf(crop.w, crop.h) * 0.9f) PhotoCrop(crop.w, crop.h) else crop.moved(Offset.Zero, 2f, at, size.width.toFloat()) }) },
             ) {

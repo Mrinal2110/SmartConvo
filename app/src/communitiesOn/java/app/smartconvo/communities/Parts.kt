@@ -1,6 +1,5 @@
 package app.smartconvo.communities
 
-import app.smartconvo.ui.ds
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -29,13 +28,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import app.smartconvo.ui.Card
+import app.smartconvo.ui.Card2
 import app.smartconvo.ui.Danger
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.TextHi
+import app.smartconvo.ui.ds
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 // ------------------------------------------------------------------ app start: sign in
 
@@ -95,7 +95,7 @@ internal fun NowReading(listener: Listener) {
     }
     Text(
         shown, fontSize = 15.ds, lineHeight = 22.ds,
-        modifier = Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(16.dp)).background(Card).padding(14.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(14.dp)).background(Card2).padding(14.dp),
     )
 }
 

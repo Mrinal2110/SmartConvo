@@ -3,11 +3,11 @@ package app.smartconvo.communities
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -27,9 +27,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,18 +69,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import app.smartconvo.R
-import app.smartconvo.ui.Card
-import app.smartconvo.ui.Card2
+import app.smartconvo.communities.HushText as Text
+import app.smartconvo.ui.Bg
 import app.smartconvo.ui.Keywords
+import app.smartconvo.ui.KitMenu
 import app.smartconvo.ui.Line
 import app.smartconvo.ui.LocalReduceMotion
 import app.smartconvo.ui.Motion
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.OnPill
 import app.smartconvo.ui.Pill
+import app.smartconvo.ui.Rolling
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.bleed
 import app.smartconvo.ui.ds
+import app.smartconvo.ui.edged
 import app.smartconvo.ui.pressable
 import kotlin.math.PI
 import kotlin.math.abs
@@ -93,13 +94,6 @@ import kotlinx.coroutines.flow.drop
 /** Digits of one width, so a number that counts up doesn't shake. */
 internal val FIGURES = TextStyle(fontFamily = app.smartconvo.ui.Sans, fontFeatureSettings = "tnum")
 
-/** A number that counts to its new value. */
-@Composable
-internal fun rolling(n: Int): Int {
-    val v by animateIntAsState(n, tween(if (LocalReduceMotion.current) 0 else 420, easing = { 1f - (1f - it) * (1f - it) * (1f - it) }), label = "number")
-    return v
-}
-
 /** A small label with a down arrow that opens a menu: "Choose numbers", "Seen against last week". */
 @Composable
 private fun MenuLabel(strong: String?, text: String, label: String, modifier: Modifier = Modifier, menu: @Composable (close: () -> Unit) -> Unit, open: Boolean, onOpen: (Boolean) -> Unit) {
@@ -109,7 +103,7 @@ private fun MenuLabel(strong: String?, text: String, label: String, modifier: Mo
             Text(text, fontSize = 13.ds, color = Muted)
             Icon(painterResource(R.drawable.nk_down), null, Modifier.size(14.dp), tint = Muted)
         }
-        DropdownMenu(open, { onOpen(false) }, containerColor = Card, shape = RoundedCornerShape(18.dp)) { menu { onOpen(false) } }
+        KitMenu(open, { onOpen(false) }) { menu { onOpen(false) } }
     }
 }
 
@@ -145,6 +139,7 @@ internal fun Circle(all: List<HashtagScore>, at: Int, can: List<Count>, chosen: 
     val best = remember(all, shown) { all.maxOf { x -> shown.maxOf { it.of(x) } } }
     var open by remember { mutableStateOf(false) }
     val tag = Keywords.tag(h.tag)
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).edged().padding(horizontal = 14.dp)) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(tag, fontSize = 15.ds, lineHeight = 20.ds, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         MenuLabel(null, "Choose numbers", "Choose what the circle shows", open = open, onOpen = { open = it }, menu = {
@@ -215,10 +210,11 @@ internal fun Circle(all: List<HashtagScore>, at: Int, can: List<Count>, chosen: 
                 Modifier.align(if (right) Alignment.TopEnd else Alignment.TopStart).offset(y = (75 - cos(a) * 52 - 18).dp).width(half),
                 horizontalAlignment = if (right) Alignment.Start else Alignment.End,
             ) {
-                Text(shortNumber(rolling(numbers[i])), style = FIGURES, fontSize = 15.ds, lineHeight = 20.ds, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1, softWrap = false)
+                Rolling(numbers[i], FIGURES.copy(fontSize = 15.ds, lineHeight = 20.ds, fontWeight = FontWeight.Bold, color = TextHi), Modifier.hush(), key = "circle:$c", up = true, text = ::shortNumber)
                 Text(c.short, fontSize = 12.ds, lineHeight = 16.ds, color = Muted, maxLines = 1, softWrap = false, textAlign = if (right) TextAlign.Start else TextAlign.End)
             }
         }
+    }
     }
 }
 
@@ -280,21 +276,21 @@ private fun middle(list: androidx.compose.foundation.lazy.LazyListState): Int {
 @Composable
 private fun Block(h: HashtagScore, count: Count, on: Boolean, onOpen: () -> Unit) {
     val ms = if (LocalReduceMotion.current) 0 else 180
-    val fill by animateColorAsState(if (on) Pill else Card2, tween(ms), label = "fill")
+    val fill by animateColorAsState(if (on) Pill else Bg, tween(ms), label = "fill")
     val ink by animateColorAsState(if (on) OnPill else TextHi, tween(ms), label = "ink")
     val tag = Keywords.tag(h.tag)
     val (now, last) = h.week(count)
     val c = changeOf(now, last)
     Box(
-        Modifier.width(BLOCK).height(64.dp).clip(RoundedCornerShape(16.dp)).background(fill).pressable(label = "Open your posts in $tag", onClick = onOpen)
+        Modifier.width(BLOCK).height(64.dp).clip(RoundedCornerShape(12.dp)).background(fill).border(1.dp, if (on) Pill else Line, RoundedCornerShape(12.dp)).pressable(label = "Open your posts in $tag", onClick = onOpen)
             .clearAndSetSemantics { role = Role.Button; selected = on; contentDescription = "$tag, ${count.long.lowercase()} ${c.says}. Open your posts"; onClick { onOpen(); true } }.padding(horizontal = 12.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         Column {
-            Text(tag, fontSize = 13.ds, lineHeight = 17.ds, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 14.dp))
+            Text(tag, fontSize = 13.ds, lineHeight = 17.ds, fontWeight = FontWeight.Medium, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 14.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (c.way != 0) Arrow(ink, up = c.way > 0)
-                Text(c.text, style = FIGURES, fontSize = 22.ds, lineHeight = 26.ds, fontWeight = FontWeight.Bold, color = ink, maxLines = 1, softWrap = false)
+                Rolling(c.text, FIGURES.copy(fontSize = 22.ds, lineHeight = 26.ds, fontWeight = FontWeight.Bold, color = ink), key = "week:${h.tag}:$count")
             }
         }
         Icon(painterResource(R.drawable.nk_next), null, Modifier.align(Alignment.TopEnd).padding(top = 13.dp).size(12.dp).alpha(0.7f), tint = ink)

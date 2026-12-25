@@ -179,9 +179,9 @@ class YouTest {
 
     @Test fun subs() {
         show { CommunityHome(host) }
-        rule.onNodeWithContentDescription("Subs, who you subscribe to").performClick(); settle()
+        app.smartconvo.ui.DockFilter.community = 1; settle() // what its place in the bar does
         picture("subs")
-        rule.onNodeWithText("All 4").assertExists()
+        rule.onNodeWithText("Communities").assertExists(); assertTrue(rule.onAllNodesWithText("4").fetchSemanticsNodes().isNotEmpty())
         rule.onNodeWithText("Split the bill · code pin").assertIsDisplayed()
         rule.onNodeWithText("You own this community").assertExists()
         rule.onNodeWithText("Creators").performClick(); settle(5)
@@ -193,14 +193,13 @@ class YouTest {
     }
     @Test fun subsDark() { You.place = 1; show(true) { CommunityHome(host) }; picture("subs-dark") }
 
-    @Test fun theRulerMovesThePage() {
+    @Test fun theOwnNameTypesTheUsernameAndGoesBack() {
         show { CommunityHome(host) }
-        rule.onNodeWithContentDescription("How far down the page you are").performTouchInput { click(androidx.compose.ui.geometry.Offset(centerX, height * 0.5f)) }
-        settle(12)
-        picture("you-half")
-        rule.onNodeWithText("Self view").assertDoesNotExistOnScreen()
+        rule.onNodeWithText("@arvind_reads", substring = true).assertExists() // read out once with the name
+        rule.onNodeWithText("Hyderabad").assertExists()
+        assertEquals(listOf("👩‍🏫", "a", "é"), lettersOf("👩‍🏫aé"))
+        assertEquals(7_000L, nameHold(7)); assertEquals(3_000L, nameHold(0)); assertEquals(60_000L, nameHold(999))
     }
-    private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertDoesNotExistOnScreen() = assertTrue(fetchSemanticsNode().boundsInRoot.isEmpty)
 
     @Test fun searchStretchesOutAndSubscribes() {
         show { CommunityHome(host) }

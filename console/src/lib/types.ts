@@ -153,6 +153,8 @@ export type Home = {
   fx_tint: "ink" | "colour"; fx_hex: string;
   /** 20 Dec: dotted line between a post and its files. */
   file_dots: boolean;
+  /** 0.9.96: icons in code pin descriptions (icon_set: their names, joined with commas), and the name on one's own profile. */
+  icons_on: boolean; icons_every_ms: number; icons_colors: "color" | "soft" | "mono"; icon_set: string; name_hold_s: number;
 };
 
 /** 20 Dec (Master): motion outside Home: chat typing, the paper-plane upload drawer, My Space rows. */

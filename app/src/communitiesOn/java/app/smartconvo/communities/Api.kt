@@ -41,6 +41,9 @@ data class HomeLook(
     val fileDots: Boolean = true,
     /** How fast the list of hashtags moves under a finger, in percent (Console "List speed"). */
     val dialSpeed: Int = 100,
+    // 0.9.96: the icons in a code pin's description (Console "Post icons"), and how long the name on the own profile stays.
+    val iconsOn: Boolean = true, val iconsEveryMs: Int = 1800, val iconsColors: String = "color",
+    val iconSet: String = POST_ICONS.take(24).joinToString(",") { it.key }, val nameHoldS: Int = 7,
 )
 
 /** Off: everything is open. On: everything after the details, except the first [previewPosts] on Home. */
@@ -533,6 +536,9 @@ object Api {
             fxParticles = i("fx_particles", x.fxParticles, 0, 30), fxSpeed = i("fx_speed", x.fxSpeed, 50, 200),
             fxTint = if (t("fx_tint", x.fxTint) == "colour") "colour" else "ink",
             fxHex = t("fx_hex", x.fxHex).takeIf { Regex("^#[0-9A-Fa-f]{6}$").matches(it) } ?: x.fxHex,
+            iconsOn = b("icons_on", x.iconsOn), iconsEveryMs = i("icons_every_ms", x.iconsEveryMs, 600, 10_000),
+            iconsColors = t("icons_colors", x.iconsColors).takeIf { it == "soft" || it == "mono" } ?: "color",
+            iconSet = t("icon_set", x.iconSet), nameHoldS = i("name_hold_s", x.nameHoldS, 3, 60),
             plan = planOf(plan),
         )
     }

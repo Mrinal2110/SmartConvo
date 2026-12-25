@@ -90,6 +90,10 @@ tbody tr.go:hover td{background:linear-gradient(var(--inset),var(--inset))}
 .ctl nav button[aria-pressed=true]{color:var(--ink);font-weight:650;background:var(--inset)}.ctl nav mark{margin-inline-start:auto;font-size:13px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:8px 32px;align-items:center;padding:13px 0;border-top:1px solid var(--rule)}
 .row .c{display:flex;align-items:center;gap:12px;justify-content:flex-end}.row .c output{min-width:64px;text-align:end;font-weight:600}
+.pick{padding:13px 0;border-top:1px solid var(--rule)}.pick .was{font-size:13px;color:var(--faint)}
+.ph4{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}.ph4 h3{margin-right:auto}
+.pool{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px;margin-top:10px}.pool button{height:44px;border-radius:8px;display:grid;place-items:center;background:var(--inset);color:var(--faint)}.pool button[aria-pressed=true]{background:var(--ink);color:var(--sheet)}
+.pool svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .row .was{font-size:13px;color:var(--faint)}
 details.fine{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}details.fine summary{min-height:48px;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;color:var(--pencil);list-style:none}
 summary::-webkit-details-marker{display:none}details .i{transition:transform .16s var(--ease)}details[open]>summary .i{transform:rotate(90deg)}

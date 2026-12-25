@@ -40,7 +40,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -74,11 +73,11 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -86,15 +85,16 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.smartconvo.ui.ds
 import app.smartconvo.R
 import app.smartconvo.engine.library.Hashtags
 import app.smartconvo.ui.Bg
-import app.smartconvo.ui.Card
 import app.smartconvo.ui.Card2
 import app.smartconvo.ui.CommunitiesHost
+import app.smartconvo.ui.FieldFill
+import app.smartconvo.ui.FieldLine
 import app.smartconvo.ui.Keywords
 import app.smartconvo.ui.KitIconButton
+import app.smartconvo.ui.KitMenu
 import app.smartconvo.ui.KitTop
 import app.smartconvo.ui.Line
 import app.smartconvo.ui.LocalReduceMotion
@@ -106,6 +106,8 @@ import app.smartconvo.ui.TAB_HOME
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.UndoNote
 import app.smartconvo.ui.bleed
+import app.smartconvo.ui.ds
+import app.smartconvo.ui.faced
 import app.smartconvo.ui.pressable
 import kotlinx.coroutines.delay
 
@@ -201,8 +203,8 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
                 }
             }
             if (post.step == PostStep.SENDING) Box(
-                Modifier.height(52.dp).clip(RoundedCornerShape(16.dp)).background(Card2).pressable(label = "Cancel") { post.reset() }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center,
-            ) { Text("Cancel", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi) }
+                Modifier.height(44.dp).faced(false).pressable(label = "Cancel") { post.reset() }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center,
+            ) { Text("Cancel", fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi) }
         }
     }
 }
@@ -213,10 +215,10 @@ private fun Kinds(busy: Boolean, onArticle: () -> Unit, onPin: () -> Unit) = Row
     listOf("Files" to {}, "Article" to onArticle, "Code pin" to onPin).forEachIndexed { i, (name, go) ->
         val on = i == 0
         Box(
-            Modifier.height(44.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Pill else Card2).then(if (on || busy) Modifier else Modifier.pressable(label = name, onClick = go))
+            Modifier.height(44.dp).faced(on).then(if (on || busy) Modifier else Modifier.pressable(label = name, onClick = go))
                 .semantics(mergeDescendants = true) { role = Role.Tab; selected = on }.padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,
-        ) { Text(name, fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = if (on) OnPill else TextHi, maxLines = 1) }
+        ) { Text(name, fontSize = 14.ds, fontWeight = FontWeight.Medium, color = if (on) OnPill else TextHi, maxLines = 1) }
     }
 }
 
@@ -272,8 +274,8 @@ private fun FilesRow(host: CommunitiesHost, busy: Boolean, reading: Boolean, onP
     if (post.items.isEmpty()) {
         val edge = TextHi.copy(alpha = 0.28f)
         Box(
-            Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(20.dp))
-                .drawBehind { val w = 1.5.dp.toPx(); drawRoundRect(edge, cornerRadius = CornerRadius(20.dp.toPx()), style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))) }
+            Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(14.dp))
+                .drawBehind { val w = 1.dp.toPx(); drawRoundRect(edge, cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))) }
                 .pressable(label = "Add your files", enabled = !reading) { menu = true },
             contentAlignment = Alignment.Center,
         ) {
@@ -294,12 +296,12 @@ private fun FilesRow(host: CommunitiesHost, busy: Boolean, reading: Boolean, onP
                 LaunchedEffect(item) { item.open.open(context, measurer, density, { Suppliers.gather(context, it) }) { item.file.bytes } }
                 val main = post.several && post.lead === item
                 val edge = TextHi
-                val shape = RoundedCornerShape(13.dp)
+                val shape = RoundedCornerShape(10.dp)
                 Box(Modifier.width(THUMB_W)) {
                     Column {
                         Box(
                             // The frame of the main file sits outside the picture, so nothing in the row moves.
-                            Modifier.then(if (main) Modifier.drawBehind { val w = 3.dp.toPx(); drawRoundRect(edge, androidx.compose.ui.geometry.Offset(-w, -w), androidx.compose.ui.geometry.Size(size.width + 2 * w, size.height + 2 * w), CornerRadius(16.dp.toPx())) } else Modifier)
+                            Modifier.then(if (main) Modifier.drawBehind { val w = 2.dp.toPx(); drawRoundRect(edge, androidx.compose.ui.geometry.Offset(-w, -w), androidx.compose.ui.geometry.Size(size.width + 2 * w, size.height + 2 * w), CornerRadius(12.dp.toPx())) } else Modifier)
                                 .size(THUMB_W, THUMB_H).clip(shape).background(Card2).border(1.dp, Line, shape),
                         ) {
                             FileThumb(item.open, THUMB_W, THUMB_H, item.name, item.file.ending.uppercase())
@@ -307,7 +309,7 @@ private fun FilesRow(host: CommunitiesHost, busy: Boolean, reading: Boolean, onP
                             Box(Modifier.fillMaxSize().then(if (post.several && !busy) Modifier.pressable(label = "Open this first") { post.opensFirst(item) } else Modifier)
                                 .semantics { contentDescription = item.name + if (post.several) ", tap to open this first" else ""; selected = main; if (post.several) role = Role.Button })
                             if (main) Row(
-                                Modifier.align(Alignment.BottomStart).padding(7.dp).clip(RoundedCornerShape(9.dp)).background(Pill).padding(start = 6.dp, end = 9.dp, top = 4.dp, bottom = 4.dp),
+                                Modifier.align(Alignment.BottomStart).padding(7.dp).clip(RoundedCornerShape(6.dp)).background(Pill).padding(start = 6.dp, end = 9.dp, top = 4.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) { Icon(painterResource(R.drawable.nk_check), null, Modifier.size(13.dp), tint = OnPill); Text("Main", fontSize = 12.ds, fontWeight = FontWeight.SemiBold, color = OnPill) }
                         }
@@ -321,7 +323,7 @@ private fun FilesRow(host: CommunitiesHost, busy: Boolean, reading: Boolean, onP
             }
         }
         if (post.items.size < Api.MAX_FILES && !busy) Box(
-            Modifier.size(64.dp, THUMB_H).clip(RoundedCornerShape(13.dp)).background(Card2).border(1.dp, Line, RoundedCornerShape(13.dp)).pressable(label = "Add more files", enabled = !reading) { menu = true }
+            Modifier.size(64.dp, THUMB_H).clip(RoundedCornerShape(10.dp)).background(Card2).border(1.dp, Line, RoundedCornerShape(10.dp)).pressable(label = "Add more files", enabled = !reading) { menu = true }
                 .semantics { contentDescription = if (reading) "Reading your files" else "Add more files"; role = Role.Button },
             contentAlignment = Alignment.Center,
         ) { Icon(painterResource(R.drawable.nk_plus), null, Modifier.size(24.dp), tint = Muted); add() }
@@ -340,10 +342,10 @@ private fun AddMenu(host: CommunitiesHost, open: Boolean, onClose: () -> Unit, o
     val here = NewPost.items.mapNotNull { it.file.spaceId }.toSet()
     val mine = if (!open) emptyList() else (vm.documents.filter { Links.byDoc[it.docId] == null }.map { Triple(it.docId, vm.titleOf(it.docId), it.importedAtMillis) } +
         SpaceFiles.rows.filter { it.from == null }.map { Triple(it.id, it.name, it.at) }).filter { it.first !in here && it.first !in Posted.of }.sortedByDescending { it.third }.take(6)
-    DropdownMenu(open, onClose, containerColor = Card, shape = RoundedCornerShape(18.dp), modifier = Modifier.widthIn(min = 210.dp, max = 290.dp)) {
+    KitMenu(open, onClose, modifier = Modifier.widthIn(min = 210.dp, max = 290.dp)) {
         @Composable fun row(text: String, icon: Int, go: () -> Unit) = DropdownMenuItem(
-            { Text(text, fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            { onClose(); go() }, leadingIcon = { Icon(painterResource(icon), null, Modifier.size(20.dp), tint = TextHi) },
+            { Text(text, fontSize = 14.ds, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            { onClose(); go() }, leadingIcon = { Icon(painterResource(icon), null, Modifier.size(18.dp), tint = Muted) },
         )
         row("From this phone", R.drawable.nk_up, onPick)
         row("Your code", R.drawable.nk_paste, onCode)
@@ -359,13 +361,13 @@ private fun AddMenu(host: CommunitiesHost, open: Boolean, onClose: () -> Unit, o
 @Composable
 private fun Words(value: String, onChange: (String) -> Unit, hint: String) {
     var on by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(8.dp)
     val style = TextStyle(fontSize = 14.ds, lineHeight = 20.ds, color = TextHi, fontFamily = app.smartconvo.ui.Serif)
     BasicTextField(
         value, onChange, Modifier.fillMaxWidth().onFocusChanged { on = it.isFocused }.semantics { contentDescription = "Description" }, textStyle = style, minLines = 3, cursorBrush = SolidColor(TextHi),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         decorationBox = { field ->
-            Box(Modifier.clip(shape).background(Card).border(1.dp, if (on) TextHi else Line, shape).padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Box(Modifier.clip(shape).background(FieldFill).border(1.dp, if (on) TextHi else FieldLine, shape).padding(horizontal = 12.dp, vertical = 10.dp)) {
                 if (value.isEmpty()) Text(hint, style = style, color = Muted)
                 field()
             }
@@ -397,10 +399,10 @@ internal fun TagsSection(tags: List<String>, still: Boolean, where: String, onCu
                 androidx.compose.runtime.key(t) {
                     Rise(i + 2, still) {
                         Row(
-                            Modifier.height(44.dp).clip(RoundedCornerShape(13.dp)).background(Card2).pressable(label = "Take out ${Keywords.tag(t)}") { onCut(t) }.padding(start = 13.dp, end = 10.dp),
+                            Modifier.height(44.dp).clip(RoundedCornerShape(8.dp)).background(Card2).pressable(label = "Take out ${Keywords.tag(t)}") { onCut(t) }.padding(start = 13.dp, end = 10.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
                         ) {
-                            Text(Keywords.tag(t), fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1)
+                            Text(Keywords.tag(t), fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi, maxLines = 1)
                             Icon(painterResource(R.drawable.nk_close), null, Modifier.size(14.dp), tint = Muted)
                         }
                     }
@@ -412,7 +414,7 @@ internal fun TagsSection(tags: List<String>, still: Boolean, where: String, onCu
         val found = if (full) emptyList() else (Keywords.listed(typed) + app.smartconvo.ui.foundHashtags(typed)).distinct().filter { it !in tags }.take(8)
         if (found.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             found.forEach { t ->
-                Box(Modifier.height(44.dp).border(1.dp, Line, RoundedCornerShape(13.dp)).clip(RoundedCornerShape(13.dp)).pressable(label = "Add ${Keywords.tag(t)}") { typed = ""; onAdd(t) }.padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.height(44.dp).border(1.dp, Line, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).pressable(label = "Add ${Keywords.tag(t)}") { typed = ""; onAdd(t) }.padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
                     Text(Keywords.tag(t), fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi, maxLines = 1)
                 }
             }
@@ -423,7 +425,7 @@ internal fun TagsSection(tags: List<String>, still: Boolean, where: String, onCu
 @Composable
 private fun TagField(now: () -> String, onType: (String) -> Unit, onAdd: (String) -> Boolean) {
     var on by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(13.dp)
+    val shape = RoundedCornerShape(8.dp)
     val style = TextStyle(fontSize = 14.ds, color = TextHi, fontFamily = app.smartconvo.ui.Serif)
     fun put() {
         // Read here, not when drawn: Done can come right after the last letter.
@@ -461,10 +463,10 @@ private fun RowScope.GoButton(still: Boolean, enabled: Boolean, onClick: () -> U
     val fill by animateFloatAsState(post.progress, if (still || post.progress == 0f) snap() else tween(150, easing = LinearEasing), label = "sent")
     @Composable fun face(on: Color) = Row(Modifier.fillMaxSize(), Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         if (post.step == PostStep.SENT) Icon(painterResource(R.drawable.nk_check), null, Modifier.size(19.dp), tint = on)
-        Text(says, fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = on, maxLines = 1, style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
+        Text(says, fontSize = 14.ds, fontWeight = FontWeight.Medium, color = on, maxLines = 1, style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
     }
     Box(
-        Modifier.weight(1f).height(52.dp).graphicsLayer { alpha = if (enabled) 1f else 0.4f }.clip(RoundedCornerShape(16.dp)).background(if (sending) TextHi.copy(alpha = 0.13f).compositeOver(Bg) else Pill)
+        Modifier.weight(1f).height(44.dp).graphicsLayer { alpha = if (enabled) 1f else 0.4f }.clip(RoundedCornerShape(8.dp)).background(if (sending) TextHi.copy(alpha = 0.13f).compositeOver(Bg) else Pill)
             .then(if (sending || post.step == PostStep.SENT || !enabled) Modifier else Modifier.pressable(label = says, onClick = onClick))
             .semantics(mergeDescendants = true) { role = Role.Button; liveRegion = LiveRegionMode.Polite },
     ) {
@@ -495,7 +497,7 @@ internal fun PostingLine(left: Posting.Left, still: Boolean, onAgain: () -> Unit
             .heightIn(min = 58.dp).padding(horizontal = 32.dp, vertical = 8.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TypeTile(left.type)
+        app.smartconvo.ui.TypeSquare(left.type)
         Column(Modifier.weight(1f)) {
             Text(if (failed) "Couldn't post" else if (Posting.state == Posting.State.DONE) "Posted" else "Posting", fontSize = 14.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
             Text(if (failed) "${Posting.problem.trimEnd('.')}. Tap to open it again." else left.description, fontSize = 12.ds, lineHeight = 16.ds, color = Muted, maxLines = if (failed) 3 else 1, overflow = TextOverflow.Ellipsis)
@@ -503,10 +505,3 @@ internal fun PostingLine(left: Posting.Left, still: Boolean, onAgain: () -> Unit
         if (Posting.state == Posting.State.DONE) Icon(painterResource(R.drawable.nk_check), null, Modifier.size(22.dp), tint = TextHi)
     }
 }
-
-/** The small paper with a file's type on it. */
-@Composable
-internal fun TypeTile(type: String, modifier: Modifier = Modifier, wide: androidx.compose.ui.unit.Dp = 28.dp, high: androidx.compose.ui.unit.Dp = 34.dp, size: Float = 9f) = Box(
-    modifier.size(wide, high).clip(RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp, bottomEnd = 5.dp, topEnd = 9.dp)).background(Card2).border(1.dp, Line, RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp, bottomEnd = 5.dp, topEnd = 9.dp)),
-    contentAlignment = Alignment.Center,
-) { Text(type, fontSize = size.ds, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1, softWrap = false) }

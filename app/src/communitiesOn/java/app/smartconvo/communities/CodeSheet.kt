@@ -11,11 +11,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -58,10 +57,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.smartconvo.R
 import app.smartconvo.ui.Bg
-import app.smartconvo.ui.Card
 import app.smartconvo.ui.Card2
 import app.smartconvo.ui.CircleButton
 import app.smartconvo.ui.Danger
+import app.smartconvo.ui.KitMenu
 import app.smartconvo.ui.Line
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.Panel
@@ -123,10 +122,10 @@ internal fun CodeSheet(onClose: () -> Unit, onKeep: ((MadeCode) -> Unit)?, onPos
     Panel(onDismissRequest = onClose, grip = false) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 16.dp)) {
             Row(Modifier.height(app.smartconvo.ui.BAR_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
-                app.smartconvo.ui.BackButton(onClose)
+                app.smartconvo.ui.BackButton(onClose, fill = Bg)
                 PanelTitle(title, Modifier.padding(start = app.smartconvo.ui.BAR_GAP))
             }
-            val edge = RoundedCornerShape(20.dp)
+            val edge = RoundedCornerShape(14.dp)
             val shown = made
             Box(Modifier.fillMaxWidth().padding(top = 4.dp).weight(1f).clip(edge).background(if (shown == null) Bg else Card2).border(1.dp, Line, edge)) {
                 when {
@@ -146,16 +145,16 @@ internal fun CodeSheet(onClose: () -> Unit, onKeep: ((MadeCode) -> Unit)?, onPos
                         } },
                     )
                 }
-                if (shown != null || added.isNotEmpty() && !busy) CircleButton(R.drawable.nk_close, "Take it out", Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+                if (shown != null || added.isNotEmpty() && !busy) CircleButton(R.drawable.nk_close, "Take it out", Modifier.align(Alignment.TopEnd).padding(12.dp), fill = Bg, ink = TextHi) {
                     if (shown == null) added = emptyList()
                     changed()
                 }
                 if (shown == null && !busy && added.isEmpty()) Box(Modifier.align(Alignment.BottomEnd).padding(12.dp)) {
                     CircleButton(R.drawable.nk_plus, "Choose from this phone") { focus.clearFocus(); menu = true }
                     // Android has one screen for choosing files and another for choosing a folder.
-                    DropdownMenu(menu, { menu = false }, containerColor = Card, shape = RoundedCornerShape(18.dp)) {
+                    KitMenu(menu, { menu = false }) {
                         @Composable fun row(text: String, icon: Int, go: () -> Unit) = DropdownMenuItem(
-                            { Text(text, fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi) }, { menu = false; go() }, leadingIcon = { Icon(painterResource(icon), null, Modifier.size(20.dp), tint = TextHi) })
+                            { Text(text, fontSize = 14.ds, color = TextHi) }, { menu = false; go() }, leadingIcon = { Icon(painterResource(icon), null, Modifier.size(18.dp), tint = Muted) })
                         row("Files", R.drawable.nk_file) { files.launch(arrayOf("*/*")) }
                         row("Folder", R.drawable.nk_folder) { folder.launch(null) }
                     }
@@ -176,8 +175,8 @@ internal fun CodeSheet(onClose: () -> Unit, onKeep: ((MadeCode) -> Unit)?, onPos
                 val gap = wontWork(brought, refused)
                 if (gap != null) say(gap, false) else problem?.let { say("The code has a problem: ${it.take(160)}", true) }
             }
-            if (shown == null) PanelButton("Preview", main = true, Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 52.dp), enabled = !busy && (body.isNotBlank() || added.isNotEmpty())) { preview() }
-            else PanelButton(if (canPost || onKeep == null) "Post" else "Keep in My Space", main = true, Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 52.dp)) {
+            if (shown == null) PanelButton("Preview", main = true, Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 44.dp), enabled = !busy && (body.isNotBlank() || added.isNotEmpty())) { preview() }
+            else PanelButton(if (canPost || onKeep == null) "Post" else "Keep in My Space", main = true, Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 44.dp)) {
                 val named = shown.copy(name = name.trim())
                 if (named.name.isEmpty()) UndoNote.show("Give it a name first") else if (canPost || onKeep == null) onPost(named) else onKeep(named)
             }

@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
+import app.smartconvo.communities.HushText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,9 +47,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.smartconvo.ui.Card2
 import app.smartconvo.ui.Colors
+import app.smartconvo.ui.Line
 import app.smartconvo.ui.Overline
 import app.smartconvo.ui.Serif
+import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.ds
 import app.smartconvo.ui.pressable
 
@@ -65,8 +68,8 @@ data class CardLook(val colour: String = "stone", val art: String = "plain")
  * The paper and the ink of every card and round face: one grey pair (Mrinal, 24 Dec: black, white and grey; colours, if ever, are
  * the admin panel's to add). The colour an owner picked before stays on the server and isn't shown.
  */
-internal val MarkPaper: Color get() = if (Colors.p.dark) Color(0xFF3A3835) else Color(0xFFEBEBED)
-internal val MarkInk: Color get() = if (Colors.p.dark) Color(0xFFE6E1D8) else Color(0xFF1A1A1B)
+internal val MarkPaper: Color get() = Card2
+internal val MarkInk: Color get() = if (Colors.p.dark) TextHi else Color(0xFF171717)
 
 /** The backgrounds, drawn in a box of 200 by 116 whose bottom right corner sits in the card's. */
 internal val CARD_ART = linkedMapOf(
@@ -103,8 +106,8 @@ internal fun CommunityCard(
     onOpen: (() -> Unit)? = null, over: @Composable BoxScope.(paper: Color, ink: Color) -> Unit = { _, _ -> },
 ) {
     val paper = MarkPaper; val ink = MarkInk
-    val shape = RoundedCornerShape(if (big) 20.dp else 18.dp)
-    Box(modifier.fillMaxWidth().height(high).clip(shape).background(paper).then(if (onOpen == null) Modifier else Modifier.pressable(label = "Open $name", onClick = onOpen))) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(modifier.fillMaxWidth().height(high).clip(shape).background(paper).border(1.dp, Line, shape).then(if (onOpen == null) Modifier else Modifier.pressable(label = "Open $name", onClick = onOpen))) {
         CardArt(look.art, ink, Modifier.fillMaxSize())
         Column(Modifier.padding(horizontal = if (big) 18.dp else 14.dp, vertical = if (big) 16.dp else 13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -124,8 +127,8 @@ internal fun CommunityCard(
 @Composable
 internal fun CommunityMark(c: Community, width: Int = 44) {
     val paper = MarkPaper; val ink = MarkInk
-    Box(Modifier.size(width.dp).clip(RoundedCornerShape(12.dp)).background(paper).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-        Text(initials(c.name, 1), fontSize = 15.ds, fontWeight = FontWeight.Bold, color = ink)
+    Box(Modifier.size(width.dp).clip(RoundedCornerShape(10.dp)).background(paper).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+        Text(initials(c.name, 1), fontSize = 15.ds, fontWeight = FontWeight.SemiBold, color = ink)
     }
 }
 
@@ -140,7 +143,7 @@ internal fun PostFace(p: Publication, size: Int = 40) {
     Box(Modifier.size(size.dp).clip(CircleShape).background(paper).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         val pic = picture
         if (pic != null) Image(pic, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Text(initials(p.communityName, if (p.personal) 2 else 1), fontSize = (size * 0.36f).ds, fontWeight = FontWeight.Bold, color = ink, maxLines = 1, softWrap = false)
+        else Text(initials(p.communityName, if (p.personal) 2 else 1), fontSize = (size * 0.36f).ds, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, softWrap = false)
     }
 }
 
@@ -155,7 +158,7 @@ internal fun CardPicker(look: CardLook, onChange: (CardLook) -> Unit) {
                 three.forEach { k ->
                     val on = k == look.art
                     Box(
-                        Modifier.weight(1f).height(60.dp).clip(RoundedCornerShape(14.dp)).background(paper).then(if (on) Modifier.border(2.5.dp, ink, RoundedCornerShape(14.dp)) else Modifier)
+                        Modifier.weight(1f).height(60.dp).clip(RoundedCornerShape(10.dp)).background(paper).border(if (on) 2.dp else 1.dp, if (on) ink else Line, RoundedCornerShape(10.dp))
                             .pressable(label = k) { onChange(look.copy(art = k)) }.semantics { contentDescription = k; role = Role.RadioButton; selected = on },
                         contentAlignment = Alignment.Center,
                     ) {

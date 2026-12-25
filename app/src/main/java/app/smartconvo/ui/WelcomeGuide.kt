@@ -4,35 +4,39 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -40,14 +44,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 private class Slide(val title: String, val body: String, val icon: Int)
@@ -63,7 +61,7 @@ private val SLIDES = listOf(
 @Composable
 private fun SlidePage(s: Slide, iconDp: Int = 96, modifier: Modifier = Modifier) {
     Column(modifier.padding(horizontal = 32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(iconDp.dp).clip(CircleShape).background(Tint), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(iconDp.dp).clip(CircleShape).background(Card2), contentAlignment = Alignment.Center) {
             Icon(painterResource(s.icon), null, Modifier.size((iconDp * 0.42f).dp), tint = TextHi)
         }
         Spacer(Modifier.height(if (iconDp >= 96) 32.dp else 16.dp))
@@ -89,7 +87,7 @@ internal fun WelcomeGuide(vm: AppViewModel, slides: Boolean = true) {
         }
         HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i -> SlidePage(SLIDES[i], modifier = Modifier.fillMaxSize()) }
         Dots(SLIDES.size, pager.currentPage) { scope.launch { pager.animateScrollToPage(it) } }
-        PillButton(if (pager.currentPage == SLIDES.lastIndex) "Pick hashtags" else "Next", modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), visual = 52.dp) {
+        PillButton(if (pager.currentPage == SLIDES.lastIndex) "Pick hashtags" else "Next", modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), visual = 44.dp) {
             if (pager.currentPage == SLIDES.lastIndex) told = true else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
         }
     }
@@ -138,7 +136,7 @@ internal fun FirstHashtags(picked: List<String>, onChange: (List<String>) -> Uni
         list.forEach { k ->
             val on = k in picked
             Box(
-                Modifier.height(44.dp).clip(RoundedCornerShape(13.dp)).background(if (on) Pill else Card2).pressable(label = Keywords.tag(k)) {
+                Modifier.height(44.dp).faced(on).pressable(label = Keywords.tag(k)) {
                     if (on) onChange(picked - k) else if (picked.size >= Keywords.MAX) UndoNote.show("You can pick up to ${Keywords.MAX}") else onChange(picked + k)
                 }.semantics { role = Role.Checkbox; selected = on }.padding(horizontal = 13.dp),
                 contentAlignment = Alignment.Center,
@@ -173,7 +171,7 @@ internal fun FirstHashtags(picked: List<String>, onChange: (List<String>) -> Uni
         }
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (none) "" else "${picked.size} picked", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.width(92.dp).semantics { liveRegion = LiveRegionMode.Polite })
-            PillButton(if (ready || none) "Open Home" else "Pick at least one", modifier = Modifier.weight(1f), visual = 52.dp, enabled = ready, onClick = onDone)
+            PillButton(if (ready || none) "Open Home" else "Pick at least one", modifier = Modifier.weight(1f), visual = 44.dp, enabled = ready, onClick = onDone)
         }
     }
 }

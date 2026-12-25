@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -36,7 +35,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 /** What a person registered with: what dore already has ([values]), which boxes are still empty, and India's states. */
@@ -171,7 +169,7 @@ internal fun FeedSheet(onClose: () -> Unit, onOpened: () -> Unit) {
         problem?.let { Text(it, fontSize = 13.ds, color = Danger, modifier = Modifier.padding(top = 12.dp)) }
         Spacer(Modifier.heightIn(min = 16.dp))
         if (d == null) { if (problem != null) PillButton("Try again", modifier = Modifier.fillMaxWidth()) { again++ } }
-        else PillButton("Open feed", modifier = Modifier.fillMaxWidth(), visual = 50.dp, enabled = !busy, busy = busy) {
+        else PillButton("Open feed", modifier = Modifier.fillMaxWidth(), visual = 44.dp, enabled = !busy, busy = busy) {
             wrong = detailProblems(v, LABELS.map { it.first })
             if (wrong.keys.any { it in listOf("first_name", "last_name") }) editName = true
             val send = PlanGate.send
@@ -199,7 +197,7 @@ internal fun Choice(label: String, value: String, options: List<String>, labelle
         Box(Modifier.fillMaxWidth().pressable(label = "Choose $label") { open = true }) {
             KitField(value, {}, label, enabled = false, labelled = labelled, trailing = { Icon(painterResource(app.smartconvo.R.drawable.nk_down), null, Modifier.size(18.dp), tint = Muted) })
         }
-        DropdownMenu(open, { open = false }, Modifier.heightIn(max = 320.dp), containerColor = Card) {
+        KitMenu(open, { open = false }, Modifier.heightIn(max = 320.dp)) {
             options.forEach { o -> DropdownMenuItem({ Text(o, fontSize = 14.ds, color = TextHi) }, onClick = { open = false; onPick(o) }) }
         }
     }

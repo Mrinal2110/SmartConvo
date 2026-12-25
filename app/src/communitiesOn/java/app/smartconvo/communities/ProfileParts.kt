@@ -1,6 +1,5 @@
 package app.smartconvo.communities
 
-import app.smartconvo.ui.ds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,8 +26,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.Pill
-import app.smartconvo.ui.Serif
+import app.smartconvo.ui.Rolling
 import app.smartconvo.ui.TextHi
+import app.smartconvo.ui.ds
+import app.smartconvo.ui.edged
 import app.smartconvo.ui.pressable
 
 /** Loads [photo] once, big enough for the page. */
@@ -44,11 +45,11 @@ internal fun rememberPortrait(photo: Photo?): ImageBitmap? {
 
 /** Three large numbers side by side; one with an action opens its list. */
 @Composable
-internal fun ThreeNumbers(rows: List<Triple<String, String, (() -> Unit)?>>, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+internal fun ThreeNumbers(rows: List<Triple<String, String, (() -> Unit)?>>, modifier: Modifier = Modifier, key: String? = null) {
+    Row(modifier.fillMaxWidth().edged().padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         rows.forEach { (n, label, open) ->
             Column(Modifier.weight(1f).then(if (open == null) Modifier else Modifier.pressable(label = "$n $label", onClick = open)).heightIn(min = 48.dp)) {
-                Text(n, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds, color = TextHi)
+                Rolling(n, FIGURES.copy(fontSize = 22.ds, lineHeight = 26.ds, fontWeight = FontWeight.Bold, color = TextHi), key = key?.let { "$it:${label.substringAfterLast(' ').removeSuffix("s")}" })
                 Text(label, fontSize = 12.ds, lineHeight = 15.ds, color = Muted)
             }
         }

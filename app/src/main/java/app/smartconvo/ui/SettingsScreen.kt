@@ -1,10 +1,10 @@
 package app.smartconvo.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,7 +42,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.smartconvo.BuildConfig
 import app.smartconvo.communities.CommunitiesEntry
 import kotlinx.coroutines.launch
@@ -74,12 +73,12 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onHashtags:
             ) {
                 val name = vm.displayName.ifEmpty { CommunitiesEntry.accountName.orEmpty() }
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 6.dp).soft(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(Card)
+                    Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(14.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(14.dp))
                         .clickable { if (CommunitiesEntry.ENABLED) shell.onProfile() else editingName = true }.padding(horizontal = 14.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(42.dp).clip(CircleShape).background(Tint), contentAlignment = Alignment.Center) {
-                        Icon(androidx.compose.ui.res.painterResource(app.smartconvo.R.drawable.nk_person), null, Modifier.size(21.dp), tint = Pill)
+                    Box(Modifier.size(42.dp).clip(CircleShape).background(Card2), contentAlignment = Alignment.Center) {
+                        Icon(androidx.compose.ui.res.painterResource(app.smartconvo.R.drawable.nk_person), null, Modifier.size(21.dp), tint = TextHi)
                     }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
@@ -125,7 +124,7 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onHashtags:
 
                 if (CommunitiesEntry.ENABLED) Section("Account") {
                     SetRow("Sign out") { confirmOut = true }
-                    SetRow("Delete account") { confirmDelete = true }
+                    SetRow("Delete account", color = Red) { confirmDelete = true }
                 }
 
                 CommunitiesEntry.StaffConsoleRow()
@@ -142,7 +141,7 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onHashtags:
 
                 Section("About") {
                     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFF0A0A0A)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF0A0A0A)), contentAlignment = Alignment.Center) {
                             BrandMark(11f, color = Color.White, dot = Color.White)
                         }
                         Column(Modifier.padding(start = 12.dp)) {
@@ -167,7 +166,7 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onHashtags:
                 PanelTitle(title, Modifier.padding(bottom = 6.dp))
                 options.forEach { (key, label) ->
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable {
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable {
                             when (what) {
                                 "theme" -> vm.updateTheme(key)
                                 "size" -> vm.updateTextScale(key.toFloat())
@@ -222,13 +221,9 @@ private val THEMES = listOf("system" to "System", "light" to "Light", "dark" to 
 private val SIZES = listOf(0.9f to "Small", 1.0f to "Default", 1.15f to "Large", 1.3f to "Larger")
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun Section(title: String, content: @Composable () -> Unit) {
     Overline(title)
-    Column(
-        Modifier.fillMaxWidth().soft(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(Card).padding(horizontal = 14.dp, vertical = 4.dp),
-    ) {
-        content()
-    }
+    RowsCard(content = content)
 }
 
 @Composable
@@ -243,7 +238,8 @@ private fun SetRow(title: String, value: String? = null, color: Color = TextHi, 
     Row(Modifier.fillMaxWidth().heightIn(min = ROW_MIN).clickable(onClick = onClick).semantics { role = Role.Button }, verticalAlignment = Alignment.CenterVertically) {
         Text(title, fontSize = 14.ds, lineHeight = 20.ds, fontWeight = FontWeight.Medium, color = color, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         // A long value shortens with … instead of pushing the row out (handoff 19 Dec).
-        if (value != null) Text(value, fontSize = 14.ds, lineHeight = 20.ds, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        if (value != null && value[0].isDigit()) Rolling(value, androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 14.ds, lineHeight = 20.ds, color = valueColor), Modifier.widthIn(max = 170.dp).padding(start = 10.dp, end = if (chevron) 12.dp else 0.dp), key = "set:$title") // "3 of 21"
+        else if (value != null) Text(value, fontSize = 14.ds, lineHeight = 20.ds, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
             textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.widthIn(max = 170.dp).padding(start = 10.dp, end = if (chevron) 12.dp else 0.dp))
         if (chevron) Chevron()
     }
@@ -272,7 +268,7 @@ private fun TextPrompt(title: String, hint: String?, initial: String, action: St
         text = {
             Column {
                 hint?.let { Text(it, fontSize = 12.ds, color = Muted, modifier = Modifier.padding(bottom = 8.dp)) }
-                androidx.compose.material3.OutlinedTextField(text, { text = it.take(80); error = null }, singleLine = true, isError = error != null)
+                androidx.compose.material3.OutlinedTextField(text, { text = it.take(80); error = null }, shape = RoundedCornerShape(8.dp), singleLine = true, isError = error != null)
                 error?.let { Text(it, color = Danger, fontSize = 12.ds, modifier = Modifier.padding(top = 4.dp)) }
             }
         },

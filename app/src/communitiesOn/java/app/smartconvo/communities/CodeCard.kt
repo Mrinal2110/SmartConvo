@@ -103,6 +103,7 @@ import app.smartconvo.ui.OnPill
 import app.smartconvo.ui.Pill
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.ds
+import app.smartconvo.ui.faced
 import app.smartconvo.ui.pressable
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
@@ -128,7 +129,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 private val ROW = 66.dp
 private val SHOW = 360.dp
 private val FOOT = 96.dp
-private const val CORNER = 16f
+private const val CORNER = 14f
 
 /** Soft, without a bounce, about half a second. A new target bends the movement and never restarts it. */
 private fun <T> curtain(near: T, still: Boolean): AnimationSpec<T> = if (still) snap() else spring(1f, 225f, near)
@@ -434,12 +435,12 @@ private fun PageRow(p: Publication, f: PostFile, on: Boolean, waiting: Boolean, 
         Row(
             Modifier.fillMaxSize()
                 .pressable(label = if (on) "Close ${f.name}" else "Open ${f.name}", onClick = onTap).semantics { stateDescription = if (on) "Open" else if (waiting) "Opening" else "Closed" }
-                .padding(start = 9.dp, end = 8.dp),
+                .padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MiniPicture(p, f)
+            MiniPicture(p, f, over = words)
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
-                Text(f.name, fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 14.ds, lineHeight = 18.ds, color = words, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(f.name, fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, lineHeight = 18.ds, color = words, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val files = filesOf(p).size
                 Text(if (files > 1) "Code pin, $files files" else "Code pin", fontSize = 12.ds, lineHeight = 16.ds, color = words, maxLines = 1)
             }
@@ -496,14 +497,14 @@ internal fun CodeFoot(p: Publication, now: PostFile, about: Boolean, open: (Stri
             if (others.isNotEmpty()) Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 others.forEach { x ->
                     Box(Modifier.height(44.dp).pressable(label = "Open ${x.name}") { onFile(x) }, contentAlignment = Alignment.Center) {
-                        Text(x.name, fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clip(CircleShape).background(Card2).padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 180.dp))
+                        Text(x.name, fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.faced(false).padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 180.dp))
                     }
                 }
             }
             if (!maker.mine) maker.following?.let { on ->
-                Box(Modifier.height(38.dp).widthIn(min = 76.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Card2 else Pill)
+                Box(Modifier.height(38.dp).widthIn(min = 76.dp).faced(!on)
                     .pressable(label = if (on) "Unsubscribe from ${p.byline}" else "Subscribe to ${p.byline}") { scope.launch { maker.toggle() } }.padding(horizontal = 15.dp), contentAlignment = Alignment.Center) {
-                    Text(if (on) "Subscribed" else "Subscribe", fontSize = 13.ds, fontWeight = FontWeight.Bold, color = if (on) TextHi else OnPill)
+                    Text(if (on) "Subscribed" else "Subscribe", fontSize = 13.ds, fontWeight = FontWeight.Medium, color = if (on) TextHi else OnPill)
                 }
             }
             more()

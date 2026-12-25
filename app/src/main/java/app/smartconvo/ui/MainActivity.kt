@@ -15,24 +15,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
-internal val SHEET_SHAPE = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+internal val SHEET_SHAPE = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
 internal val MIMES = arrayOf(
     "application/pdf", "text/plain",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -79,7 +78,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeAtLaunch.beforeFirstFrame(this)
-        if (savedInstanceState == null) receive(intent)
+        if (savedInstanceState == null) {
+            DockFilter.community = 0 // dore was opened anew: Community starts on You
+            receive(intent)
+        }
         setContent {
             // Status and navigation icons follow the app's own look (light unless dark is chosen), not the phone's.
             val dark = when (vm.theme) { "dark" -> true; "light" -> false; else -> androidx.compose.foundation.isSystemInDarkTheme() }

@@ -360,7 +360,7 @@ object CommunitiesEntry {
         val r = role ?: return
         val context = androidx.compose.ui.platform.LocalContext.current
         androidx.compose.foundation.layout.Column(
-            Modifier.padding(top = 12.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            Modifier.padding(top = 12.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
                 .background(app.smartconvo.ui.Card2).clickable {
                     val intent = android.content.Intent(android.content.Intent.ACTION_VIEW,
                         android.net.Uri.parse(app.smartconvo.BuildConfig.DORE_CONSOLE_URL))

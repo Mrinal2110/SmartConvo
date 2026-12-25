@@ -199,6 +199,16 @@ def test_home_settings_defaults_and_bounds():
     with pytest.raises(ValueError):
         config.validate("home", {"fx_particles": 99})
     # Free/Premium gate: off unless an admin turns it on (Master, 20 Dec).
+    # 0.9.96: icons in code pin descriptions and the name on a person's own profile.
+    d = config.validate("home", {})
+    assert d["icons_on"] is True and d["icons_every_ms"] == 1800 and d["icons_colors"] == "color" and d["name_hold_s"] == 7
+    assert d["icon_set"].split(",") == list(config.POST_ICONS[:24])
+    assert config.validate("home", {"icon_set": "folder, file-text,<script>"})["icon_set"] == "file-text,folder"
+    assert config.validate("home", {"icon_set": ""})["icon_set"] == "" and config.validate("home", {"icon_set": 5})["icon_set"] == d["icon_set"]
+    assert config.validate("home", {"icons_colors": "pink"})["icons_colors"] == "color"
+    for bad in ({"icons_every_ms": 100}, {"name_hold_s": 2}, {"name_hold_s": 61}):
+        with pytest.raises(ValueError):
+            config.validate("home", bad)
     assert config.validate("switches", {})["premium_gate"] is False
     assert config.validate("switches", {"premium_gate": True})["premium_gate"] is True
     with pytest.raises(ValueError):

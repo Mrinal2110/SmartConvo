@@ -1,6 +1,7 @@
 package app.smartconvo.communities
 
-import app.smartconvo.ui.ds
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,17 +31,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.smartconvo.R
-import app.smartconvo.ui.Card
 import app.smartconvo.ui.CommunitiesHost
 import app.smartconvo.ui.Danger
+import app.smartconvo.ui.KitMenu
 import app.smartconvo.ui.KitTop
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.Overline
 import app.smartconvo.ui.PillButton
 import app.smartconvo.ui.QuietButton
-import app.smartconvo.ui.Serif
+import app.smartconvo.ui.Rolling
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.Type
+import app.smartconvo.ui.ds
+import app.smartconvo.ui.edged
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -94,8 +96,8 @@ internal fun CommunityPage(host: CommunitiesHost, id: String) {
         item(key = "top") {
             KitTop("", host.back) {
                 if (cur != null) Box {
-                    app.smartconvo.ui.CircleButton(R.drawable.nk_more, "More") { menu = true }
-                    DropdownMenu(menu, { menu = false }, containerColor = Card) {
+                    app.smartconvo.ui.BarButton(R.drawable.nk_more, "More") { menu = true }
+                    KitMenu(menu, { menu = false }) {
                         if (cur.isAdmin) {
                             DropdownMenuItem({ Text("Post a notice") }, { menu = false; host.open("publish", cur.id + "|notice") })
                         } else DropdownMenuItem({ Text("Report") }, { menu = false; reporting = true })
@@ -104,16 +106,17 @@ internal fun CommunityPage(host: CommunitiesHost, id: String) {
             }
         }
         if (cur != null) item(key = "head") {
+            Spacer(Modifier.height(14.dp))
             Header(cur) { carding = true }
-            Numbers((stats ?: CommunityStats(cur.publications, cur.followers, -1, -1)).let { if (cur.isAdmin || it.followers >= PUBLIC_FROM) it else it.copy(followers = -1) })
+            Numbers(cur.id, (stats ?: CommunityStats(cur.publications, cur.followers, -1, -1)).let { if (cur.isAdmin || it.followers >= PUBLIC_FROM) it else it.copy(followers = -1) })
             Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when {
-                    cur.isAdmin -> PillButton("New post", modifier = Modifier.weight(1f), visual = 46.dp) { host.open("publish", cur.id) }
+                    cur.isAdmin -> PillButton("New post", modifier = Modifier.weight(1f), visual = 44.dp) { host.open("publish", cur.id) }
                     // Also when its posts come through the person who owns it: stopping here leaves that person subscribed to.
                     subscribed[cur.id] ?: (cur.following || cur.throughPerson) -> QuietButton("Subscribed", Modifier.weight(1f)) {
                         scope.work({ busy = it }, { error = it }) { subscribeCommunity(cur, false); load() }
                     }
-                    else -> PillButton("Subscribe", modifier = Modifier.weight(1f), visual = 46.dp) {
+                    else -> PillButton("Subscribe", modifier = Modifier.weight(1f), visual = 44.dp) {
                         ask()
                         scope.work({ busy = it }, { error = it }) { subscribeCommunity(cur, true); load() }
                     }
@@ -185,7 +188,7 @@ private fun CardSheet(c: Community, onClose: (CardLook) -> Unit) {
     var look by remember { mutableStateOf(c.card) }
     app.smartconvo.ui.Panel(
         onDismissRequest = { onClose(look) }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Card, contentColor = TextHi, shape = app.smartconvo.ui.SHEET_SHAPE,
+        contentColor = TextHi, shape = app.smartconvo.ui.SHEET_SHAPE,
     ) {
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 28.dp)) {
             Text("Change the card", style = Type.panel, modifier = Modifier.padding(bottom = 12.dp))
@@ -198,11 +201,11 @@ private fun CardSheet(c: Community, onClose: (CardLook) -> Unit) {
 
 /** Files, subscribers and useful. A number the cloud didn't give (-1) is left out, and to others a subscriber number under 10. */
 @Composable
-private fun Numbers(s: CommunityStats) {
-    Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun Numbers(id: String, s: CommunityStats) {
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp).edged().padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf((if (s.documents == 1) "file" else "files") to s.documents, (if (s.followers == 1) "subscriber" else "subscribers") to s.followers, "useful" to s.useful).filter { it.second >= 0 }.forEach { (label, n) ->
             Column(Modifier.weight(1f)) {
-                Text(number(n.toLong()), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds, color = TextHi)
+                Rolling(n, FIGURES.copy(fontSize = 22.ds, lineHeight = 26.ds, fontWeight = FontWeight.Bold, color = TextHi), key = "community:$id:${label.removeSuffix("s")}", up = true, text = { number(it.toLong()) })
                 Text(label, fontSize = 12.ds, color = Muted)
             }
         }

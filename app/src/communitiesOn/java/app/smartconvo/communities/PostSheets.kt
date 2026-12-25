@@ -1,7 +1,6 @@
 package app.smartconvo.communities
 
 import android.content.Context
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,9 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -36,7 +33,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -48,18 +44,21 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.smartconvo.R
-import app.smartconvo.ui.Card
-import app.smartconvo.ui.Card2
 import app.smartconvo.ui.CircleButton
+import app.smartconvo.ui.FieldFill
 import app.smartconvo.ui.Hairline
+import app.smartconvo.ui.KitMenu
+import app.smartconvo.ui.MoreButton
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.Panel
 import app.smartconvo.ui.PanelTitle
+import app.smartconvo.ui.Red
 import app.smartconvo.ui.Sans
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.UNDO_MS
 import app.smartconvo.ui.UndoNote
 import app.smartconvo.ui.ds
+import app.smartconvo.ui.edged
 import app.smartconvo.ui.pressable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -139,7 +138,7 @@ internal fun PostDots(p: Publication, onReport: () -> Unit) {
             Modifier.size(40.dp, 44.dp).pressable(label = "Options for ${p.title}") { open = true }.semantics { contentDescription = "Options"; role = Role.Button },
             contentAlignment = Alignment.CenterEnd,
         ) { Icon(painterResource(R.drawable.nk_more), null, Modifier.size(18.dp), tint = Muted) }
-        DropdownMenu(open, { open = false }, containerColor = Card, shape = RoundedCornerShape(18.dp), modifier = Modifier.widthIn(min = 200.dp, max = 280.dp)) {
+        KitMenu(open, { open = false }, modifier = Modifier.widthIn(min = 200.dp, max = 280.dp)) {
             @Composable
             fun Note(title: String, text: String) = Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                 Text(title, fontSize = 14.ds, lineHeight = 20.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
@@ -148,11 +147,11 @@ internal fun PostDots(p: Publication, onReport: () -> Unit) {
             if (mine(p)) {
                 Note("Your post", "Your file stays in My Space. People who bookmarked it see for 24 hours that it was removed.")
                 Hairline()
-                DropdownMenuItem({ Text("Delete post", fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi) }, { open = false; PostActs.delete(p) },
-                    leadingIcon = { Icon(painterResource(R.drawable.nk_trash), null, Modifier.size(20.dp), tint = TextHi) })
+                DropdownMenuItem({ Text("Delete post", fontSize = 14.ds, color = Red) }, { open = false; PostActs.delete(p) },
+                    leadingIcon = { Icon(painterResource(R.drawable.nk_trash), null, Modifier.size(18.dp), tint = Red) })
             } else if (PostActs.isReported(context, p.id)) Note("Reported", "Our team will look at it.")
-            else DropdownMenuItem({ Text("Report", fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi) }, { open = false; onReport() },
-                leadingIcon = { Icon(painterResource(R.drawable.nk_flag), null, Modifier.size(20.dp), tint = TextHi) })
+            else DropdownMenuItem({ Text("Report", fontSize = 14.ds, color = TextHi) }, { open = false; onReport() },
+                leadingIcon = { Icon(painterResource(R.drawable.nk_flag), null, Modifier.size(18.dp), tint = Muted) })
         }
     }
 }
@@ -228,7 +227,7 @@ internal fun CommentsPanel(p: Publication, onClose: () -> Unit) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.76f).imePadding().navigationBarsPadding()) {
             Row(Modifier.padding(start = 18.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 PanelTitle(if (shown.isEmpty()) "Comments" else count(shown.size, "comment"), Modifier.weight(1f))
-                CircleButton(R.drawable.nk_close, "Close comments", fill = Card2, ink = TextHi, onClick = onClose)
+                MoreButton(R.drawable.nk_close, "Close comments", onClick = onClose)
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 6.dp)) {
                 if (all == null && error == null) item(key = "wait") { Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), color = TextHi, strokeWidth = 2.5.dp) } }
@@ -253,7 +252,7 @@ internal fun CommentsPanel(p: Publication, onClose: () -> Unit) {
             }
             Hairline()
             Row(Modifier.padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
-                Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(Card2).padding(horizontal = 16.dp, vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.weight(1f).heightIn(min = 44.dp).edged(22.dp, FieldFill).padding(horizontal = 16.dp, vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
                     if (draft.isEmpty()) Text("Add a comment", fontSize = 14.ds, color = Muted)
                     BasicTextField(
                         draft, { draft = it.take(LONGEST_COMMENT) }, Modifier.fillMaxWidth().semantics { contentDescription = "Add a comment" }, maxLines = 5,

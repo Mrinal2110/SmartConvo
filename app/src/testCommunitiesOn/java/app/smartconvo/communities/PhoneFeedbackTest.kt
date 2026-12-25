@@ -73,6 +73,7 @@ class PhoneFeedbackTest {
             }
         }
         PlanGate.run { gate = true; details = true; previewPosts = 20 }
+        app.smartconvo.ui.Keywords.cloud = null // another test may have left its own list
     }
 
     @After fun tearDown() { HomeCache.clear(ApplicationProvider.getApplicationContext()); OpenHere.post = null; Api.fake = null; DockFilter.tag = null }

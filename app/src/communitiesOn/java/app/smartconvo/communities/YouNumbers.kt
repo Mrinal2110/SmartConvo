@@ -94,7 +94,7 @@ internal object You {
     /** The hashtag in the middle. */
     var tag by mutableStateOf<String?>(null)
     /** 0: You. 1: Subs. */
-    var place by mutableStateOf(0)
+    var place: Int by app.smartconvo.ui.DockFilter::community
     var public by mutableStateOf(false)
     var loadedAt = 0L
         private set

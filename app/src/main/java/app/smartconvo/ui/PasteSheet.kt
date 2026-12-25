@@ -38,7 +38,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.smartconvo.communities.CommunitiesEntry
 
 /** What can be pasted, or written by hand. [ending] is the file it becomes. */
@@ -92,7 +91,7 @@ internal fun PasteSheet(edit: Editing? = null, onClose: () -> Unit, onSave: (Pas
                     PanelButton("Preview", main = edit == null, Modifier.weight(1f)) { run() }
                 }
                 ran?.let { r ->
-                    Box(Modifier.fillMaxWidth().padding(top = 12.dp).height(220.dp).clip(RoundedCornerShape(16.dp)).background(Card2).border(1.dp, Line, RoundedCornerShape(16.dp))) {
+                    Box(Modifier.fillMaxWidth().padding(top = 12.dp).height(220.dp).clip(RoundedCornerShape(14.dp)).background(Card2).border(1.dp, Line, RoundedCornerShape(14.dp))) {
                         CommunitiesEntry.Preview(kind.ending, if (kind == Paste.WEB) asPage(r) else r) { problem = it }
                     }
                 }
@@ -118,5 +117,5 @@ private fun Field(value: String, onChange: (String) -> Unit, label: String, sing
     textStyle = TextStyle(color = TextHi, fontSize = 14.ds, lineHeight = 20.ds, fontFamily = if (single) Sans else FontFamily.Monospace),
     keyboardOptions = if (code) KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false) else KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
     cursorBrush = SolidColor(TextHi),
-    decorationBox = { inner -> Box(Modifier.heightIn(min = if (single) 46.dp else 163.dp, max = if (single) 46.dp else 260.dp).clip(RoundedCornerShape(14.dp)).background(Bg).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 11.dp), contentAlignment = if (single) Alignment.CenterStart else Alignment.TopStart) { inner() } },
+    decorationBox = { inner -> Box(Modifier.heightIn(min = if (single) 44.dp else 163.dp, max = if (single) 44.dp else 260.dp).clip(RoundedCornerShape(8.dp)).background(FieldFill).border(1.dp, FieldLine, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 11.dp), contentAlignment = if (single) Alignment.CenterStart else Alignment.TopStart) { inner() } },
 )

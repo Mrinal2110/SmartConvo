@@ -3,7 +3,6 @@ package app.smartconvo.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -15,8 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -31,10 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -65,7 +60,7 @@ internal fun standing(posted: Boolean) = if (posted) "Posted. Anyone can open it
 internal fun SpaceRow(name: String, type: String, line: String, bookmark: Boolean, modifier: Modifier = Modifier, leaving: Boolean = false, onClick: () -> Unit, menu: @Composable (open: Boolean, onClose: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Row(
-        modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(18.dp)).pressable(label = "Open $name", onClick = onClick),
+        modifier.fillMaxWidth().heightIn(min = 62.dp).pressable(label = "Open $name", onClick = onClick).padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TypeSquare(type, Modifier.alpha(if (leaving) 0.55f else 1f))
@@ -76,7 +71,7 @@ internal fun SpaceRow(name: String, type: String, line: String, bookmark: Boolea
                 Text(line, fontSize = 12.ds, lineHeight = 16.ds, fontWeight = if (leaving) FontWeight.Medium else FontWeight.Normal, color = if (leaving) Leaving else Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Box { CircleButton(R.drawable.nk_more, "Options for $name", fill = Card2, ink = TextHi) { open = true }; menu(open) { open = false } }
+        Box { MoreButton(R.drawable.nk_more, "Options for $name") { open = true }; menu(open) { open = false } }
     }
 }
 
@@ -85,24 +80,24 @@ internal class RowAction(val icon: Int, val label: String, val run: () -> Unit)
 /** The menu behind a file's three dots: what it is and who sees it, then what can be done with it. Delete works only while it is held. */
 @Composable
 internal fun RowMenu(open: Boolean, onClose: () -> Unit, name: String, what: String, seen: String?, actions: List<RowAction>, onHeldDelete: (() -> Unit)? = null) {
-    DropdownMenu(open, onClose, containerColor = Card, shape = RoundedCornerShape(18.dp), modifier = Modifier.widthIn(min = 220.dp, max = 290.dp)) {
+    KitMenu(open, onClose, modifier = Modifier.widthIn(min = 220.dp, max = 290.dp)) {
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp).semantics(mergeDescendants = true) {}) {
             Text(name, fontSize = 14.ds, lineHeight = 20.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(what, fontSize = 12.ds, lineHeight = 17.ds, color = Muted, modifier = Modifier.padding(top = 2.dp))
             if (seen != null) Text(seen, fontSize = 12.ds, lineHeight = 17.ds, color = Muted)
         }
-        HorizontalDivider(thickness = 0.5.dp, color = Line)
+        HorizontalDivider(thickness = 1.dp, color = Line)
         actions.forEach { a ->
             DropdownMenuItem(
-                { Text(a.label, fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi) }, { onClose(); a.run() },
-                leadingIcon = { Icon(painterResource(a.icon), null, Modifier.size(20.dp), tint = TextHi) },
+                { Text(a.label, fontSize = 14.ds, color = TextHi) }, { onClose(); a.run() },
+                leadingIcon = { Icon(painterResource(a.icon), null, Modifier.size(18.dp), tint = Muted) },
             )
         }
         if (onHeldDelete != null) HoldRow("Delete", name) { onClose(); onHeldDelete() }
     }
 }
 
-/** Fills with grey while it is held and acts when it is full. Letting go early only says to hold longer. A screen reader taps it. */
+/** Fills with red while it is held and acts when it is full. Letting go early only says to hold longer. A screen reader taps it. */
 @Composable
 private fun HoldRow(label: String, name: String, onHeld: () -> Unit) {
     val fill = remember { Animatable(0f) }
@@ -110,9 +105,9 @@ private fun HoldRow(label: String, name: String, onHeld: () -> Unit) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val act by rememberUpdatedState(onHeld)
-    val ink = TextHi
+    val ink = Red
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).drawBehind { drawRect(HOLD_FILL, size = Size(size.width * fill.value, size.height)) }
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).drawBehind { drawRect(ink.copy(alpha = 0.18f), size = Size(size.width * fill.value, size.height)) }
             .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "Hold to ${label.lowercase()} $name"; onClick(label) { act(); true } }
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -131,7 +126,7 @@ private fun HoldRow(label: String, name: String, onHeld: () -> Unit) {
             }.padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(R.drawable.nk_trash), null, Modifier.size(20.dp), tint = ink)
-        Text(says, fontSize = 14.ds, fontWeight = FontWeight.Medium, color = ink, modifier = Modifier.padding(start = 15.dp))
+        Icon(painterResource(R.drawable.nk_trash), null, Modifier.size(18.dp), tint = ink)
+        Text(says, fontSize = 14.ds, color = ink, modifier = Modifier.padding(start = 15.dp))
     }
 }

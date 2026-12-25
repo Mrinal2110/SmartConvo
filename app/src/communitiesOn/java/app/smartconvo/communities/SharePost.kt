@@ -95,15 +95,15 @@ internal fun SharePanel(p: Publication, onClose: () -> Unit) {
             PanelTitle("Share this post")
             Text(
                 link.substringAfter("://"), fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi,
-                modifier = Modifier.padding(top = 8.dp, bottom = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card2).padding(horizontal = 14.dp, vertical = 13.dp),
+                modifier = Modifier.padding(top = 8.dp, bottom = 6.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Card2).padding(horizontal = 14.dp, vertical = 13.dp),
             )
             Text("Anyone can open it, even without the app.", fontSize = 14.ds, color = Muted)
             Row(Modifier.padding(top = 14.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PanelButton("Copy link", main = true, Modifier.weight(1f).heightIn(min = 48.dp)) {
+                PanelButton("Copy link", main = true, Modifier.weight(1f).heightIn(min = 44.dp)) {
                     (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Link to a post on dore", link))
                     onClose(); UndoNote.show("Link copied")
                 }
-                PanelButton("Send to an app", main = false, Modifier.weight(1f).heightIn(min = 48.dp)) {
+                PanelButton("Send to an app", main = false, Modifier.weight(1f).heightIn(min = 44.dp)) {
                     onClose()
                     runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), null)) }
                 }

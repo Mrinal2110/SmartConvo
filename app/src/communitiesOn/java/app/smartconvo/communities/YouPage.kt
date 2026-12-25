@@ -16,13 +16,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
+import app.smartconvo.communities.HushText as Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,14 +40,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.smartconvo.R
-import app.smartconvo.ui.Bg
 import app.smartconvo.ui.BAR_HEIGHT
 import app.smartconvo.ui.BAR_INSET
 import app.smartconvo.ui.BackButton
-import app.smartconvo.ui.Card
+import app.smartconvo.ui.Bg
 import app.smartconvo.ui.CommunitiesHost
 import app.smartconvo.ui.Hairline
 import app.smartconvo.ui.Keywords
+import app.smartconvo.ui.KitMenu
 import app.smartconvo.ui.LocalDockSpace
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.OnPill
@@ -57,6 +55,14 @@ import app.smartconvo.ui.PlanGate
 import app.smartconvo.ui.SHEET_SHAPE
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.ds
+import app.smartconvo.ui.Rolling
+import app.smartconvo.ui.RowsCard
+import app.smartconvo.ui.edged
+import app.smartconvo.ui.Card2
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.offset
 import app.smartconvo.ui.pressable
 
 /** You for somebody Community isn't open for: the same page on its own, from My Space's profile button. */
@@ -66,11 +72,15 @@ internal fun YouAlone(host: CommunitiesHost) {
     val fade = rememberFade(scroll)
     Column(Modifier.fillMaxSize().background(Bg)) {
         Box(Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = BAR_INSET)) {
-            Box(Modifier.align(Alignment.CenterStart)) { BackButton(host.back) }
+            Box(Modifier.align(Alignment.CenterStart).offset(x = (-10).dp)) { BackButton(host.back) }
             SmallCopy(myName(host), rememberPortrait(You.photo), fade, Modifier.align(Alignment.CenterStart).padding(start = 56.dp, end = 56.dp))
-            app.smartconvo.ui.CircleButton(R.drawable.nk_gear, "Settings", Modifier.align(Alignment.CenterEnd)) { host.openSettings() }
+            app.smartconvo.ui.BarButton(R.drawable.nk_gear, "Settings", Modifier.align(Alignment.CenterEnd)) { host.openSettings() }
         }
-        YouPage(host, fade, end = BAR_INSET)
+        val water = remember { Water() }; val words = remember { Hush() }; fun awake() = app.smartconvo.ui.nothingOver()
+        Box(Modifier.fillMaxSize().callsBeam(water, scroll, 36f, ::awake)) {
+            WaterBehind(water, scroll, words, ::awake, Modifier.fillMaxSize())
+            androidx.compose.runtime.CompositionLocalProvider(LocalHush provides words) { YouPage(host, fade, end = BAR_INSET, awake = ::awake) }
+        }
     }
 }
 
@@ -82,7 +92,7 @@ internal fun myName(host: CommunitiesHost): String = You.profile?.name ?: host.v
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun YouPage(host: CommunitiesHost, fade: Fade, end: Dp, refresh: Int = 0, onBusy: (Boolean) -> Unit = {}) {
+internal fun YouPage(host: CommunitiesHost, fade: Fade, end: Dp, refresh: Int = 0, onBusy: (Boolean) -> Unit = {}, awake: () -> Boolean = { true }) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var error by remember { mutableStateOf<String?>(null) }
@@ -118,18 +128,22 @@ internal fun YouPage(host: CommunitiesHost, fade: Fade, end: Dp, refresh: Int = 
     var editing by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(fade.scroll).padding(start = 18.dp, end = end)) {
+        // The own name types the @username in its place, so the line under it says only the city. Without a username, or with the phone's movement off, it stays as it was.
+        val typed = me?.username?.takeIf { it.isNotBlank() && !app.smartconvo.ui.LocalReduceMotion.current }
+        val holds = HomeCache.look?.nameHoldS ?: HomeLook().nameHoldS
         PersonHead(
-            name, listOfNotNull(me?.username?.let { "@$it" }, me?.place?.ifBlank { null }).joinToString(" · "), rememberPortrait(You.photo), fade,
+            name, listOfNotNull(if (typed == null) me?.username?.let { "@$it" } else null, me?.place?.ifBlank { null }).joinToString(" · "), rememberPortrait(You.photo), fade,
             // No photo until the person adds one; it is up to them. With one: choose another, or take it away.
             onPhoto = { if (me != null && !photoBusy) { if (You.photo == null) choose() else photoMenu = true } },
             menu = {
                 if (photoBusy) CircularProgressIndicator(Modifier.align(Alignment.Center), color = OnPill, strokeWidth = 2.dp)
-                DropdownMenu(photoMenu, { photoMenu = false }, containerColor = Card, shape = RoundedCornerShape(18.dp)) {
+                KitMenu(photoMenu, { photoMenu = false }) {
                     DropdownMenuItem({ Text("Choose photo", fontSize = 14.ds) }, { photoMenu = false; choose() })
                     DropdownMenuItem({ Text("Remove photo", fontSize = 14.ds) }, { photoMenu = false; scope.work({ photoBusy = it }, { error = it }) { Api.dropPhoto(); You.photo = Api.photo(null) } })
                 }
             },
             onNew = if (You.public) null else ({ PlanGate.gated { host.open("publish", "|you") } }),
+            title = if (typed == null) null else ({ m -> NameLine(name, "@$typed", holds, { awake() && fade.q < 0.8f }, m) }),
         ) {
             TwoWays(listOf("Self view", "Public view"), if (You.public) 1 else 0, Modifier.padding(top = 8.dp)) { You.public = it == 1 }
         }
@@ -143,7 +157,7 @@ internal fun YouPage(host: CommunitiesHost, fade: Fade, end: Dp, refresh: Int = 
         }
         Spacer(Modifier.height(32.dp + LocalDockSpace.current))
     }
-    if (editing) app.smartconvo.ui.Panel({ editing = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
+    if (editing) app.smartconvo.ui.Panel({ editing = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), contentColor = TextHi, shape = SHEET_SHAPE) {
         EditProfile(host, me) { editing = false; again++ }
     }
 }
@@ -165,15 +179,14 @@ private fun SelfView(host: CommunitiesHost, me: Profile, onEdit: () -> Unit) {
     val n = You.numbers
     if (n == null) { Spinner(); return }
     val live = You.mine.filter { it.status != "draft" && it.id !in PostActs.deleted }
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp)) {
+    Column(Modifier.fillMaxWidth().edged().padding(horizontal = 14.dp, vertical = 12.dp)) {
         Text("Only you see how they came", fontSize = 12.ds, lineHeight = 16.ds, color = Muted)
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(shortNumber(rolling(n.subscribers)), style = FIGURES, fontSize = 22.ds, lineHeight = 28.ds, fontWeight = FontWeight.Bold, color = TextHi, modifier = Modifier.alignByBaseline())
+            Rolling(n.subscribers, FIGURES.copy(fontSize = 22.ds, lineHeight = 28.ds, fontWeight = FontWeight.Bold, color = TextHi), Modifier.alignByBaseline().hush(), key = "you:subscribers", up = true, text = ::shortNumber)
             Text(if (n.subscribers == 1) "subscriber" else "subscribers", fontSize = 12.ds, color = Muted, modifier = Modifier.alignByBaseline())
-            if (n.week > 0) Text("+${shortNumber(n.week)} this week", fontSize = 12.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.alignByBaseline())
+            if (n.week > 0) Rolling(n.week, FIGURES.copy(fontSize = 12.ds, lineHeight = 16.ds, fontWeight = FontWeight.Medium, color = TextHi), Modifier.alignByBaseline().clip(CircleShape).background(Card2).padding(horizontal = 8.dp, vertical = 3.dp), key = "you:week", before = "+", after = " this week", text = ::shortNumber)
         }
     }
-    Hairline()
 
     if (live.isEmpty() && n.hashtags.isEmpty()) {
         Text("Nobody yet. Post your first file, article or code pin. This page then shows which hashtag brings people to you.", fontSize = 14.ds, lineHeight = 20.ds, color = TextHi, modifier = Modifier.padding(vertical = 16.dp))
@@ -182,9 +195,11 @@ private fun SelfView(host: CommunitiesHost, me: Profile, onEdit: () -> Unit) {
         Communities(host, me)
         Spacer(Modifier.height(14.dp))
         Hairline()
+        RowsCard(fill = Color.Transparent) {
         LeadRow(R.drawable.nk_rename, "Edit profile", onClick = onEdit)
         if (You.unread > 0 || HomeCache.hasActivity) LeadRow(R.drawable.nk_bell, "Activity", You.unread.takeIf { it > 0 }?.let { "$it new" }) { host.open("activity", "") }
-        LeadRow(R.drawable.nk_save, "Saved") { host.open("saved", "") }
+        LeadRow(R.drawable.nk_save, "Saved", last = true) { host.open("saved", "") }
+        }
         return
     }
 
@@ -198,11 +213,11 @@ private fun SelfView(host: CommunitiesHost, me: Profile, onEdit: () -> Unit) {
         Blocks(n.hashtags, at, can, compared, { compared = it; You.keepCompared(context, it) }, left = 18.dp, onPick = ::pick) { i -> pick(i); host.open("my-hashtag", n.hashtags[i].tag) }
         Why(n, at)
     }
-    SplitNumbers(listOf(
+    SplitNumbers("you", listOf(
         Triple(You.usefulThisWeek ?: 0, "useful this week", null),
         Triple(You.posts?.items?.sumOf { it.second.comments } ?: live.sumOf { it.discussions }, "comments", { host.open("activity", "") }),
         Triple(You.drafts.size, if (You.drafts.size == 1) "draft" else "drafts", { PlanGate.gated { You.drafts.firstOrNull()?.let { openDraft(host, it) } ?: host.open("publish", "|you") } }),
-    ), Modifier.padding(top = 14.dp))
+    ), Modifier.padding(top = 12.dp))
     Drafts(host)
 
     // What each post brought, the most first. One that is being checked or was taken down says so.
@@ -210,27 +225,29 @@ private fun SelfView(host: CommunitiesHost, me: Profile, onEdit: () -> Unit) {
     var every by remember { mutableStateOf(false) }
     val rows = live.sortedWith(compareByDescending<Publication> { it.status == "waiting" }.thenByDescending { brought[it.id] ?: 0 })
     PartHead("Your posts", "Subscribers each one brought", top = 24.dp)
-    rows.take(if (every) 200 else 7).forEach { p ->
+    val shown = rows.take(if (every) 200 else 7)
+    if (shown.isNotEmpty()) RowsCard(fill = Color.Transparent) { shown.forEachIndexed { at, p ->
+        if (at > 0) Hairline()
         val note = when (p.status) { "waiting" -> "We look at this before it goes up"; "private" -> "Only you see this"; "hidden", "removed" -> "Taken down"; else -> null }
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 58.dp).pressable(label = "Open ${p.title}") { openPost(host, p) }.semantics(mergeDescendants = true) { role = Role.Button },
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).pressable(label = "Open ${p.title}") { openPost(host, p) }.semantics(mergeDescendants = true) { role = Role.Button }.padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column(Modifier.weight(1f)) {
                 Text(p.title, fontSize = 14.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(note ?: listOfNotNull(whatPosted(p), p.hashtags.firstOrNull()?.let { Keywords.tag(it) }).joinToString(" · "), fontSize = 12.ds, lineHeight = 17.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (note == null) Text((brought[p.id] ?: 0).let { if (it > 0) "+${shortNumber(it)}" else "0" }, style = FIGURES, fontSize = 12.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
+            if (note == null) Rolling((brought[p.id] ?: 0).let { if (it > 0) "+${shortNumber(it)}" else "0" }, FIGURES.copy(fontSize = 12.ds, fontWeight = FontWeight.SemiBold, color = TextHi), key = "brought:${p.id}")
         }
-        Hairline()
-    }
+    } }
     if (!every && rows.size > 7) Text("Show more", fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.pressable(label = "Show more of your posts") { every = true }.padding(vertical = 13.dp))
     Communities(host, me)
     Spacer(Modifier.height(18.dp))
-    Hairline()
-    LeadRow(R.drawable.nk_rename, "Edit profile", onClick = onEdit)
-    LeadRow(R.drawable.nk_bell, "Activity", You.unread.takeIf { it > 0 }?.let { "$it new" }) { host.open("activity", "") }
-    LeadRow(R.drawable.nk_save, "Saved") { host.open("saved", "") }
+    RowsCard(fill = Color.Transparent) {
+        LeadRow(R.drawable.nk_rename, "Edit profile", onClick = onEdit)
+        LeadRow(R.drawable.nk_bell, "Activity", You.unread.takeIf { it > 0 }?.let { "$it new" }) { host.open("activity", "") }
+        LeadRow(R.drawable.nk_save, "Saved", last = true) { host.open("saved", "") }
+    }
 }
 
 /** Which post did it, how many who open subscribe, and one thing to do. */
@@ -243,20 +260,18 @@ private fun Why(n: MyNumbers, at: Int) {
         if (h.tag !in You.under) try { You.under[h.tag] = Api.myPostNumbers(h.tag) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
     }
     val best = You.under[h.tag]?.items?.maxByOrNull { it.second.subscribers }?.takeIf { it.second.subscribers > 0 }?.first
-    Hairline()
-    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+    Column(Modifier.fillMaxWidth().edged().padding(horizontal = 14.dp, vertical = 12.dp)) {
         Text(
             if (best != null) "${best.title} brought the most people." else if (h.subscribers == 0) "Nobody has subscribed through $tag yet." else "$tag brought ${shortNumber(h.subscribers)} ${if (h.subscribers == 1) "person" else "people"}.",
             fontSize = 14.ds, lineHeight = 20.ds, color = TextHi,
         )
         in100(h.subscribers, h.opened)?.let { Text("$it in 100 who open $tag posts subscribe.", fontSize = 12.ds, lineHeight = 17.ds, color = Muted, modifier = Modifier.padding(top = 2.dp)) }
     }
-    Hairline()
-    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+    Spacer(Modifier.height(12.dp))
+    Column(Modifier.fillMaxWidth().edged().padding(horizontal = 14.dp, vertical = 12.dp)) {
         Text("What to do next", fontSize = 12.ds, lineHeight = 17.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
         Text(nextStep(n.hashtags, at, n.hashtags.sumOf { it.subscribers }), fontSize = 14.ds, lineHeight = 20.ds, color = TextHi)
     }
-    Hairline()
 }
 
 private fun openDraft(host: CommunitiesHost, p: Publication) = host.open("publish", "${p.communityId}|draft=${p.id}")
@@ -266,21 +281,21 @@ private fun openDraft(host: CommunitiesHost, p: Publication) = host.open("publis
 private fun Drafts(host: CommunitiesHost) {
     if (You.drafts.isEmpty()) return
     PartHead("Not finished")
-    You.drafts.take(10).forEach { p ->
+    RowsCard(fill = Color.Transparent) { You.drafts.take(10).forEachIndexed { i, p ->
+        if (i > 0) Hairline()
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).pressable(label = "Finish the upload") { openDraft(host, p) }.semantics { role = Role.Button }, verticalAlignment = Alignment.CenterVertically) {
             Text(p.title, fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(10.dp))
             Text("Finish", fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
         }
-        Hairline()
-    }
+    } }
 }
 
 @Composable
 private fun Communities(host: CommunitiesHost, me: Profile) {
     if (me.communities.isEmpty()) return
     PartHead(if (me.communities.size == 1) "Runs a community" else "Runs communities")
-    me.communities.forEach { c -> CommunityRow(c) { Seen.keep(c); host.open("community", c.id) } }
+    RowsCard(fill = Color.Transparent) { me.communities.forEachIndexed { i, c -> if (i > 0) Hairline(); CommunityRow(c) { Seen.keep(c); host.open("community", c.id) } } }
 }
 
 /** Somebody else's page. */
@@ -301,11 +316,11 @@ internal fun PersonPage(host: CommunitiesHost, username: String) {
     val x = page?.person
     Column(Modifier.fillMaxSize().background(Bg)) {
         Box(Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = BAR_INSET)) {
-            Box(Modifier.align(Alignment.CenterStart)) { BackButton(host.back) }
+            Box(Modifier.align(Alignment.CenterStart).offset(x = (-10).dp)) { BackButton(host.back) }
             if (x != null) SmallCopy(x.name, picture, fade, Modifier.align(Alignment.CenterStart).padding(start = 56.dp, end = 56.dp))
             Box(Modifier.align(Alignment.CenterEnd)) {
-                app.smartconvo.ui.CircleButton(R.drawable.nk_more, "More") { menu = true }
-                DropdownMenu(menu, { menu = false }, containerColor = Card, shape = RoundedCornerShape(18.dp)) {
+                app.smartconvo.ui.BarButton(R.drawable.nk_more, "More") { menu = true }
+                KitMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text("Share this page", fontSize = 14.ds) }, { menu = false; sharePerson(context, username) })
                     if (photo != null && x?.me == false) DropdownMenuItem({ Text("Report", fontSize = 14.ds) }, { menu = false; reporting = true })
                 }

@@ -1,12 +1,14 @@
 package app.smartconvo.communities
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,7 +30,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,7 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -67,21 +67,20 @@ import app.smartconvo.ui.BAR_BUTTON
 import app.smartconvo.ui.BAR_HEIGHT
 import app.smartconvo.ui.BAR_INSET
 import app.smartconvo.ui.Bar
-import app.smartconvo.ui.Card2
 import app.smartconvo.ui.CircleButton
 import app.smartconvo.ui.Hairline
+import app.smartconvo.ui.Keywords
 import app.smartconvo.ui.KitField
 import app.smartconvo.ui.KitTabs
-import app.smartconvo.ui.Keywords
 import app.smartconvo.ui.Line
 import app.smartconvo.ui.LocalReduceMotion
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.OnPill
-import app.smartconvo.ui.Pill
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.Type
 import app.smartconvo.ui.UndoNote
 import app.smartconvo.ui.ds
+import app.smartconvo.ui.faced
 import app.smartconvo.ui.foundHashtags
 import app.smartconvo.ui.pressable
 import kotlinx.coroutines.CancellationException
@@ -110,15 +109,10 @@ internal object HashtagNumbers {
     }
 }
 
-/** 950, 1.2K, 131K. */
-internal fun shortCount(n: Int): String = when {
-    n < 1_000 -> "$n"
-    n < 100_000 -> "${n / 1_000}" + (n / 100 % 10).let { if (it == 0) "" else ".$it" } + "K"
-    n < 1_000_000 -> "${n / 1_000}K"
-    else -> "${n / 1_000_000}" + (n / 100_000 % 10).let { if (it == 0) "" else ".$it" } + "M"
-}
+/** 950, 1.2k, 1.3L: the same short numbers as under a post. */
+internal fun shortCount(n: Int): String = app.smartconvo.ui.tiny(n)
 
-/** "1.2K posts · 131K reach". A small reach isn't told, and one without posts says so. */
+/** "1.2k posts · 1.3L reach". A small reach isn't told, and one without posts says so. */
 internal fun tagLine(n: TagNumbers?): String =
     if (n == null || n.posts == 0) "No posts yet" else "${shortCount(n.posts)} ${if (n.posts == 1) "post" else "posts"}" + if (n.reach < 10) "" else " · ${shortCount(n.reach)} reach"
 
@@ -171,12 +165,12 @@ internal fun HashtagPage(vm: AppViewModel, hash: Modifier = Modifier, onSee: ((S
                 Text("See how people use and respond to each hashtag.", fontSize = 12.ds, lineHeight = 17.ds, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp).padding(horizontal = 60.dp))
             }
             else Column(Modifier.fillMaxSize().imePadding()) {
-                KitField(find, { find = it.take(40) }, "Find a hashtag", Modifier.padding(horizontal = BAR_INSET).padding(top = 12.dp))
+                KitField(find, { find = it.take(40) }, "Find a hashtag", Modifier.padding(horizontal = BAR_INSET).padding(top = 16.dp))
                 if (typed.isEmpty()) LazyRow(Modifier.padding(top = 10.dp), contentPadding = PaddingValues(horizontal = BAR_INSET), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(listOf(YOURS) + topics.map { it.first }, key = { it }) { name ->
                         val on = name == topic
                         Box(
-                            Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(if (on) Pill else Card2).pressable(label = name) { kept = vm.keywords; open = null; topic = name }
+                            Modifier.height(36.dp).faced(on).pressable(label = name) { kept = vm.keywords; open = null; topic = name }
                                 .semantics { role = Role.Tab; selected = on }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center,
                         ) { Text(name, fontSize = 13.ds, fontWeight = FontWeight.Medium, color = if (on) OnPill else TextHi, maxLines = 1) }
                     }
@@ -193,7 +187,7 @@ internal fun HashtagPage(vm: AppViewModel, hash: Modifier = Modifier, onSee: ((S
         }
         Hairline()
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = BAR_INSET, vertical = 11.dp)) {
-            Text("${picked.size} of ${Keywords.MAX} on your Home", fontSize = 12.ds, color = Muted, modifier = Modifier.weight(1f))
+            app.smartconvo.ui.Rolling("${picked.size} of ${Keywords.MAX} on your Home", FIGURES.copy(fontSize = 12.ds, color = Muted), Modifier.weight(1f))
             Text("Tap # to close", fontSize = 12.ds, color = Muted)
         }
     }
@@ -202,17 +196,18 @@ internal fun HashtagPage(vm: AppViewModel, hash: Modifier = Modifier, onSee: ((S
 @Composable
 private fun TagRow(t: String, n: TagNumbers?, known: Boolean, on: Boolean, open: Boolean, onOpen: () -> Unit, onSee: ((String) -> Unit)?, onToggle: () -> Unit) {
     val name = Keywords.tag(t)
-    Column(Modifier.fillMaxWidth()) {
+    val edge = Line
+    Column(Modifier.fillMaxWidth().drawBehind { drawRect(edge, Offset(0f, size.height - 1.dp.toPx()), Size(size.width - 12.dp.toPx(), 1.dp.toPx())) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).heightIn(min = 50.dp).pressable(label = if (open) "Close $name" else "More about $name", onClick = onOpen).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).heightIn(min = 56.dp).pressable(label = if (open) "Close $name" else "More about $name", onClick = onOpen).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(name, fontSize = 14.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (known) Text(tagLine(n), fontSize = 12.ds, lineHeight = 16.ds, color = Muted, maxLines = 1)
+                    if (known) app.smartconvo.ui.Rolling(tagLine(n), FIGURES.copy(fontSize = 12.ds, lineHeight = 16.ds, color = Muted), key = "tagline:$t")
                 }
                 if (known) WeekGraph(n?.week ?: List(7) { 0 }, Modifier.padding(start = 12.dp))
             }
             Box(
-                Modifier.size(48.dp, 50.dp).pressable(label = if (on) "Take $name off your Home" else "Add $name to your Home", onClick = onToggle)
+                Modifier.size(48.dp, 56.dp).pressable(label = if (on) "Take $name off your Home" else "Add $name to your Home", onClick = onToggle)
                     .semantics { contentDescription = if (on) "Take $name off your Home" else "Add $name to your Home"; role = Role.Checkbox; selected = on },
                 contentAlignment = Alignment.Center,
             ) { Icon(painterResource(if (on) R.drawable.nk_check else R.drawable.nk_plus), null, Modifier.size(20.dp), tint = TextHi) }
@@ -225,7 +220,7 @@ private fun TagRow(t: String, n: TagNumbers?, known: Boolean, on: Boolean, open:
                 fontSize = 12.ds, lineHeight = 17.ds, color = Muted,
             )
             if (onSee != null) Box(
-                Modifier.padding(top = 6.dp).heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(Card2).pressable(label = "See its posts on Home") { onSee(t) }.padding(horizontal = 14.dp),
+                Modifier.padding(top = 6.dp).heightIn(min = 40.dp).faced(false).pressable(label = "See its posts on Home") { onSee(t) }.padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) { Text("See its posts on Home", fontSize = 13.ds, fontWeight = FontWeight.Medium, color = TextHi) }
         }

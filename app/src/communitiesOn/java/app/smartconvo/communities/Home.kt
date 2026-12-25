@@ -1,5 +1,10 @@
 package app.smartconvo.communities
 
+import app.smartconvo.ui.nothingOver
+import app.smartconvo.ui.TAB_COMMUNITY
+import app.smartconvo.ui.DockFilter
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -82,14 +87,13 @@ import app.smartconvo.ui.Serif
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.ds
 import app.smartconvo.ui.pressable
-import kotlinx.coroutines.launch
 
-/** What the page leaves free at the right for the ruler and a margin. */
-private val PAGE_END = RULER_DRAWN + 18.dp
+/** What the page leaves free at both sides. */
+private val PAGE_END = 18.dp
 
 /**
- * Community (Master, 24 Dec): You, and Subs. The ruler at the right edge moves the page, and its two buttons change it; a
- * swipe sideways belongs to the bar at the bottom. Discover (new files, communities and people to look through) isn't shown
+ * Community (Master, 24 Dec): You, and Subs. Its place in the bar at the bottom changes between them (Bru, 25 Dec); a
+ * swipe sideways belongs to that bar. Discover (new files, communities and people to look through) isn't shown
  * any more: people are found through posts on Home and with search. The cloud still answers /discover for older apps.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,7 +105,6 @@ internal fun CommunityHome(host: CommunitiesHost) {
         }
         return
     }
-    val scope = rememberCoroutineScope()
     val reduce = LocalReduceMotion.current
     val you = rememberScrollState()
     val subs = rememberScrollState()
@@ -110,6 +113,12 @@ internal fun CommunityHome(host: CommunitiesHost) {
     var query by rememberSaveable { mutableStateOf("") }
     fun endSearch() { searching = false; query = "" }
     BackHandler(searching) { endSearch() }
+    // With search open, a tap on Community in the bar only closes it.
+    DisposableEffect(searching) { DockFilter.closeSearch = if (searching) ({ endSearch() }) else null; onDispose { DockFilter.closeSearch = null } }
+    // What lives behind the two pages. It moves only while its page is really on the screen.
+    val water = remember { Water() }; val globe = remember { Globe() }
+    val overYou = remember { Hush() }; val overSubs = remember { Hush() }
+    fun awake(at: Int) = You.place == at && DockFilter.place == TAB_COMMUNITY && nothingOver() && !(searching && query.isNotBlank())
     LaunchedEffect(Unit) { Links.prune(host.vm.documents.map { it.docId }.toSet()); loadHashtags() }
     var refresh by remember { mutableIntStateOf(0) }
     var pulled by remember { mutableStateOf(false) }
@@ -118,11 +127,14 @@ internal fun CommunityHome(host: CommunitiesHost) {
     Column(Modifier.fillMaxSize().background(Bg)) {
         CommunityBar(host, fade, place == 0, searching, query, { query = it.take(60) }, { searching = true }, ::endSearch)
         Box(
-            Modifier.fillMaxSize().pointerInput(searching, query.isBlank()) {
+            Modifier.fillMaxSize().callsBeam(if (place == 0) water else globe, if (place == 0) you else subs, if (place == 0) 36f else 42f) { awake(place) }.pointerInput(searching, query.isBlank()) {
                 // A touch on the page puts an empty search box away.
                 if (searching && query.isBlank()) awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial); endSearch() }
             },
         ) {
+            val back by animateFloatAsState(place.toFloat(), tween(if (reduce) 0 else 220), label = "behind")
+            if (back < 1f) WaterBehind(water, you, overYou, { awake(0) }, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - back })
+            if (back > 0f) GlobeBehind(globe, subs, overSubs, { awake(1) }, Modifier.fillMaxSize().graphicsLayer { alpha = back })
             PullToRefreshBox(pulled, { pulled = true; refresh++ }, Modifier.fillMaxSize()) {
                 val step = with(LocalDensity.current) { 36.dp.roundToPx() }
                 AnimatedContent(
@@ -132,12 +144,12 @@ internal fun CommunityHome(host: CommunitiesHost) {
                         if (reduce) fadeIn(snap()) togetherWith fadeOut(snap())
                         else (slideInVertically(tween(220)) { step * way } + fadeIn(tween(160))) togetherWith (slideOutVertically(tween(220)) { -step * way } + fadeOut(tween(160)))
                     },
-                ) { at -> if (at == 0) YouPage(host, fade, PAGE_END, refresh, busy) else SubsPage(host, subs, PAGE_END, refresh, busy) }
+                ) { at ->
+                    CompositionLocalProvider(LocalHush provides if (at == 0) overYou else overSubs) {
+                        if (at == 0) YouPage(host, fade, PAGE_END, refresh, busy) { awake(0) } else SubsPage(host, subs, PAGE_END, refresh, busy)
+                    }
+                }
             }
-            Ruler(if (place == 0) you else subs, place, { to ->
-                val at = if (to == 0) you else subs
-                if (to != place) You.place = to else scope.launch { if (reduce) at.scrollTo(0) else at.animateScrollTo(0) }
-            }, Modifier.align(Alignment.CenterEnd))
             // What search finds comes over the page once something is typed.
             androidx.compose.animation.AnimatedVisibility(searching && query.isNotBlank(), enter = fadeIn(tween(140)), exit = fadeOut(tween(140))) {
                 Column(Modifier.fillMaxSize().background(Bg).pointerInput(Unit) { awaitEachGesture { awaitFirstDown() } }.verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {

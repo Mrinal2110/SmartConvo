@@ -29,18 +29,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,7 +56,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -70,18 +68,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import app.smartconvo.engine.DocFormat
 import app.smartconvo.engine.DocumentRevision
 import app.smartconvo.security.Originals
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * View shows the document as it was imported, read-only: PDF pages drawn on the phone, text and CSV
@@ -117,9 +113,9 @@ fun OriginalViewer(
         val scope = rememberCoroutineScope()
         val shownPage by remember { derivedStateOf { listState.firstVisibleItemIndex + 1 } }
         Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = BAR_INSET, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                BackButton(onClose)
-                Spacer(Modifier.width(BAR_GAP))
+            Row(Modifier.fillMaxWidth().barLine().padding(horizontal = BAR_INSET).height(BAR_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
+                BackButton(onClose, Modifier.offset(x = (-10).dp))
+                Spacer(Modifier.width(BAR_GAP - 10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(displayTitle(doc.name), fontSize = 15.ds, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val pdf = loaded as? Loaded.Pdf
@@ -127,7 +123,7 @@ fun OriginalViewer(
                     Text(sub, fontSize = 12.ds, color = Muted, modifier = if (pdf != null && pdf.pages.count > 1) Modifier.clickable { jump = true } else Modifier)
                 }
                 Spacer(Modifier.width(BAR_GAP))
-                CircleButton(app.smartconvo.R.drawable.nk_listen, "Text view and Listen", onClick = onTextView)
+                BarButton(app.smartconvo.R.drawable.nk_listen, "Text view and Listen", onClick = onTextView)
             }
             when (val l = loaded) {
                 // Never a blank page: say what is happening while a large file is unlocked and its pages are measured.
@@ -319,7 +315,7 @@ private fun Note(text: String, onTextView: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(text, fontSize = 14.ds, color = Muted)
         Spacer(Modifier.height(14.dp))
-        Text("Open text view", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Card2).clickable(onClick = onTextView).padding(horizontal = 18.dp, vertical = 10.dp))
+        Text("Open text view", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, modifier = Modifier.faced(false).clickable(onClick = onTextView).padding(horizontal = 18.dp, vertical = 10.dp))
     }
 }
 

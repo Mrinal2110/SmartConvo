@@ -169,7 +169,7 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
         Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding().imePadding().padding(horizontal = 18.dp)) {
             KitTop("Preview", { if (!busy) preview = null }, edge = 18.dp)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                val edge = RoundedCornerShape(18.dp)
+                val edge = RoundedCornerShape(14.dp)
                 ArticlePreview(a.title.trim(), mine.firstOrNull { it.id == a.community }?.name ?: HomeCache.username?.let { "@$it" } ?: host.vm.displayName, shown, picture, Modifier.padding(top = 10.dp).fillMaxWidth().height(400.dp).clip(edge).border(1.dp, Line, edge))
                 if (mine.isNotEmpty()) PostAs(host, mine, a.community) { if (!busy) a.community = it }
                 TagsSection(a.tags, LocalReduceMotion.current, "text", onCut = { a.tags -= it; a.own -= it; a.cut += it }) { raw ->
@@ -179,7 +179,7 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
                 }
                 Text("By posting you say this is yours to share.", fontSize = 12.ds, lineHeight = 17.ds, color = Muted, modifier = Modifier.padding(top = 18.dp, bottom = 14.dp))
             }
-            PillButton(if (busy) "Posting" else "Post", modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp), visual = 52.dp, busy = busy, enabled = !busy && Dore.verified.value) {
+            PillButton(if (busy) "Posting" else "Post", modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp), visual = 44.dp, busy = busy, enabled = !busy && Dore.verified.value) {
                 focus.clearFocus()
                 if (a.tags.isEmpty()) { UndoNote.show("Keep at least one hashtag"); return@PillButton }
                 if (PushTokens.enable()) askNotices()
@@ -206,7 +206,7 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
                 decorationBox = { field -> Box { if (a.title.isEmpty()) Text("Title", style = big, color = Muted.copy(alpha = 0.75f)); field() } },
             )
             picture?.let { pic ->
-                Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(190.dp).clip(RoundedCornerShape(18.dp))) {
+                Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp))) {
                     Image(pic, "Your picture", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     CircleButton(R.drawable.nk_close, "Take out the picture", Modifier.align(Alignment.TopEnd).padding(10.dp), fill = ON_PICTURE, ink = Color.White) { a.picture = null }
                 }
@@ -227,7 +227,7 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
                 if (clip.isNullOrBlank()) UndoNote.show("Nothing to paste. Copy some text first") else a.paste(clip)
             }
         }
-        PillButton("Preview", modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp), visual = 52.dp) {
+        PillButton("Preview", modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp), visual = 44.dp) {
             val parts = ArticleText.read(a.body.text)
             when {
                 parts.isEmpty() -> UndoNote.show("Write or paste something first")

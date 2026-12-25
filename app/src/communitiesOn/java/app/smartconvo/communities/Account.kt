@@ -1,6 +1,7 @@
 package app.smartconvo.communities
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,42 +29,40 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import app.smartconvo.ui.ds
+import app.smartconvo.R
 import app.smartconvo.ui.AppViewModel
 import app.smartconvo.ui.Card2
 import app.smartconvo.ui.Danger
 import app.smartconvo.ui.GoldText
-import app.smartconvo.ui.Muted
-import app.smartconvo.ui.PillButton
-import app.smartconvo.ui.TextHi
-import app.smartconvo.ui.Type
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextAlign
-import app.smartconvo.R
 import app.smartconvo.ui.KitField
 import app.smartconvo.ui.KitTop
 import app.smartconvo.ui.Line
+import app.smartconvo.ui.Muted
 import app.smartconvo.ui.Overline
 import app.smartconvo.ui.Pill
+import app.smartconvo.ui.PillButton
 import app.smartconvo.ui.Serif
-import app.smartconvo.ui.Tint
+import app.smartconvo.ui.TextHi
+import app.smartconvo.ui.Type
+import app.smartconvo.ui.ds
+import app.smartconvo.ui.edged
 import app.smartconvo.ui.pressable
 import kotlinx.coroutines.launch
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.liveRegion
 
 // ------------------------------------------------------------------ sign in (kit 18)
 
@@ -99,8 +99,8 @@ internal fun SignInScreen() {
         Column(Modifier.padding(top = 32.dp, bottom = 12.dp)) {
             val line = app.smartconvo.ui.Line
             Row(
-                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp)).background(Color.White)
-                    .then(if (dark) Modifier else Modifier.border(1.dp, line, RoundedCornerShape(18.dp)))
+                Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp)).background(Color.White)
+                    .then(if (dark) Modifier else Modifier.border(1.dp, line, RoundedCornerShape(8.dp)))
                     .pressable(enabled = !busy, label = "Continue with Google") {
                         scope.work({ busy = it }, { error = it }) {
                             Dore.signInWithGoogle(context)
@@ -111,7 +111,7 @@ internal fun SignInScreen() {
             ) {
                 androidx.compose.foundation.Image(painterResource(R.drawable.google_g), null, Modifier.size(19.dp))
                 Spacer(Modifier.width(10.dp))
-                Text("Continue with Google", color = Color(0xFF0A0A0A), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.ds)
+                Text("Continue with Google", color = Color(0xFF0A0A0A), fontFamily = Serif, fontWeight = FontWeight.Medium, fontSize = 14.ds)
             }
             if (busy) androidx.compose.material3.LinearProgressIndicator(
                 Modifier.fillMaxWidth().padding(top = 16.dp).height(3.dp).clip(CircleShape), color = app.smartconvo.ui.Pill, trackColor = app.smartconvo.ui.Card2,
@@ -163,7 +163,7 @@ private fun EmailScreen(onBack: () -> Unit) {
                 visual = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                 trailing = { Text(if (show) "Hide" else "Show", color = GoldText, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, modifier = Modifier.pressable { show = !show }) },
             )
-            Box(Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(16.dp)).background(Tint).padding(16.dp)) {
+            Box(Modifier.fillMaxWidth().padding(top = 16.dp).edged().padding(14.dp)) {
                 Text(
                     "This is for accounts made with an email earlier. New here? Go back and continue with Google.",
                     fontSize = 14.ds, lineHeight = 20.ds, color = TextHi,

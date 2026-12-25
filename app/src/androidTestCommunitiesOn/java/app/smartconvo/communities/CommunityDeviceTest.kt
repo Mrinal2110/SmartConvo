@@ -113,18 +113,17 @@ class CommunityDeviceTest {
         phone.executeShellCommand("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton"); Thread.sleep(1500)
     }
 
-    @Test fun theRulerMovesThePageAndNeverGoesBack() {
+    /** Community's place in the bar: a tap changes between You and Subs, a flick goes one way, and it stays where it was left. */
+    @Test fun communitysPlaceInTheBarHoldsYouAndSubs() {
         val wide = phone.displayWidth.toFloat(); val high = phone.displayHeight.toFloat()
         shot("1-you")
-        drag(wide - 6, high * 0.2f, wide - 6, high * 0.7f); shot("2-ruler-down")
-        assertTrue("still in Community", button("Subs, who") != null)
-        until("the page went down") { text("Only you see how they came") == null }
-        drag(wide - 6, high * 0.7f, wide - 6, high * 0.05f); until("and up again") { text("Only you see how they came") != null }
-        // A finger that slides in from the edge a little lower than it started.
-        drag(wide - 4, high * 0.4f, wide - 90, high * 0.55f); assertTrue("still in Community", button("Subs, who") != null); shot("3-ruler-slanted")
-        tap(button("Subs, who")!!); until("Subs") { text("Kabir Sethi") != null }; shot("4-subs")
-        // Sideways on the page changes the place, never You and Subs.
-        drag(wide * 0.2f, high * 0.6f, wide * 0.85f, high * 0.6f); until("Home") { button("Subs, who") == null }; shot("5-home")
+        tap(button("Community")!!); until("Subs") { text("Kabir Sethi") != null }; shot("2-subs")
+        fun at() = button("Community")!!.visibleBounds
+        at().let { drag(it.exactCenterX(), it.exactCenterY() - 10, it.exactCenterX(), it.exactCenterY() + 90) }; until("a flick down goes to You") { text("Only you see how they came") != null }; shot("3-you-again")
+        at().let { drag(it.exactCenterX(), it.exactCenterY() + 10, it.exactCenterX(), it.exactCenterY() - 90) }; until("a flick up goes to Subs") { text("Kabir Sethi") != null }
+        // Sideways on the page changes the place in the bar; Community stays on Subs.
+        drag(wide * 0.2f, high * 0.6f, wide * 0.85f, high * 0.6f); until("Home") { text("+ New") == null }; shot("5-home")
+        tap(button("Community")!!); until("Subs again") { text("Kabir Sethi") != null }
     }
 
     @Test fun theCircleSlidesAndAParagraphIsAnswered() {

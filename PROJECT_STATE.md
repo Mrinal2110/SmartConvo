@@ -1,7 +1,7 @@
 # PROJECT_STATE
 
 **Continuing from another computer or account? Start with `docs/handover/CONTINUE-DORY-0.9.95.md`.** Decisions are in
-`docs/DECISIONS.md`, and the newest design is `design/app/dore-app-24-december.html` (built into the app, build 123).
+`docs/DECISIONS.md`, and the newest design is `design/app/dore-app-0.9.96.html` (version 0.9.96, looks only; built into the app).
 
 **Direction (owner, 2026-12-23):** "The motive and vision is files and hashtags." Answering questions about files is
 parked until it is accurate enough.

@@ -1,6 +1,5 @@
 package app.smartconvo.communities
 
-import app.smartconvo.ui.ds
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -19,7 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import app.smartconvo.communities.HushText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,12 +51,14 @@ import androidx.compose.ui.unit.sp
 import app.smartconvo.R
 import app.smartconvo.ui.BookSerif
 import app.smartconvo.ui.Card
+import app.smartconvo.ui.Card2
 import app.smartconvo.ui.GoldText
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.Pill
 import app.smartconvo.ui.Serif
 import app.smartconvo.ui.TextHi
-import app.smartconvo.ui.Tint
+import app.smartconvo.ui.ds
+import app.smartconvo.ui.edged
 import app.smartconvo.ui.pressable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -206,7 +207,7 @@ internal fun initials(name: String, max: Int = 3): String =
 internal fun Monogram(name: String, size: Int = 44) {
     val letters = initials(name)
     val scale = when (letters.length) { 1 -> 0.42f; 2 -> 0.36f; else -> 0.3f }
-    Box(Modifier.size(size.dp).clip(CircleShape).background(Tint), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size.dp).clip(CircleShape).background(Card2), contentAlignment = Alignment.Center) {
         Text(letters, fontFamily = BookSerif, fontWeight = FontWeight.Bold, fontSize = (size * scale).sp, color = GoldText, maxLines = 1, softWrap = false)
     }
 }
@@ -218,7 +219,7 @@ internal fun CommunityRow(c: Community, note: String? = null, onClick: () -> Uni
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(c.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.ds, lineHeight = 18.ds, modifier = Modifier.weight(1f, fill = false))
+                Text(c.name, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, lineHeight = 18.ds, modifier = Modifier.weight(1f, fill = false))
                 Verified(c.verified)
             }
             Text(note ?: if (c.isAdmin || c.followers >= PUBLIC_FROM) count(c.followers, "subscriber") else count(c.publications, "file"), fontSize = 12.ds, color = Muted, maxLines = 1)
@@ -273,7 +274,7 @@ internal fun count(n: Int, word: String) = "$n $word" + if (n == 1) "" else "s"
 /** A rounded card on the raised colour with a hairline, for Activity and banners. */
 @Composable
 internal fun KitCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).padding(16.dp)) { content() }
+    Box(modifier.fillMaxWidth().edged(fill = Card).padding(16.dp)) { content() }
 }
 
 @Composable

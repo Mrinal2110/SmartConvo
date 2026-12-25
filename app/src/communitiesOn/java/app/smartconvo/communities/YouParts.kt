@@ -8,8 +8,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import app.smartconvo.communities.HushText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -76,10 +76,14 @@ import app.smartconvo.ui.Line
 import app.smartconvo.ui.LocalReduceMotion
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.OnPill
-import app.smartconvo.ui.Pill
-import app.smartconvo.ui.PlanGate
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.ds
+import app.smartconvo.ui.Rolling
+import app.smartconvo.ui.RowsCard
+import app.smartconvo.ui.edged
+import app.smartconvo.ui.chosenPart
+import androidx.compose.ui.graphics.Color
+import app.smartconvo.ui.faced
 import app.smartconvo.ui.pressable
 import kotlinx.coroutines.launch
 
@@ -112,29 +116,28 @@ internal fun Face(name: String, picture: ImageBitmap?, size: Dp, corner: Dp, mod
 
 /** The photo and the name at the top of You and of anyone's page. Both fade and shrink as they scroll away. */
 @Composable
-internal fun PersonHead(name: String, line: String, picture: ImageBitmap?, fade: Fade, onPhoto: (() -> Unit)? = null, menu: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {}, onNew: (() -> Unit)? = null, under: (@Composable () -> Unit)? = null) {
+internal fun PersonHead(name: String, line: String, picture: ImageBitmap?, fade: Fade, onPhoto: (() -> Unit)? = null, menu: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {}, onNew: (() -> Unit)? = null, title: (@Composable (Modifier) -> Unit)? = null, under: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().onSizeChanged { fade.high = it.height }) {
         val leaving = Modifier.graphicsLayer {
             val q = fade.q
             alpha = (1f - q * 1.15f).coerceAtLeast(0f); scaleX = 1f - q * 0.35f; scaleY = scaleX; transformOrigin = TransformOrigin(0f, 1f)
         }
-        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(leaving) {
-                Face(name, picture, 90.dp, 22.dp, strong = true, modifier = if (onPhoto == null) Modifier.clearAndSetSemantics { contentDescription = "Photo of $name" }
-                    else Modifier.clip(RoundedCornerShape(22.dp)).pressable(label = "Change your photo", onClick = onPhoto).semantics { contentDescription = "Change your photo"; role = Role.Button })
+                Face(name, picture, 80.dp, 14.dp, strong = true, modifier = if (onPhoto == null) Modifier.clearAndSetSemantics { contentDescription = "Photo of $name" }
+                    else Modifier.clip(RoundedCornerShape(14.dp)).pressable(label = "Change your photo", onClick = onPhoto).semantics { contentDescription = "Change your photo"; role = Role.Button })
                 menu()
             }
             Box(leaving.weight(1f)) {
                 Column {
                     val room = if (onNew == null) 0.dp else 52.dp
-                    Text(name, fontFamily = Headline, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 26.ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = room).semantics { heading() })
+                    title?.invoke(Modifier.padding(end = room)) ?: Text(name, fontFamily = Headline, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 27.ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = room).semantics { heading() })
                     Text(line, fontSize = 12.ds, lineHeight = 17.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = room))
                     under?.invoke()
                 }
                 if (onNew != null) CircleButton(R.drawable.nk_plus, "New post", Modifier.align(Alignment.TopEnd), onClick = onNew)
             }
         }
-        Hairline()
     }
 }
 
@@ -159,28 +162,28 @@ internal fun SmallCopy(name: String, picture: ImageBitmap?, fade: Fade, modifier
 /** Two choices side by side: Self view and Public view. */
 @Composable
 internal fun TwoWays(labels: List<String>, at: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
-    Row(modifier.clip(RoundedCornerShape(14.dp)).background(Card2).padding(2.dp).selectableGroup()) {
+    Row(modifier.clip(RoundedCornerShape(10.dp)).background(Card2).padding(3.dp).selectableGroup()) {
         labels.forEachIndexed { i, l ->
             val on = i == at
             Box(
-                Modifier.height(38.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Pill else Card2).pressable(label = l) { onPick(i) }.semantics { role = Role.Tab; selected = on }.padding(horizontal = 11.dp),
+                Modifier.height(38.dp).then(if (on) Modifier.chosenPart() else Modifier).pressable(label = l) { onPick(i) }.semantics { role = Role.Tab; selected = on }.padding(horizontal = 11.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(l, fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = if (on) OnPill else Muted, maxLines = 1, softWrap = false) }
+            ) { Text(l, fontSize = 13.ds, fontWeight = FontWeight.Medium, color = if (on) TextHi else Muted, maxLines = 1, softWrap = false) }
         }
     }
 }
 
 /** Numbers side by side with a line between them. */
 @Composable
-internal fun SplitNumbers(cells: List<Triple<Int, String, (() -> Unit)?>>, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+internal fun SplitNumbers(name: String, cells: List<Triple<Int, String, (() -> Unit)?>>, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().edged().padding(vertical = 8.dp).height(IntrinsicSize.Min)) {
         cells.forEachIndexed { i, (n, label, open) ->
             if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Line))
             Column(
                 Modifier.weight(1f).heightIn(min = 48.dp).then(if (open != null) Modifier.pressable(label = label, onClick = open).semantics { role = Role.Button } else Modifier).padding(horizontal = 2.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(shortNumber(n), style = FIGURES, fontSize = 22.ds, lineHeight = 26.ds, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1, softWrap = false)
+                Rolling(n, FIGURES.copy(fontSize = 22.ds, lineHeight = 26.ds, fontWeight = FontWeight.Bold, color = TextHi), Modifier.hush(), key = "$name:${label.removeSuffix("s")}", up = true, text = ::shortNumber)
                 Text(label, fontSize = 12.ds, lineHeight = 16.ds, color = Muted, textAlign = TextAlign.Center)
             }
         }
@@ -211,11 +214,11 @@ internal fun openPost(host: CommunitiesHost, p: Publication) { Seen.keep(p); hos
 
 /** The big black button of these pages; quiet once it is done. */
 @Composable
-internal fun WideButton(label: String, quiet: Boolean = false, high: Dp = 48.dp, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun WideButton(label: String, quiet: Boolean = false, high: Dp = 44.dp, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        modifier.fillMaxWidth().heightIn(min = high).clip(RoundedCornerShape(16.dp)).background(if (quiet) Card2 else Pill).pressable(label = label, onClick = onClick).semantics { role = Role.Button },
+        modifier.fillMaxWidth().heightIn(min = high).faced(!quiet).pressable(label = label, onClick = onClick).semantics { role = Role.Button },
         contentAlignment = Alignment.Center,
-    ) { Text(label, fontSize = 14.ds, fontWeight = FontWeight.Bold, color = if (quiet) TextHi else OnPill) }
+    ) { Text(label, fontSize = 14.ds, fontWeight = FontWeight.Medium, color = if (quiet) TextHi else OnPill) }
 }
 
 /** What others see of a person: a line about them, three numbers, Subscribe, what they post about, and their work. */
@@ -229,11 +232,11 @@ internal fun PersonBody(host: CommunitiesHost, v: PersonView, scroll: ScrollStat
     val people = x.followers + (if (on == x.youFollow) 0 else if (on) 1 else -1)
     val work = v.work ?: Work(v.posts.size, 0, emptyList())
     if (x.bio.isNotBlank()) Text(x.bio, fontSize = 15.ds, lineHeight = 21.ds, color = TextHi, modifier = Modifier.padding(top = 14.dp))
-    SplitNumbers(listOfNotNull(
+    SplitNumbers("person:${x.username}", listOfNotNull(
         if (people >= PUBLIC_FROM) Triple(people, "subscribers", null) else null,
         Triple(work.posts, if (work.posts == 1) "post" else "posts", null),
         Triple(work.useful, "found useful", null),
-    ), Modifier.padding(top = 14.dp, bottom = 14.dp))
+    ), Modifier.padding(top = 14.dp, bottom = 12.dp))
     WideButton(if (on && !own) "Subscribed" else "Subscribe", quiet = on && !own) {
         if (own) app.smartconvo.ui.UndoNote.show("This is how others see your page")
         else scope.work({}, { problem = it }) { problem = null; subscribePerson(x.username, x.name, !on) }
@@ -301,23 +304,29 @@ internal fun PersonBody(host: CommunitiesHost, v: PersonView, scroll: ScrollStat
     }
     if (v.communities.isNotEmpty()) {
         PartHead(if (v.communities.size == 1) "Runs a community" else "Runs communities")
-        v.communities.forEach { c -> CommunityRow(c, note = c.description.ifEmpty { null }) { Seen.keep(c); host.open("community", c.id) } }
+        RowsCard(fill = Color.Transparent) { v.communities.forEachIndexed { i, c -> if (i > 0) Hairline(); CommunityRow(c, note = c.description.ifEmpty { null }) { Seen.keep(c); host.open("community", c.id) } } }
     }
 }
 
 /** One post on the shelf: what it is, its name and hashtag, and a small mark of its kind. */
 @Composable
 private fun WorkCard(p: Publication, about: String?, modifier: Modifier, onOpen: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(14.dp)
     val code = isCodePin(p)
     Column(
-        modifier.height(148.dp).clip(shape).background(if (code) Card2 else Card).then(if (code) Modifier else Modifier.border(1.dp, Line, shape))
+        modifier.height(148.dp).clip(shape).background(if (code) Card2 else Card).border(1.dp, Line, shape)
             .pressable(label = "Open ${p.title}", onClick = onOpen).semantics(mergeDescendants = true) { role = Role.Button }.padding(horizontal = 14.dp, vertical = 13.dp),
     ) {
         Text(whatPosted(p), fontSize = 12.ds, lineHeight = 16.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(p.title, fontFamily = Headline, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 19.ds, color = TextHi, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(top = 6.dp))
+        Text(p.title, fontFamily = Headline, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, lineHeight = 19.ds, color = TextHi, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(top = 6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text((about ?: p.hashtags.firstOrNull())?.let { Keywords.tag(it) }.orEmpty(), fontSize = 12.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            // How many found it useful, once somebody did.
+            val n = p.useful
+            if (n > 0) Row(Modifier.padding(end = 8.dp).semantics { contentDescription = "$n found it useful" }, verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.nk_bulb), null, Modifier.size(14.dp), tint = Muted)
+                Rolling(n, FIGURES.copy(fontSize = 12.ds, color = Muted), Modifier.padding(start = 3.dp), key = "work:${p.id}")
+            }
             KindMark(if (code) 0 else if (p.kind == "text") 1 else 2)
         }
     }
@@ -346,7 +355,7 @@ private fun KindMark(kind: Int) {
 
 /** One line that leads somewhere: icon, label, a word at the right. */
 @Composable
-internal fun LeadRow(icon: Int, label: String, note: String? = null, onClick: () -> Unit) {
+internal fun LeadRow(icon: Int, label: String, note: String? = null, last: Boolean = false, onClick: () -> Unit) {
     Column {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).pressable(label = label, onClick = onClick).semantics { role = Role.Button }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(painterResource(icon), null, Modifier.size(20.dp), tint = TextHi)
@@ -354,6 +363,6 @@ internal fun LeadRow(icon: Int, label: String, note: String? = null, onClick: ()
             if (note != null) Text(note, fontSize = 12.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
             Icon(painterResource(R.drawable.nk_next), null, Modifier.size(18.dp), tint = Muted)
         }
-        Hairline()
+        if (!last) Hairline()
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -45,7 +46,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.smartconvo.R
 import app.smartconvo.engine.DocumentRevision
 import kotlinx.coroutines.Dispatchers
@@ -130,7 +130,7 @@ private fun RowScope.Big(value: String, label: String) {
 @Composable
 private fun RowScope.CardButton(icon: Int, label: String, main: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(15.dp)).background(if (main) Pill else Card2).pressable(label = label, onClick = onClick),
+        Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(8.dp)).background(if (main) Pill else quietFill()).border(1.dp, if (main) Pill else Line, RoundedCornerShape(8.dp)).pressable(label = label, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(painterResource(icon), null, Modifier.size(22.dp), tint = if (main) OnPill else TextHi) }
 }
@@ -146,7 +146,7 @@ internal fun RowScope.HoldButton(icon: Int, label: String, onHeld: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val act by rememberUpdatedState(onHeld)
     Box(
-        Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(15.dp)).background(Card2)
+        Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(8.dp)).background(quietFill()).border(1.dp, Line, RoundedCornerShape(8.dp))
             .drawBehind { drawRect(HOLD_FILL, size = Size(size.width * fill.value, size.height)) }
             .semantics { role = Role.Button; contentDescription = "Hold to ${label.lowercase()}"; onClick(label) { act(); true } }
             .pointerInput(Unit) {

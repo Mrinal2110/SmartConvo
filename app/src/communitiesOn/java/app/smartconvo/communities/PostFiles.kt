@@ -1,6 +1,5 @@
 package app.smartconvo.communities
 
-import app.smartconvo.ui.ds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +44,8 @@ import app.smartconvo.ui.Pill
 import app.smartconvo.ui.PillButton
 import app.smartconvo.ui.Serif
 import app.smartconvo.ui.TextHi
+import app.smartconvo.ui.ds
+import app.smartconvo.ui.faced
 import app.smartconvo.ui.pressable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -106,7 +107,7 @@ internal fun DeleteFile(p: Publication, f: PostFile) {
     var error by remember(p.id, f.index) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     Box(Modifier.height(48.dp).pressable(label = "Delete this file", enabled = !busy) { asking = true }, contentAlignment = Alignment.CenterStart) {
-        Text(if (busy) "Deleting" else "Delete this file", fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = Danger)
+        Text(if (busy) "Deleting" else "Delete this file", fontSize = 13.ds, fontWeight = FontWeight.Medium, color = app.smartconvo.ui.Red)
     }
     error?.let { Text(it, fontSize = 12.ds, color = Danger) }
     if (asking) app.smartconvo.ui.AskPanel(
@@ -140,7 +141,7 @@ internal fun PostFiles(host: CommunitiesHost, p: Publication, modifier: Modifier
                 val x = files[i]
                 val on = x.index == f.index
                 Column(
-                    Modifier.width(150.dp).heightIn(min = 72.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Pill else Card2)
+                    Modifier.width(150.dp).heightIn(min = 72.dp).faced(on)
                         .pressable(label = "Details of ${x.name}") { at = x.index }.semantics { selected = on }.padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Text(extOf(p.kind, x.mime), fontSize = 12.ds, fontWeight = FontWeight.SemiBold, color = if (on) OnPill.copy(alpha = 0.7f) else Muted)
@@ -149,7 +150,7 @@ internal fun PostFiles(host: CommunitiesHost, p: Publication, modifier: Modifier
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            app.smartconvo.ui.TypeSquare(extOf(p.kind, f.mime), width = 40.dp, height = 47.dp)
+            app.smartconvo.ui.TypeSquare(extOf(p.kind, f.mime))
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(f.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 18.ds, color = TextHi)
                 Text(if (f.gone) GONE else homeSize(f.size), fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 2.dp))
@@ -165,7 +166,7 @@ internal fun PostFiles(host: CommunitiesHost, p: Publication, modifier: Modifier
             f.pages?.let { Triple(number(it.toLong()), if (it == 1) "page" else "pages", null) },
             if (look.showOpened) Triple(number(f.views.toLong()), if (f.views == 1) "person opened it" else "people opened it", null) else null,
             Triple(number(f.comments.toLong()), if (f.comments == 1) "comment" else "comments", null),
-        ), Modifier.padding(top = 16.dp))
+        ), Modifier.padding(top = 16.dp), key = "file:${p.id}|${f.index}")
         val small = listOfNotNull(
             f.words?.let { "Words" to number(it.toLong()) },
             f.words?.let { "To read" to "${((it + WORDS_A_MINUTE - 1) / WORDS_A_MINUTE).coerceAtLeast(1)} min" },
@@ -179,7 +180,7 @@ internal fun PostFiles(host: CommunitiesHost, p: Publication, modifier: Modifier
             }
         }
         if (look.showFileKeywords && f.keywords.isNotEmpty()) FlowRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            f.keywords.take(5).forEach { Text(it, fontSize = 12.ds, color = TextHi, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Card2).padding(horizontal = 10.dp, vertical = 6.dp)) }
+            f.keywords.take(5).forEach { Text(it, fontSize = 12.ds, color = TextHi, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Card2).padding(horizontal = 10.dp, vertical = 6.dp)) }
         }
         val key = "${p.id}|${f.index}"
         val running = key in Downloads.running

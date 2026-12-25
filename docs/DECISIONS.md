@@ -1,5 +1,18 @@
 # Decisions
 
+## 2026-12-25: 0.9.96, looks only
+Decided by Bru. No feature is added or removed, except that the ruler at Community's right edge is gone.
+
+- **Every page takes shadcn/ui's look** (neutral colours, thin edges, small corners). The app stays native Kotlin.
+- **You:** the name types itself, turns into the @username, and goes back. How long it stays is set in the admin panel (Controls, Profile).
+- **You and Subs share one place in the bar at the bottom.** Tap or flick to change; small arrows stand above and below the icon. It stays where it was left, and starts on You when the app is opened anew.
+- **Code pins on Home:** small icons take turns inside the description. On or off, speed, colour and which icons are set in the admin panel (Controls, Post icons). Other posts have none.
+- **Hashtags on Home posts** are shown one at a time and slide.
+- **Behind You:** drifting icons. **Behind Subs:** a globe with stars.
+- **Numbers the app counts roll** to their new value. Numbers people write in posts are never touched.
+- **Likes, comments, reposts and bookmarks show their number on Home.** The bookmark number is shown only to the person who posted.
+- With the phone's "remove animations" setting on, everything stands still.
+
 ## 2026-12-23: Files live in My Space, posts only point to them
 Decided by Bru.
 

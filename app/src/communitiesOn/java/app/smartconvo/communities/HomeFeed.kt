@@ -1,6 +1,7 @@
 package app.smartconvo.communities
 
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -20,26 +21,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -68,6 +68,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -75,17 +76,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.smartconvo.ui.ds
 import androidx.compose.ui.zIndex
 import app.smartconvo.R
 import app.smartconvo.ui.Bar
 import app.smartconvo.ui.Card
 import app.smartconvo.ui.Card2
-import app.smartconvo.ui.Serif
 import app.smartconvo.ui.CommunitiesHost
+import app.smartconvo.ui.CountBadge
 import app.smartconvo.ui.DockFilter
-import app.smartconvo.ui.PlanGate
-import kotlinx.coroutines.flow.first
 import app.smartconvo.ui.Keywords
 import app.smartconvo.ui.Line
 import app.smartconvo.ui.LocalDockSpace
@@ -93,11 +91,17 @@ import app.smartconvo.ui.Muted
 import app.smartconvo.ui.OnPill
 import app.smartconvo.ui.Pill
 import app.smartconvo.ui.PlaceAction
+import app.smartconvo.ui.PlanGate
+import app.smartconvo.ui.Serif
 import app.smartconvo.ui.Settle
 import app.smartconvo.ui.TextHi
+import app.smartconvo.ui.ds
+import app.smartconvo.ui.edged
+import app.smartconvo.ui.faced
 import app.smartconvo.ui.pressable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /*
@@ -558,13 +562,26 @@ internal fun HomeFeed(host: CommunitiesHost) {
     val motion = remember(list, density) { TagMotion(list, density) }
     LaunchedEffect(motion, still) { motion.run(still) }
     val dial = remember { DialState() }
+    val moves = remember { HomeMoves() }
     androidx.compose.runtime.SideEffect { motion.top = headBottomPx; motion.foot = footPx + with(density) { 84.dp.toPx() } }
     PostViews.Watch(list, top = { headBottomPx }, foot = { footPx }) { DockFilter.front && !stage.full && dial.tags == null && !roll.up }
     LaunchedEffect(dial.tags != null, stage.full) { DockFilter.covered = dial.tags != null || stage.full }
     LaunchedEffect(look.dialSpeed) { dial.speed = look.dialSpeed / 100f }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { DockFilter.covered = false } }
     val postTags = remember(shown) { shown.associate { h -> "p:" + h.p.id to tagsOf(h) } }
+    val tagsNow by rememberUpdatedState(postTags)
     val linesHere = animateFloatAsState(if (applied != null) 0f else 1f, tween(if (still) 0 else 150), label = "lines")
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val icons = remember(look.iconsOn, look.iconSet) { if (look.iconsOn) iconPool(look.iconSet) else emptyList() }
+    if (!still) LaunchedEffect(moves, look.iconsEveryMs, icons, life) {
+        life.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            moves.run(
+                list, look.iconsEveryMs.toLong(), icons,
+                tags = { if (!look.keywordChips || filter != null) emptyList() else list.layoutInfo.visibleItemsInfo.mapNotNull { v -> val k = v.key as? String; val t = tagsNow[k]; if (k != null && t != null && t.size > 1 && motion.spot(k).out > 0.7f) k to minOf(t.size, ON_LINE) else null } },
+                top = { headBottomPx }, end = { list.layoutInfo.viewportSize.height - footPx - with(density) { 84.dp.toPx() } },
+            ) { !DockFilter.front || !app.smartconvo.ui.nothingOver() || stage.now?.on == true || stage.busy || dial.tags != null || roll.up || detail != null || sharing != null || talking != null || reporting != null }
+        }
+    }
     /** The hashtags that have posts here: the person's own first, then the ones on most posts. */
     fun dialTags(): List<String> {
         val uses = posts.flatMap { tagsOf(it) }.groupingBy { it.lowercase() }.eachCount()
@@ -634,9 +651,9 @@ internal fun HomeFeed(host: CommunitiesHost) {
                             .zIndex(if (over) 1f else 0f).then(if (stage.full && run == null) Modifier.clearAndSetSemantics {} else Modifier), over = over,
                         line = look.postBox == "lines", spot = if (tags.isEmpty()) null else motion.spot(key),
                     ) { FeedCard(
-                        h, look, ink, keywords = keywords,
+                        h, look, ink, keywords = keywords, moves = moves,
                         marks = marks, acts = acts,
-                        tags = if (tags.isEmpty()) null else ({ PostTags(tags, motion.spot(key), dial, away = applied != null, all = ::dialTags) { tag -> heldPost = key; filter = tag } }),
+                        tags = if (tags.isEmpty()) null else ({ PostTags(tags, motion.spot(key), dial, away = applied != null, moves, key, all = ::dialTags) { tag -> heldPost = key; filter = tag } }),
                         // Something written is a page of its own; a file opens in place.
                         onOpen = { gated { led(); if (code != null) stage.tap(h.p, code) else if (h.p.kind == "text") { Seen.keep(h.p); host.open("publication", h.p.id) } else { detail = h; detailFile = h.p.mainFile } } }, onSource = if (h.p.personal) ({ gated { led(); host.open("person", h.p.communityHandle) } }) else ({ gated { led(); host.open("community", h.p.communityId) } }),
                         onFile = { f -> gated { led(); if (h.p.kind == "text") { Seen.keep(h.p); host.open("publication", h.p.id) } else { detail = h; detailFile = f.index } } }, onReport = { gated { reporting = h.p } },
@@ -678,7 +695,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Bottom, unbounded = true).height(app.smartconvo.ui.BAR_HEIGHT).padding(horizontal = app.smartconvo.ui.PLACE_INSET)) {
                     // # opens the hashtag page. An open hashtag is closed in the bar below, the one place for it.
                     Box(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = if (roll.up && !still) 0f else 1f }) {
-                        PlaceAction(R.drawable.nk_hash, "Hashtags") { roll.open() }
+                        PlaceAction(R.drawable.nk_hash, "Hashtags", fill = Pill, ink = OnPill) { roll.open() }
                     }
                     Icon(painterResource(R.drawable.nk_mark), "dore", Modifier.align(Alignment.Center).size(38.dp, 30.dp), tint = TextHi)
                     // The top bar is #, the mark, the bell.
@@ -686,7 +703,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
                         // Not everybody has an Activity (Bru, 22 Dec): people who post, and people who asked something.
                         if (hasActivity) Box {
                             PlaceAction(R.drawable.nk_bell, "Activity") { host.open("activity", "") }
-                            if (unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp).size(12.dp).clip(CircleShape).background(Card).padding(2.dp).clip(CircleShape).background(app.smartconvo.ui.Gold))
+                            if (unread > 0) CountBadge(unread, Modifier.align(Alignment.TopEnd).offset(4.dp, (-3).dp))
                         }
                     }
                 }
@@ -725,7 +742,7 @@ private val GlideEase = androidx.compose.animation.core.CubicBezierEasing(0.65f,
 private fun FeedRow(modifier: Modifier = Modifier, line: Boolean = false, over: Boolean = false, spot: TagMotion.Spot? = null, content: @Composable () -> Unit) {
     Box(modifier.fillMaxWidth().then(if (spot != null) Modifier.tagRow(spot) else Modifier)) {
         Box(Modifier.zIndex(if (over) 1f else 0f).fillMaxWidth().padding(horizontal = SIDE)) { content() }
-        if (line) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(TextHi.copy(alpha = 0.16f)))
+        if (line) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(Line))
     }
 }
 
@@ -746,7 +763,7 @@ private class PostTaps(val onUseful: () -> Unit, val onRepost: () -> Unit, val o
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun FeedCard(
-    h: HomePost, look: HomeLook, ink: FeedInk, keywords: List<String>, marks: CardMarks, acts: PostTaps,
+    h: HomePost, look: HomeLook, ink: FeedInk, keywords: List<String>, moves: HomeMoves, marks: CardMarks, acts: PostTaps,
     onOpen: () -> Unit, onSource: (() -> Unit)?, onFile: (PostFile) -> Unit, onReport: () -> Unit,
     /** Its first hashtags, at the top right. */
     tags: (@Composable () -> Unit)? = null,
@@ -785,9 +802,11 @@ private fun FeedCard(
         else {
         // The headline (22 Dec design): what the person wrote about the post, or its name when they wrote nothing. The
         // files' own names are under it, so nothing is said twice.
-        Text(if (p.description.isBlank() || look.descLines == 0) androidx.compose.ui.text.AnnotatedString(p.title) else marked(p.description, if (look.markKeywords) keywords else emptyList(), ink.text),
-            fontFamily = app.smartconvo.ui.Headline, fontSize = 15.ds, lineHeight = 20.ds, fontWeight = FontWeight.Bold, color = ink.text,
-            maxLines = look.descLines.coerceAtLeast(4), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        val says = if (p.description.isBlank() || look.descLines == 0) androidx.compose.ui.text.AnnotatedString(p.title) else marked(p.description, if (look.markKeywords) keywords else emptyList(), ink.text)
+        val style = androidx.compose.ui.text.TextStyle(fontFamily = app.smartconvo.ui.Headline, fontSize = 15.ds, lineHeight = 21.ds, fontWeight = FontWeight.SemiBold, color = ink.text)
+        // Only a code pin has small icons in what is said about it.
+        if (code != null) IconText(says, p.id, moves, look, style, look.descLines.coerceAtLeast(4), Modifier.padding(top = 8.dp))
+        else Text(says, style = style, maxLines = look.descLines.coerceAtLeast(4), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
         if (code != null) Box(Modifier.zIndex(1f).padding(top = 8.dp)) { code() } // open, it stands over the row under it
         else Column(Modifier.padding(top = 12.dp)) {
             val files = filesOf(p)
@@ -795,18 +814,17 @@ private fun FeedCard(
             // Several files show as one big number (Bru, 22 Dec): a tap opens them all from the bottom, and the post
             // never changes size. One file shows its name, type, pages and a bookmark.
             if (files.size > 1) Row(
-                Modifier.fillMaxWidth().pressable(label = "Open ${files.size} files") { onFile(f) }, verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().edged(10.dp).pressable(label = "Open ${files.size} files") { onFile(f) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 MiniPicture(p, f)
                 Spacer(Modifier.width(12.dp))
-                Text("${files.size}", fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 24.ds, color = ink.text)
-                Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                    Text("files", fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 14.ds, lineHeight = 18.ds, color = ink.text)
+                Column(Modifier.weight(1f)) {
+                    Text("${files.size} files", fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, lineHeight = 18.ds, color = ink.text)
                     Text(if (files.size == 2) "${files[0].name}, ${files[1].name}" else "${f.name} and ${files.size - 1} more", fontSize = 12.ds, lineHeight = 16.ds, color = ink.muted, modifier = Modifier.padding(top = 2.dp))
                 }
                 FileArrow(ink)
             }
-            else Box(Modifier.pressable(label = "Details of ${f.name}") { onFile(f) }) {
+            else Box(Modifier.edged(10.dp).pressable(label = "Details of ${f.name}") { onFile(f) }.padding(horizontal = 12.dp, vertical = 6.dp)) {
                 FileRow(p.kind, f, look, ink, lead = { MiniPicture(p, f) }, named = f.name.trim() != p.title.trim() || (p.description.isNotBlank() && look.descLines > 0)) { FileArrow(ink) }
             }
         }
@@ -828,9 +846,12 @@ private fun PostActions(p: Publication, look: HomeLook, ink: FeedInk, marks: Car
         if (p.allowDiscussions) FxAction(Fx.TALK, false, PostActs.commentsOn(p).takeIf { look.showCounts }, look, ink, p.id, onClick = acts.onComments)
         if (look.showRepost) FxAction(Fx.REPOST, marks.reposted, if (look.showCounts) marks.repostCount else null, look, ink, p.id, onClick = acts.onRepost)
         FxAction(Fx.SHARE, false, null, look, ink, p.id, onClick = acts.onShare)
-        if (look.showBookmark && filesOf(p).any { !it.gone }) FxAction(Fx.SAVE, Saves.hasAll(p), null, look, ink, p.id, what = p.title, onClick = acts.onSave)
+        if (look.showBookmark && filesOf(p).any { !it.gone }) FxAction(Fx.SAVE, Saves.hasAll(p), savesOn(p, look), look, ink, p.id, what = p.title, onClick = acts.onSave)
     }
 }
+
+/** How often a post was bookmarked. Only the person who posted it is told (Bru, 25 Dec). */
+internal fun savesOn(p: Publication, look: HomeLook): Int? = p.saves.takeIf { look.showCounts && mine(p) }
 
 /** Under a code pin opened away from Home, where the post's counts aren't known: comments, Share and the bookmark. */
 @Composable
@@ -839,20 +860,20 @@ internal fun AwayActions(p: Publication, onComments: () -> Unit, onShare: () -> 
     val ink = appInk()
     if (p.allowDiscussions) FxAction(Fx.TALK, false, PostActs.commentsOn(p).takeIf { look.showCounts }, look, ink, p.id, onClick = onComments)
     FxAction(Fx.SHARE, false, null, look, ink, p.id, onClick = onShare)
-    if (filesOf(p).any { !it.gone }) FxAction(Fx.SAVE, Saves.hasAll(p), null, look, ink, p.id, what = p.title, onClick = { Saves.toggleAll(p) })
+    if (filesOf(p).any { !it.gone }) FxAction(Fx.SAVE, Saves.hasAll(p), savesOn(p, look), look, ink, p.id, what = p.title, onClick = { Saves.toggleAll(p) })
 }
 
 /** A small still picture of the post's main file. It was made when the post went up; an older post shows its type. */
 @Composable
-internal fun MiniPicture(p: Publication, f: PostFile, wide: androidx.compose.ui.unit.Dp = 38.dp, high: androidx.compose.ui.unit.Dp = 48.dp) {
+internal fun MiniPicture(p: Publication, f: PostFile, wide: androidx.compose.ui.unit.Dp = 40.dp, high: androidx.compose.ui.unit.Dp = 40.dp, over: Color? = null) {
     val density = LocalDensity.current
     var picture by remember(p.id) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     if (p.hasCover) LaunchedEffect(p.id) { picture = runCatching { Seen.cover(p.id, with(density) { wide.roundToPx() }, with(density) { high.roundToPx() }) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() }
     val shape = RoundedCornerShape(6.dp)
-    Box(Modifier.size(wide, high).clip(shape).background(Card2).border(1.dp, Line, shape), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(wide, high).clip(shape).background(over?.let { Color.White.copy(alpha = 0.35f) } ?: Card2).border(1.dp, Line, shape), contentAlignment = Alignment.Center) {
         val pic = picture
         if (pic != null) androidx.compose.foundation.Image(pic, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-        else Text(extOf(p.kind, f.mime), fontSize = 12.ds, fontWeight = FontWeight.Bold, color = Muted, maxLines = 1)
+        else Text(extOf(p.kind, f.mime), fontSize = 12.ds, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4f).ds, color = over ?: Muted, maxLines = 1, softWrap = false)
     }
 }
 
@@ -878,7 +899,7 @@ private fun FileRow(kind: String, f: PostFile, look: HomeLook, ink: FeedInk, nam
         lead()
         Column(Modifier.weight(1f)) {
             // The headline is the file's name when nothing was written about it: then it isn't said twice.
-            if (named) Text(f.name, fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 14.ds, lineHeight = 18.ds, color = ink.text)
+            if (named) Text(f.name, fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, lineHeight = 18.ds, color = ink.text)
             val facts = if (f.gone) GONE else factsOf(kind, f, look.showTypeTag)
             if (f.gone || look.showFileSize) Text(facts, fontSize = 12.ds, lineHeight = 16.ds, color = ink.muted, modifier = Modifier.padding(top = 2.dp))
         }
@@ -1000,7 +1021,7 @@ private fun FxAction(kind: Fx, on: Boolean, count: Int?, look: HomeLook, ink: Fe
                 tint = if (kind == Fx.USEFUL && on && look.fxTint != "colour") app.smartconvo.ui.Lit else ink.text,
             )
         }
-        if (count != null) Text("$count", fontSize = 13.ds, color = ink.muted, modifier = Modifier.padding(start = 3.dp))
+        if (count != null) app.smartconvo.ui.Rolling(count, FIGURES.copy(fontSize = 13.ds, color = ink.muted), Modifier.padding(start = 3.dp), key = "$kind:$seedKey")
     }
 }
 
@@ -1030,7 +1051,7 @@ private fun LoadingMore(ink: FeedInk, text: String) {
 @Composable
 private fun EndText(title: String, body: String, ink: FeedInk, boxed: Boolean = false, onTap: (() -> Unit)? = null) {
     Column(
-        Modifier.fillMaxWidth().then(if (boxed) Modifier.clip(RoundedCornerShape(16.dp)).background(ink.bg).border(1.dp, ink.subtle, RoundedCornerShape(16.dp)) else Modifier)
+        Modifier.fillMaxWidth().then(if (boxed) Modifier.edged(fill = Card) else Modifier)
             .then(if (onTap != null) Modifier.pressable(label = title, onClick = onTap) else Modifier).padding(horizontal = 22.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -1042,8 +1063,7 @@ private fun EndText(title: String, body: String, ink: FeedInk, boxed: Boolean = 
 @Composable
 internal fun SheetButton(label: String, primary: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(if (primary) Pill else Card2)
-            .border(1.dp, if (primary) Pill else Line, RoundedCornerShape(12.dp)).pressable(label = label, onClick = onClick).padding(horizontal = 14.dp),
+        modifier.height(44.dp).faced(primary).pressable(label = label, onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, fontFamily = Serif, fontSize = 14.ds, fontWeight = FontWeight.Bold, color = if (primary) OnPill else TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }

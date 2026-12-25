@@ -63,6 +63,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -84,6 +87,12 @@ internal object DockFilter {
     var onHome = false
     /** Home is the place that is open, not only kept ready beside another one. */
     var front by mutableStateOf(true)
+    /** The place the bar stands on: 0 is the first one. */
+    var place by mutableIntStateOf(-1)
+    /** Which of its two pages Community shows: 0 You, 1 Subs. It stays where it was left until dore is closed. */
+    var community by mutableIntStateOf(0)
+    /** Community's search is open: a tap on its place only closes that. */
+    var closeSearch by mutableStateOf<(() -> Unit)?>(null)
     /** A bookmark's word: true "Added", false "Removed". The number tells two in a row apart. */
     var word by mutableStateOf<Pair<Int, Boolean>?>(null)
         private set
@@ -93,6 +102,9 @@ internal object DockFilter {
     /** Home's own icon was tapped while Home was open: to the newest post, or back to the one being read. */
     var homeTaps by mutableIntStateOf(0)
 }
+
+/** Nothing is open over the page: no panel, no menu, no full-screen page. */
+internal fun nothingOver() = BehindPanel.open == 0 && BehindPanel.menus == 0 && Covered.list.isEmpty()
 
 /** Starts at once and lands softly, with no bounce: the one speed of the tab bar and Home's posts. */
 internal val Settle = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -129,7 +141,7 @@ private sealed interface Held {
  * Dragging along it moves between places like swiping the page.
  */
 @Composable
-internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Unit, filterAt: Int = -1) {
+internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Unit, filterAt: Int = -1, twoAt: Int = -1) {
     val reduce = LocalReduceMotion.current
     val scope = rememberCoroutineScope()
     val drag = rememberDraggableState { pager.dispatchRawDelta(-it * 2.4f) }
@@ -164,7 +176,7 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
         Box(
             Modifier.offset { androidx.compose.ui.unit.IntOffset(-nudge.roundToPx(), 0) }.height(DOCK_HIGH)
                 .soft(CircleShape, high = true)
-                .clip(CircleShape).background(Card).border(1.dp, Line, CircleShape)
+                .clip(CircleShape).background(Bg).border(1.dp, Line, CircleShape)
                 .draggable(drag, Orientation.Horizontal, onDragStopped = { v ->
                     scope.launch {
                         val target = when {
@@ -203,12 +215,19 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
                     val pos = pager.currentPage + pager.currentPageOffsetFraction
                     val near = (1f - abs(pos - i)).coerceIn(0f, 1f) // 1 = the drop is on this icon
                     val h = held(i)
-                    val fg = androidx.compose.ui.graphics.lerp(Muted, OnPill, near)
+                    val fg = androidx.compose.ui.graphics.lerp(TextHi, OnPill, near)
                     val clears = h is Held.Tag && pager.currentPage == i
+                    // Community holds two pages: once it is open, a tap on it changes between them, and so does a flick up or down.
+                    val two = i == twoAt && pager.targetPage == i
                     Box(
                         Modifier.width(widths[i]).fillMaxHeight().clip(CircleShape)
-                            .pressable(label = if (clears) "Clear the filter" else "Open $name") { if (clears) DockFilter.tag = null else onSelect(i) }
-                            .semantics(mergeDescendants = true) { role = Role.Tab; selected = pager.targetPage == i; contentDescription = name },
+                            .then(if (two) Modifier.flick { DockFilter.community = it } else Modifier)
+                            .pressable(label = if (clears) "Clear the filter" else if (two) "Open ${TWO[1 - DockFilter.community]}" else "Open $name") {
+                                if (clears) DockFilter.tag = null
+                                else if (two) DockFilter.closeSearch?.invoke() ?: run { DockFilter.community = 1 - DockFilter.community }
+                                else onSelect(i)
+                            }
+                            .semantics(mergeDescendants = true) { role = Role.Tab; selected = pager.targetPage == i; contentDescription = name; if (two) stateDescription = "${TWO[DockFilter.community]} is open" },
                         contentAlignment = Alignment.Center,
                     ) {
                         // The old content fades out and the new one fades in at its full size; only the bar around it moves.
@@ -230,13 +249,42 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
                                         Icon(painterResource(if (what.added) app.smartconvo.R.drawable.nk_save_on else app.smartconvo.R.drawable.nk_save), null, Modifier.size(19.dp), tint = ink)
                                         BarText(if (what.added) "Added" else "Removed", ink, Modifier.padding(start = 7.dp).semantics { liveRegion = LiveRegionMode.Polite })
                                     }
-                                    Held.Place -> Icon(painterResource(placeIcon(name)), null, Modifier.size(20.dp), tint = fg)
+                                    Held.Place -> if (i == twoAt) TwoPages(fg, near, reduce) else Icon(painterResource(placeIcon(name)), null, Modifier.size(20.dp), tint = fg)
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+private val TWO = listOf("You", "Subs")
+
+/** A flick up on Community goes to Subs, one down goes to You. Sideways still moves the bar. */
+private fun Modifier.flick(go: (Int) -> Unit): Modifier = pointerInput(Unit) {
+    var y = 0f
+    detectVerticalDragGestures(onDragStart = { y = 0f }, onDragEnd = { if (abs(y) > 14.dp.toPx()) go(if (y < 0) 1 else 0) }) { c, d -> c.consume(); y += d }
+}
+
+/** Community's icon: one person for You, three for Subs, with an arrow above and below. The brighter arrow is the way that is open. */
+@Composable
+private fun TwoPages(ink: Color, near: Float, reduce: Boolean) {
+    val at by androidx.compose.animation.core.animateFloatAsState(DockFilter.community.toFloat(), if (reduce) snap() else tween(240, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)), label = "two")
+    Box(Modifier.size(SLOT), contentAlignment = Alignment.Center) {
+        // The arrows come with the drop: only an open Community can go up or down.
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val w = 1.7.dp.toPx() * 0.8f; val x = size.width / 2; val wide = 3.dp.toPx(); val high = 3.dp.toPx()
+            for (up in listOf(true, false)) {
+                val can = if (up) 1f - at else at; val y = if (up) 4.5.dp.toPx() else size.height - 4.5.dp.toPx(); val s = if (up) 1 else -1
+                val p = androidx.compose.ui.graphics.Path().apply { moveTo(x - wide, y + s * high); lineTo(x, y); lineTo(x + wide, y + s * high) }
+                drawPath(p, ink, alpha = near * (0.38f + 0.62f * can), style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
+        }
+        Box(Modifier.size(20.dp).clip(androidx.compose.ui.graphics.RectangleShape)) {
+            Icon(painterResource(app.smartconvo.R.drawable.nk_person), null, Modifier.size(20.dp).graphicsLayer { translationY = -at * 21.dp.toPx(); alpha = 1f - at }, tint = ink)
+            Icon(painterResource(app.smartconvo.R.drawable.nk_three), null, Modifier.size(20.dp).graphicsLayer { translationY = (1f - at) * 21.dp.toPx(); alpha = at }, tint = ink)
         }
     }
 }
@@ -293,7 +341,7 @@ internal fun AddButton(open: Boolean, onOpen: (Boolean) -> Unit, actions: List<A
             Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = dockFoot() + (DOCK_HIGH - SLOT) / 2),
             horizontalAlignment = Alignment.End,
         ) {
-            // One white card, as in the design: it grows out of the +.
+            // One card, as in the design: it grows out of the +.
             androidx.compose.animation.AnimatedVisibility(
                 open,
                 enter = androidx.compose.animation.fadeIn(tween(if (reduce) 0 else 140)) + androidx.compose.animation.scaleIn(
@@ -301,18 +349,18 @@ internal fun AddButton(open: Boolean, onOpen: (Boolean) -> Unit, actions: List<A
                 exit = androidx.compose.animation.fadeOut(tween(if (reduce) 0 else 100)),
             ) {
                 Column(
-                    Modifier.padding(bottom = 12.dp).width(206.dp).soft(RoundedCornerShape(18.dp), high = true)
-                        .clip(RoundedCornerShape(18.dp)).background(Card).padding(6.dp),
+                    Modifier.padding(bottom = 12.dp).width(206.dp).soft(RoundedCornerShape(10.dp), high = true)
+                        .clip(RoundedCornerShape(10.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(10.dp)).padding(4.dp),
                 ) {
                     actions.forEach { a ->
                         Row(
-                            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp))
+                            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(6.dp))
                                 .pressable(label = a.label) { onOpen(false); a.run() }.semantics { role = Role.Button }.padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(painterResource(a.icon), null, Modifier.size(20.dp), tint = TextHi)
+                            Icon(painterResource(a.icon), null, Modifier.size(18.dp), tint = Muted)
                             Spacer(Modifier.width(11.dp))
-                            Text(a.label, fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi, maxLines = 1)
+                            Text(a.label, fontSize = 14.ds, color = TextHi, maxLines = 1)
                         }
                     }
                 }

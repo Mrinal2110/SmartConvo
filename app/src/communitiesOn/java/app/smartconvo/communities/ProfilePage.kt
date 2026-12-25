@@ -137,7 +137,10 @@ internal fun EditProfile(host: CommunitiesHost, me: Profile?, done: () -> Unit) 
 internal fun SavedPage(host: CommunitiesHost) {
     LaunchedEffect(Unit) { Saves.refresh() }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        KitTop("Saved", host.back)
+        KitTop("Saved", host.back) {
+            val n = Saves.open.size
+            if (n > 0) app.smartconvo.ui.Rolling(n, FIGURES.copy(fontSize = 14.ds, color = Muted), key = "head:saved")
+        }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + app.smartconvo.ui.LocalDockSpace.current)) {
             if (Saves.open.isEmpty()) item { Status("Files you bookmark on Home or in a community show up here and in My Space.") }
             items(Saves.open, key = { it.id }) { r ->

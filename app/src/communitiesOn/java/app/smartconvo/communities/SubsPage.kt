@@ -13,10 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,7 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.smartconvo.ui.Card2
+import app.smartconvo.communities.HushText as Text
 import app.smartconvo.ui.CommunitiesHost
 import app.smartconvo.ui.Hairline
 import app.smartconvo.ui.Keywords
@@ -45,9 +45,11 @@ import app.smartconvo.ui.LocalDockSpace
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.OnPill
 import app.smartconvo.ui.Pill
+import app.smartconvo.ui.Rolling
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.UndoNote
 import app.smartconvo.ui.ds
+import app.smartconvo.ui.faced
 import app.smartconvo.ui.pressable
 import app.smartconvo.ui.sayDay
 import kotlinx.coroutines.launch
@@ -92,7 +94,7 @@ internal fun SubsPage(host: CommunitiesHost, scroll: ScrollState, end: Dp, refre
     val subs = You.subs
     val all = subs?.items.orEmpty().filter { it.mine || subscribed[it.id] != false }
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(start = 14.dp, end = end - 8.dp)) {
+        CompositionLocalProvider(LocalHushFixed provides true) { Column(Modifier.padding(start = 14.dp, end = end - 8.dp)) {
             Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     KINDS.forEachIndexed { i, l ->
@@ -101,8 +103,12 @@ internal fun SubsPage(host: CommunitiesHost, scroll: ScrollState, end: Dp, refre
                             Modifier.height(44.dp).pressable(label = l) { kind = i; scope.launch { scroll.scrollTo(0) } }.semantics { role = Role.Tab; selected = on },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Box(Modifier.height(36.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Pill else Card2).padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
-                                Text(if (i == 0 && subs != null) "All ${all.size}" else l, fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = if (on) OnPill else TextHi, maxLines = 1, softWrap = false)
+                            Box(Modifier.height(36.dp).faced(on).padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
+                                val ink = if (on) OnPill else TextHi; val n = of(i, all).size
+                                Row {
+                                    Text(l, fontSize = 13.ds, fontWeight = FontWeight.Medium, color = ink, maxLines = 1, softWrap = false)
+                                    if (subs != null) Rolling(n, FIGURES.copy(fontSize = 13.ds, color = ink.copy(alpha = 0.7f)), Modifier.padding(start = 4.dp), key = "subs:$l")
+                                }
                             }
                         }
                     }
@@ -110,10 +116,10 @@ internal fun SubsPage(host: CommunitiesHost, scroll: ScrollState, end: Dp, refre
                 Box(Modifier.height(44.dp).pressable(label = "New community") {
                     if (subs != null && subs.most > 0 && subs.made >= subs.most) UndoNote.show("You can have ${subs.most} communities for now") else host.open("create", "")
                 }.semantics { role = Role.Button }.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                    Text("+ New", fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, softWrap = false)
+                    Text("+ New", fontSize = 13.ds, fontWeight = FontWeight.Medium, color = TextHi, maxLines = 1, softWrap = false)
                 }
             }
-        }
+        } }
         Hairline(Modifier.padding(start = 18.dp, end = end))
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 18.dp, end = end)) {
             Status(error, true)
@@ -144,11 +150,12 @@ private fun SubRow(s: Sub, since: Long, onOpen: () -> Unit) {
             Modifier.fillMaxWidth().pressable(label = "Open ${s.name}", onClick = onOpen).semantics(mergeDescendants = true) { role = Role.Button }.padding(vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (s.community != null) CommunityMark(s.community) else Face(s.name, null, 44.dp, 22.dp)
+            if (s.community != null) CommunityMark(s.community) else Face(s.name, null, 40.dp, 20.dp)
             Column(Modifier.weight(1f)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(s.name, fontSize = 14.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).alignByBaseline())
-                    Text(time, fontSize = 12.ds, lineHeight = 18.ds, fontWeight = if (new || notice) FontWeight.SemiBold else FontWeight.Normal, color = if (new || notice) TextHi else Muted, maxLines = 1, modifier = Modifier.alignByBaseline())
+                    Text(time, fontSize = 12.ds, lineHeight = 16.ds, fontWeight = if (new || notice) FontWeight.Medium else FontWeight.Normal, color = if (new || notice) OnPill else Muted, maxLines = 1,
+                        modifier = Modifier.alignByBaseline().then(if (new || notice) Modifier.clip(CircleShape).background(Pill).padding(horizontal = 8.dp, vertical = 1.dp) else Modifier))
                 }
                 Text(
                     if (p == null) "No posts yet" else if (notice) p.title else "${p.title} · ${whatPosted(p).let { if (it == "Code pin" || it == "Article") it.lowercase() else it }}",
