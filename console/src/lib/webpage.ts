@@ -18,6 +18,8 @@ export function page(html: string): { title: string; text: string; pictures: str
   // What stands around the article on a saved page, menus and the like, isn't part of it.
   const own = [...body.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article\s*>/gi)];
   body = own.length === 1 ? own[0]![1]! : /<main\b[^>]*>([\s\S]*?)<\/main\s*>/i.exec(body)?.[1] ?? body;
+  // A header without a heading is the way back to the list.
+  body = body.replace(/<header\b[^>]*>([\s\S]*?)<\/header\s*>/gi, (all, x: string) => (/<h[1-6]\b/i.test(x) ? all : " "));
   const heads = [...body.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/gi)], title = heads.length === 1 ? flat(heads[0]![1]!) : "";
   if (title) body = body.replace(heads[0]![0], "");
   const pictures: string[] = [], lines: string[] = [];

@@ -9,16 +9,17 @@ import { filled, type Group, groupOf, type Item, PICTURES, ready, wants } from "
 import { hashtag, plural } from "../lib/format";
 import { type Change, FIRST, fresh, type Many, MOST_TAGS, NONE, sendAll, shrink, take, takeDown, turn, wasUp } from "../lib/many";
 import { same } from "../lib/tags";
+import type { How } from "../lib/pins";
 import { executable } from "../lib/trial";
 import type { Writing } from "./Post";
 
-export type Batching = { change: Change; take: (files: { path: string; file: File }[], pins?: boolean) => void };
+export type Batching = { change: Change; take: (files: { path: string; file: File }[], pins?: boolean, how?: How) => void };
 export function useMany(m: Many, setW: (f: (w: Writing) => Writing) => void): Batching {
   const { say } = useDesk();
   const change = useCallback<Change>((f) => setW((w) => ({ ...w, many: f(w.many) })), [setW]);
-  return { change, take: (files, pins = false) => {
+  return { change, take: (files, pins = false, how = "") => {
     if (m.sending) return say("Wait until this batch is posted.");
-    if (files.length) void take(files, pins, change);
+    if (files.length) void take(files, pins, change, how);
   } };
 }
 
@@ -26,7 +27,7 @@ const picked = (l: FileList | null) => [...(l ?? [])].map((file) => ({ path: fil
 
 export function ManyPosts({ m, batch, over, place, as, by }: { m: Many; batch: Batching; over: boolean; place: ReactNode; as: string; by: string }) {
   const { say } = useDesk();
-  if (m.items.length) return <Look key={m.id} m={m} change={batch.change} place={place} as={as} by={by} />;
+  if (m.items.length) return <Look key={m.id} m={m} change={batch.change} again={(how) => batch.take(m.given, m.pins, how)} place={place} as={as} by={by} />;
   return (
     <>
       {m.busy ? <Wait>{m.busy}</Wait> : <div className={over ? "big-drop over" : "big-drop"}>
@@ -52,7 +53,7 @@ type Tab = "all" | "look" | "ready" | "failed" | Group;
 const GROUPS: [Group, string, string][] = [["works", "Work", "Start and show something, no errors"], ["errors", "Have errors", "Held back until you decide"], ["cannot", "Can’t run", "Need a server, or aren’t finished"], ["untried", "Not tested", "Python runs in the app only"]];
 const STATE = { going: "Posting", posted: "Posted", failed: "Failed", out: "Left out" };
 
-function Look({ m, change, place, as, by }: { m: Many; change: Change; place: ReactNode; as: string; by: string }) {
+function Look({ m, change, again: sorted, place, as, by }: { m: Many; change: Change; again: (how: How) => void; place: ReactNode; as: string; by: string }) {
   const { act, ask, say } = useDesk();
   const client = useQueryClient();
   const [tab, setTab] = useState<Tab>("all");
@@ -81,14 +82,17 @@ function Look({ m, change, place, as, by }: { m: Many; change: Change; place: Re
   const done = m.items.length - go.length - look.length - waiting.length - m.items.filter((y) => y.state === "going").length;
   return (
     <>
-      <div className="mhead"><div><h2>{m.sending ? "Posting" : posted.length ? `${posted.length} posted${go.length ? `, ${go.length} ready to go` : ""}` : [kinds[0] && plural(kinds[0], "article"), kinds[1] && plural(kinds[1], "code pin")].filter(Boolean).join(" and ") + " found"}</h2>
+      <div className="mhead"><div><h2>{m.sending ? "Posting" : posted.length ? `${posted.length} posted${go.length ? `, ${go.length} ready to go` : ""}` : [kinds[0] && plural(kinds[0], "article"), kinds[1] && plural(kinds[1], "code pin")].filter(Boolean).join(" and ") + ` found in ${plural(m.given.length, "file")}`}</h2>
         <p className="sub" role="status">{m.sending ? "Keep this tab open." : waiting.length ? `Getting pictures and hashtags${testing ? ", and running each code pin once" : ""}. ${waiting.length} to go.` : posted.length && go.length ? "Open the first ones on your phone. If they look right, post the rest."
           : look.length ? `${look.length === 1 ? "One needs" : `${look.length} need`} a look before ${look.length === 1 ? "it" : "they"} can go.` : go.length ? "Everything is ready." : "Nothing is left to post."}</p></div>
         <div className="acts2">{!!posted.length && !m.sending && <button type="button" className="b stop" onClick={down}>Take this batch down</button>}<button type="button" className="b" disabled={m.sending} onClick={over}>Start over</button></div></div>
       {(m.sending || !!waiting.length) && <Meter full={100 * (m.sending ? done : m.items.length - waiting.length) / m.items.length} />}
+      {m.split && !pins.length && !m.sending && !posted.length && <p>These pages lead to each other. Each one became a post of its own. <button type="button" className="link" onClick={() => sorted("one")}>Keep them as one</button></p>}
       {!!pins.length && <section className="tally" aria-label="Code pins">
         <p><b>{plural(files.runs, "executable file")}</b> in {plural(pins.length, "code pin")}{files.kinds && `: ${files.kinds}`}. {files.rest > 0 && `${plural(files.rest, "other file")} such as pictures and styles go${files.rest === 1 ? "es" : ""} with them.`}{testing > 0 && ` Testing ${testing} more.`}</p>
         <div>{GROUPS.map(([g, name, about]) => { const n = pins.filter((y) => groupOf(y) === g).length; return (g !== "untried" || n > 0) && <button key={g} type="button" className={(g === "errors" || g === "cannot") && n ? "bad" : ""} aria-pressed={tab === g} onClick={() => { setTab(tab === g ? "all" : g); const y = m.items.find((z) => groupOf(z) === g); if (y && tab !== g) setAt(y.id); }}><b>{n}</b><span>{name}</span><em>{about}</em></button>; })}</div>
+        {!m.sending && !posted.length && (m.split ? <p>These pages lead to each other. Each one became a pin of its own. <button type="button" className="link" onClick={() => sorted("one")}>Keep them as one pin</button></p>
+          : pins.some((y) => y.files.filter((f) => /\.html?$/i.test(f)).length > 1) && <p>Some pins have several web pages. <button type="button" className="link" onClick={() => sorted("each")}>Make every page its own pin</button></p>)}
         {broken.length > 0 && !m.sending && <button type="button" className="b" onClick={() => broken.forEach((y) => put(y.id, { state: "out", why: "" }))}>Leave out {broken.length === 1 ? "the one that doesn’t work" : `all ${broken.length} that don’t work`}</button>}
       </section>}
       {!!tags.length && <div className="fills"><p><b>{plural(tags.length, "hashtag")} in this batch.</b> <span className="sub">People who join can choose these and see the posts.</span></p>

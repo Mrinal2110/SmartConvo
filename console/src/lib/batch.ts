@@ -1,8 +1,8 @@
 // Many posts at once: finds the articles and code pins in a zip or folder, gives each its title, words and hashtags, and the
 // pictures that belong to it. Nothing here talks to the server.
 import { lead, MOST_LETTERS, type Para, read, write } from "./articletext";
-import { apart, isApp } from "./pins";
-import { ending, joined, type Loose, nameOf, type Pin, posted } from "./pin";
+import { apart, type How, isApp, onlyReads } from "./pins";
+import { ending, joined, type Loose, nameOf, type Pin, kindOf, pasted, posted } from "./pin";
 import type { Brought } from "./supplies";
 import { type Packed, unzip } from "./unzip";
 import type { Trial } from "./trial";
@@ -10,7 +10,7 @@ import { page } from "./webpage";
 import { word } from "./word";
 
 export type Found = { kind: "article" | "pin"; path: string; title: string; text: string; /** Hashtags written in the file itself. */ tags: string[]; pictures: Packed[]; pin: Pin | null; /** A web page can be posted either way: its files. */ web: Loose[] | null; /** Every file a code pin takes. */ files: string[]; /** Why it couldn't be read. */ broken?: string };
-export type Batch = { found: Found[]; /** Pictures no post asked for. */ spare: Packed[]; /** Files that are neither. */ other: string[] };
+export type Batch = { found: Found[]; /** Pictures no post asked for. */ spare: Packed[]; /** Files that are neither. */ other: string[]; /** Pages that lead to each other became pins of their own. */ split: boolean };
 
 export const WORDS = ["docx", "doc", "html", "htm", "txt", "md", "markdown"], PICTURES = ["jpg", "jpeg", "png", "webp", "gif"];
 export const MOST_POSTS = 300, TITLE_MOST = 140;
@@ -101,16 +101,24 @@ export async function open(given: { path: string; file: File }[]): Promise<Packe
   return out.filter((f) => !JUNK.test(f.path));
 }
 
-/** [pins]: everything that is code is a code pin. Otherwise a web page that is mostly text is an article. */
-export async function sort(files: Packed[], pins = false, step: (done: number, all: number) => void = () => {}): Promise<Batch> {
+/** [pins]: everything that is code is a code pin, but for pages with nothing to run. Otherwise a web page that is mostly text is an article. */
+export async function sort(files: Packed[], pins = false, step: (done: number, all: number) => void = () => {}, how: How = ""): Promise<Batch> {
   files = [...files].sort((a, b) => a.path.localeCompare(b.path, "en", { numeric: true }));
-  const codes = await apart(files), used = new Set<string>(), articles = new Map<string, Loose[]>(), found: (Found & { names: string[] })[] = [];
+  const { codes, split, lists } = await apart(files, how), used = new Set<string>(lists), articles = new Map<string, Loose[]>();
+  let found: (Found & { names: string[] })[] = [];
   for (const c of codes) {
     const pin = c.big ?? joined(c.files), pages = c.files.filter((f) => /^html?$/.test(ending(f.path))), alone = nameOf(c.path) !== "" ? c.path : c.path.slice(0, -1);
-    if (!pins && !c.big && pages.length && !pages.some((f) => isApp(decode(f.bytes)))) { for (const f of pages) articles.set(f.path, pages.length > 1 ? [f] : c.files); continue; }
+    if (!c.big && pages.length && (pins ? pages.every((f) => onlyReads(decode(f.bytes))) : !pages.some((f) => isApp(decode(f.bytes))))) { for (const f of pages) articles.set(f.path, pages.length > 1 ? [f] : c.files); continue; }
     c.all.forEach((x) => used.add(x));
     const titled = pin.kind === "web" ? /<title[^>]*>([^<]{2,140})/i.exec(pin.page)?.[1]?.replace(/\s+/g, " ").trim() : "";
     found.push({ kind: "pin", path: alone, title: (titled || titleOf(alone)).slice(0, TITLE_MOST), text: "", tags: [], names: [], pictures: [], pin, files: c.all, web: pages.length ? c.files : null });
+  }
+  // Code that was saved as text.
+  for (const f of files) if (ending(f.path) === "txt" && !used.has(f.path) && f.size <= 5 * 1024 * 1024) {
+    const raw = await f.read().then(decode, () => ""), code = /^\s*(?:<!doctype html|<html\b)/i.test(raw) || (pins && ["html", "tsx"].includes(kindOf(raw)));
+    if (!code) continue;
+    used.add(f.path);
+    found.push({ kind: "pin", path: f.path, title: (/<title[^>]*>([^<]{2,140})/i.exec(raw)?.[1]?.replace(/\s+/g, " ").trim() || titleOf(f.path)).slice(0, TITLE_MOST), text: "", tags: [], names: [], pictures: [], pin: pasted(raw), files: [f.path], web: null });
   }
   const notes = new Set(files.filter((f) => /^(?:readme|licen[cs]e|changelog|notice)(?:\.\w+)?$/i.test(nameOf(f.path)) && used.size).map((f) => f.path));
   const texts = files.filter((f) => WORDS.includes(ending(f.path)) && !used.has(f.path) && !notes.has(f.path)), pictures = files.filter((f) => PICTURES.includes(ending(f.path)) && !used.has(f.path));
@@ -125,12 +133,17 @@ export async function sort(files: Packed[], pins = false, step: (done: number, a
       found.push({ ...(await article(f.path, await f.read())), web, files: web ? [f.path] : [] });
     } catch (e) { found.push({ kind: "article", path: f.path, title: titleOf(f.path), text: "", tags: [], names: [], pictures: [], pin: null, web, files: [], broken: e instanceof Error && e.message === OLD_WORD ? OLD_WORD : UNREAD }); }
   }
+  // One file with all the articles in it again is no article.
+  const starts = found.filter((x) => x.text).map((x) => ({ x, start: plain(x.text.slice(0, 160)) })).filter((s) => s.start.length > 30);
+  const copies = found.filter((x) => { if (x.kind === "pin" || x.text.length < 500) return false; const t = plain(x.text); return starts.filter((s) => s.x !== x && t.includes(s.start)).length >= 3; });
+  found = found.filter((x) => !copies.includes(x));
   const by = new Map(pictures.map((p) => [p.path, p])), got = match(found, pictures.map((p) => p.path)), taken = new Set(got.flat());
   return {
     // A picture beside the article comes before those inside its Word file.
     found: found.map(({ names: _, ...a }, i) => ({ ...a, pictures: got[i]!.length ? got[i]!.map((p) => by.get(p)!) : a.pictures })).sort((a, b) => a.path.localeCompare(b.path, "en", { numeric: true })),
     spare: pictures.filter((p) => !taken.has(p.path)),
-    other: files.filter((f) => !used.has(f.path) && ![...texts, ...pictures].includes(f) && ending(f.path) !== "css").map((f) => f.path),
+    other: files.filter((f) => (lists.includes(f.path) || !used.has(f.path)) && ![...texts.filter((t) => !copies.some((x) => x.path === t.path)), ...pictures].includes(f) && ending(f.path) !== "css").map((f) => f.path),
+    split,
   };
 }
 

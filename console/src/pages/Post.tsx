@@ -115,7 +115,7 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
   const drop = async (e: DragEvent) => {
     e.preventDefault();
     setOver(false);
-    const files = await dropped(e.dataTransfer);
+    const files = await dropped(e.dataTransfer, (n) => say(`${plural(n, "file")} couldn’t be read. Copy the folder to your Desktop and drop it again.`));
     if (w.kind === "file" && files.length < 2) takeFile(files[0]?.file);
     else if (w.kind === "code") void takeCode(files);
     else { set({ kind: "many" }); batch.take(files); }
@@ -153,7 +153,7 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
             {kinds}
             {w.kind === "file" && <div className={over ? "over fdrop" : "fdrop"}><label className="lb">File, up to 25 MB. You can also drop it here<input className="f" type="file" accept={Object.keys(MIME).map((x) => `.${x}`).join()} style={{ paddingTop: 7 }} onChange={(e) => takeFile(e.target.files?.[0])} /></label>
               {w.file && <p className="meta" style={{ marginTop: 6 }}>Chosen: {w.file.name}</p>}</div>}
-            {w.kind === "code" && <PinBox w={w} set={set} over={over} take={takeCode} />}
+            {w.kind === "code" && <PinBox w={w} set={set} over={over} take={takeCode} each={(files) => { set({ kind: "many", given: null, pin: null, brought: null }); batch.take(files, true, "each"); }} />}
             <label className="lb">Title<input className="f" maxLength={140} autoComplete="off" value={w.title} onChange={(e) => set({ title: e.target.value })} /></label>
             {w.kind === "article" ? <label className="lb">Text<textarea className="f" rows={6} maxLength={20000} value={w.text} onChange={(e) => set({ text: e.target.value })} /></label>
               : <label className="lb">Description, if you like<textarea className="f" rows={2} maxLength={300} value={w.about} onChange={(e) => set({ about: e.target.value })} /></label>}
@@ -232,11 +232,11 @@ function Tags({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writing) => v
 
 // ------------------------------------------------------------------ the code box
 
-function PinBox({ w, set, over, take }: { w: Writing; set: (x: Partial<Writing>) => void; over: boolean; take: (f: { path: string; file: File }[]) => void }) {
+function PinBox({ w, set, over, take, each }: { w: Writing; /** Every page in it as its own pin. */ each: (f: { path: string; file: File }[]) => void; set: (x: Partial<Writing>) => void; over: boolean; take: (f: { path: string; file: File }[]) => void }) {
   const [busy, setBusy] = useState(false);
   const [wrong, setWrong] = useState("");
   const run = useRef(0);
-  const { pin, brought } = w;
+  const { pin, brought } = w, pages = w.given?.filter((f) => /\.html?$/i.test(f.path)).length ?? 0;
   const chosen = (l: FileList | null) => l?.length && take([...l].map((file) => ({ path: file.webkitRelativePath || file.name, file })));
   const preview = async () => {
     const mine = ++run.current, p = w.given ? joined(w.given) : pasted(w.code);
@@ -271,6 +271,7 @@ function PinBox({ w, set, over, take }: { w: Writing; set: (x: Partial<Writing>)
             <label className="b">Folder<input className="vh" type="file" multiple {...{ webkitdirectory: "" }} onChange={(e) => { chosen(e.target.files); e.target.value = ""; }} /></label></>}
           <span className="sp" /><button type="button" className="b k" disabled={busy || !(w.given || w.code.trim())} onClick={preview}>{busy ? "Fetching its libraries" : "Preview"}</button></>}
       </div>
+      {pages > 1 && <p className="meta">There are {pages} web pages in here, taken as one pin. <button type="button" className="link" onClick={() => each(w.given!.map((f) => ({ path: f.path, file: new File([f.bytes as Uint8Array<ArrayBuffer>], f.path) })))}>Make every page its own pin</button></p>}
       <p className="perr" role="alert">{[wrong, notes].filter(Boolean).join(" ")}</p>
     </div>
   );

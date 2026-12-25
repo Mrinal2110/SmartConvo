@@ -3,7 +3,7 @@
 import { ApiError, del, post, putBytes } from "./api";
 import { type Found, type Item, open, type Picture, ready, requestId, sha256, sort, toSend, turned } from "./batch";
 import { nameOf, posted } from "./pin";
-import { apart } from "./pins";
+import type { How } from "./pins";
 import { gather, pack } from "./supplies";
 import { same } from "./tags";
 import { type Trial, tryOut } from "./trial";
@@ -14,8 +14,10 @@ export type Many = {
   id: string; items: Item[]; spare: string[]; other: string[];
   /** What is being read, as words. */
   busy: string; sending: boolean; problem: string; tell: boolean;
+  /** What was dropped, to sort it the other way. */
+  given: { path: string; file: File }[]; pins: boolean; split: boolean;
 };
-export const NONE: Many = { id: "", items: [], spare: [], other: [], busy: "", sending: false, problem: "", tell: false };
+export const NONE: Many = { id: "", items: [], spare: [], other: [], busy: "", sending: false, problem: "", tell: false, given: [], pins: false, split: false };
 export type Change = (f: (m: Many) => Many) => void;
 
 export const FIRST = 3, MOST_TAGS = 7;
@@ -36,10 +38,10 @@ async function some<T>(items: T[], at: number, run: (x: T) => Promise<void>) {
   await Promise.all(Array.from({ length: at }, async () => { for (let x = left.shift(); x !== undefined; x = left.shift()) await run(x); }));
 }
 
-/** Whether these files are more than one code pin. */
+/** Whether these files are more than one post. */
 export async function manyIn(files: { path: string; file: File }[]): Promise<boolean> {
   if (files.length < 2 && !/\.zip$/i.test(files[0]?.path ?? "")) return false;
-  try { return (await apart(await open(files))).length > 1; } catch { return false; }
+  try { return (await sort(await open(files), true)).found.length > 1; } catch { return false; }
 }
 
 /** Any picture as one the app takes: upright, at most 1600 wide or high, as a JPEG under 1.5 MB. */
@@ -77,15 +79,15 @@ async function hashtags(x: Pick<Item, "kind" | "title" | "text" | "pin" | "tags"
 export const fresh = (m: Many) => m.items.forEach((x) => x.pictures.forEach((p) => URL.revokeObjectURL(p.url)));
 
 /** Reads a drop and gets every post ready. [pins]: code is always a code pin. */
-export async function take(files: { path: string; file: File }[], pins: boolean, change: Change) {
+export async function take(files: { path: string; file: File }[], pins: boolean, change: Change, how: How = "") {
   const id = crypto.randomUUID();
   const now: Change = (f) => change((m) => (m.id === id ? f(m) : m)); // a newer drop makes this one stop
-  change((m) => { fresh(m); return { ...NONE, id, busy: "Reading the files" }; });
+  change((m) => { fresh(m); return { ...NONE, id, given: files, pins, busy: "Reading the files" }; });
   let found: Found[];
   try {
-    const batch = await sort(await open(files), pins, (n, all) => now((m) => ({ ...m, busy: `Reading ${n + 1} of ${all}` })));
+    const batch = await sort(await open(files), pins, (n, all) => now((m) => ({ ...m, busy: `Reading ${n + 1} of ${all}` })), how);
     found = batch.found;
-    now((m) => ({ ...m, spare: batch.spare.map((p) => p.path), other: batch.other, busy: "", items: found.map((f, i) => ({
+    now((m) => ({ ...m, spare: batch.spare.map((p) => p.path), other: batch.other, split: batch.split, busy: "", items: found.map((f, i) => ({
       id: String(i), kind: f.kind, path: f.path, pin: f.pin, web: f.web, brought: null, title: f.title, text: f.text, tags: f.tags, pictures: [], picture: null, bare: false, broken: f.broken ?? "", files: f.files, trial: null, anyway: false,
       looking: true, state: "" as const, why: "", post: "", again: "" })) }));
   } catch (e) { return now((m) => ({ ...m, busy: "", problem: e instanceof Error ? e.message : "This can’t be read." })); }
