@@ -60,9 +60,9 @@ internal fun SpaceFilePage(host: CommunitiesHost, arg: String) {
     // Deleted here, or this account's list isn't there.
     if (f == null) { LaunchedEffect(arg) { host.back() }; return }
     val posted = f.id in Posted.of
-    FilePage("${f.id}${f.changed}", titleOf(f.name), f.ending, if (posted) "Posted" else "Only you", host.back, supplies = { Suppliers.gather(host.vm.getApplication(), it) }, bytes = { SpaceFiles.read(f.id) ?: throw ApiError(0, OpenedFile.CANT) }) { open, close ->
+    FilePage("${f.id}${f.changed}", titleOf(f.name), f.ending, if (posted) "Posted" else "Private", host.back, supplies = { Suppliers.gather(host.vm.getApplication(), it) }, bytes = { SpaceFiles.read(f.id) ?: throw ApiError(0, OpenedFile.CANT) }) { open, close ->
         RowMenu(open, close, titleOf(f.name), "${f.ending.uppercase()}, ${kindWords(f.ending, f.size).lowercase()}", standing(posted), listOfNotNull(
-            RowAction(R.drawable.nk_rename, "Edit") { SpaceEdit.start(host.vm, f.id) },
+            if (CommunitiesEntry.canEdit(f)) RowAction(R.drawable.nk_rename, "Edit code") { SpaceEdit.start(host.vm, f.id) } else null,
             if (!posted && CommunitiesEntry.canPost) RowAction(R.drawable.nk_up, "Post") { host.open("publish", "|space=${f.id}") } else null,
         ), onHeldDelete = { CommunitiesEntry.deleteSpaceFile(f.id) })
     }

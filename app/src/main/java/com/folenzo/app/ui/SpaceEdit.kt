@@ -16,13 +16,15 @@ import androidx.lifecycle.viewModelScope
 internal object SpaceEdit {
     var now by mutableStateOf<Editing?>(null)
 
+    /** Only plain text can be changed; every file keeps the name it came with. */
+    fun can(d: com.folenzo.app.engine.DocumentRevision) = d.format == DocFormat.TXT && !CsvReader.isCsv(d.name)
+
     fun start(vm: AppViewModel, id: String) {
         vm.viewModelScope.launch {
             val d = vm.document(id)
             now = if (d == null) CommunitiesEntry.editing(id) else {
-                // Plain text can be changed whole; for the rest only the name can.
-                val text = if (d.format != DocFormat.TXT || CsvReader.isCsv(d.name)) null
-                    else withContext(Dispatchers.IO) { runCatching { vm.originals.read(id)?.decodeToString() }.getOrNull() } ?: d.blocks.joinToString("\n") { it.text }
+                if (!can(d)) return@launch
+                val text = withContext(Dispatchers.IO) { runCatching { vm.originals.read(id)?.decodeToString() }.getOrNull() } ?: d.blocks.joinToString("\n") { it.text }
                 Editing(id, vm.titleOf(id), Paste.TEXT, text)
             }
         }
@@ -33,10 +35,9 @@ internal object SpaceEdit {
 @Composable
 internal fun SpaceEditSheet(vm: AppViewModel) {
     val e = SpaceEdit.now ?: return
-    PasteSheet(e, onClose = { SpaceEdit.now = null }) { _, name, body ->
+    PasteSheet(e, onClose = { SpaceEdit.now = null }) { _, _, body ->
         SpaceEdit.now = null
-        if (vm.document(e.id) == null) { CommunitiesEntry.saveEdit(e.id, name, body); return@PasteSheet }
-        if (name != vm.titleOf(e.id)) vm.rename(e.id, name)
-        if (body != null && body != e.body?.trim()) vm.replaceText(e.id, body) else UndoNote.show("Saved")
+        if (vm.document(e.id) == null) { CommunitiesEntry.saveEdit(e.id, body); return@PasteSheet }
+        if (body != e.body.trim()) vm.replaceText(e.id, body) else UndoNote.show("Saved")
     }
 }

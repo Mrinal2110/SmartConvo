@@ -9,6 +9,7 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -88,7 +89,7 @@ class SpaceTest {
     }
 
     @After fun tearDown() {
-        Saves.erase(); Posted.erase(); SpaceFiles.erase(); HomeCache.clear(phone); Api.fake = null; UndoNote.clear(); SpaceEdit.now = null
+        Saves.erase(); Posted.erase(); SpaceFiles.erase(); HomeCache.clear(phone); Api.fake = null; UndoNote.clear(); SpaceEdit.now = null; com.folenzo.app.ui.SpaceTab.now = 0
         vm.documents.forEach { vm.delete(it.docId) }; wait(3)
     }
 
@@ -101,25 +102,38 @@ class SpaceTest {
         rule.mainClock.autoAdvance = false
     }
 
-    @Test fun ownFilesAndBookmarks() {
+    private fun tab(name: String) { tap(name) }
+
+    @Test fun threeTabs() {
         show(); shot("my-space")
-        rule.onNodeWithText("Web page · Posted").assertExists(); rule.onNodeWithText("Picture · Only you").assertExists()
-        rule.onNodeWithText("1 page · Only you").assertExists(); rule.onNodeWithText("Bookmarked · @dev.menon").assertExists()
+        rule.onNodeWithText("Private until you post them.").assertExists(); rule.onNodeWithText("River steps").assertExists(); rule.onNodeWithText("Shop opening notes").assertExists()
+        assertEquals(2, rule.onAllNodesWithText("Private").fetchSemanticsNodes().size); rule.onNodeWithText("Birthday invite").assertDoesNotExist()
+        tab("Code pins"); shot("code-pins"); rule.onNodeWithText("River steps").assertDoesNotExist(); rule.onNodeWithText("Posted").assertExists()
         options("Birthday invite"); shot("menu-posted")
-        rule.onNodeWithText("HTML, web page").assertExists(); rule.onNodeWithText("Posted. Anyone can open it.").assertExists(); rule.onNodeWithText("Post").assertDoesNotExist()
+        rule.onNodeWithText("HTML, web page").assertExists(); rule.onNodeWithText("Posted. Anyone can open it.").assertExists(); rule.onNodeWithText("Post it").assertDoesNotExist()
         word("Open"); shot("web-page"); rule.onNodeWithContentDescription("Back").performClick(); wait()
+        tab("Bookmarks"); shot("bookmarks"); rule.onNodeWithText("Bookmark, code pin").assertExists(); rule.onNodeWithText("@dev.menon").assertExists()
         options("Split the bill"); shot("menu-bookmark"); rule.onNodeWithText("Bookmarked from @dev.menon").assertExists(); rule.onNodeWithText("Download").assertDoesNotExist()
         word("Remove bookmark"); assertTrue(Saves.open.isEmpty())
-        // Its maker removed this one: the row says so, opens nothing, and can be taken out early.
-        rule.onNodeWithText("Removed by @dev.menon. Gone in 5 hours").assertExists(); assertTrue(!Saves.has("other", 0))
-        tap("Open Hostel packing list"); assertEquals("Its maker removed this file.", UndoNote.now?.text)
+        // Its maker deleted this one: the row says so, opens nothing, and can be taken out early.
+        rule.onNodeWithText("5 hours left").assertExists(); rule.onNodeWithText("Deleted by @dev.menon").assertExists(); assertTrue(!Saves.has("other", 0))
+        tap("Open Hostel packing list"); assertEquals("Its maker deleted this file.", UndoNote.now?.text)
         options("Hostel packing list"); rule.onNodeWithText("Open").assertDoesNotExist()
-        word("Remove bookmark"); assertTrue(Saves.rows.isEmpty())
+        word("Remove bookmark"); assertTrue(Saves.rows.isEmpty()); shot("bookmarks-empty")
+        rule.onNodeWithText("Tap the bookmark on any post and it shows here.").assertExists()
+    }
+
+    @Test fun searchLooksInAllThree() {
+        show(); tap("Search"); rule.onNodeWithContentDescription("Search My Space").performTextReplacement("i"); wait(); shot("search")
+        rule.onNodeWithText("Private until you post them.").assertDoesNotExist()
+        for (t in listOf("Files", "Code pins", "Bookmarks", "River steps", "Birthday invite", "Split the bill")) rule.onNodeWithText(t).assertExists()
+        rule.onNodeWithContentDescription("Search My Space").performTextReplacement("zzz"); wait()
+        rule.onNodeWithText("Nothing in My Space matches \u201Czzz\u201D.").assertExists()
     }
 
     @Test fun aPictureFillsItsPageAndDeleteIsHeld() {
         show(dark = true); shot("my-space-dark")
-        tap("Open River steps"); shot("picture-page"); rule.onNodeWithText("Only you").assertExists()
+        tap("Open River steps"); shot("picture-page"); rule.onNodeWithText("Private").assertExists()
         rule.onNodeWithContentDescription("Back").performClick(); wait()
         options("River steps")
         val hold = rule.onNodeWithContentDescription("Hold to delete River steps")
@@ -133,7 +147,7 @@ class SpaceTest {
     @Test fun theOneBoxTakesWordsAndCode() {
         fun paste(text: String) {
             tap("Add"); tap("Add code")
-            rule.onNodeWithText("Python").assertDoesNotExist(); rule.onNodeWithText("Post").assertDoesNotExist()
+            rule.onNode(hasLabel("Python")).assertDoesNotExist(); rule.onNodeWithText("Post").assertDoesNotExist()
             rule.onNodeWithContentDescription("Your code").performTextReplacement(text); wait(2)
             tap("Preview"); wait(20)
         }
@@ -142,23 +156,30 @@ class SpaceTest {
         assertTrue(vm.documents.any { it.name.startsWith("Packing list") })
         paste("for i in range(1, 11):\n    print(i * 7)"); shot("box-python")
         rule.onNodeWithText("Keep in My Space").performClick(); wait(20)
-        assertEquals("PY", CommunitiesEntry.spaceFiles().first().type)
+        assertEquals("PY", CommunitiesEntry.spaceFiles().first().type); assertEquals(1, com.folenzo.app.ui.SpaceTab.now) // its tab opened
         paste("<h1>Hello</h1>"); shot("box-page")
         rule.onNodeWithText("Keep in My Space").performClick(); wait(20)
         assertEquals("<h1>Hello</h1>", runBlocking { SpaceFiles.read(SpaceFiles.rows.first().id)!!.decodeToString() })
     }
 
+    /** Only words and code can be changed, and nothing changes a file's name. */
     @Test fun editing() {
-        show(); options("Birthday invite"); word("Edit"); shot("edit-code")
+        show(); tab("Code pins"); options("Birthday invite"); word("Edit code"); shot("edit-code"); rule.onNodeWithContentDescription("Name").assertDoesNotExist()
         rule.onNodeWithContentDescription("Code").performTextReplacement("<h1>Tara turns six</h1>"); wait(2)
-        rule.onNodeWithContentDescription("Name").performTextReplacement("Party"); wait(2)
         rule.onNodeWithText("Save").performScrollTo().performClick(); wait(20)
         val f = SpaceFiles.rows.first { it.mime == "text/html" }
-        assertEquals("Party.html", f.name); assertEquals("<h1>Tara turns six</h1>", runBlocking { SpaceFiles.read(f.id)!!.decodeToString() })
-        options("Shop opening notes"); word("Edit"); shot("edit-text")
+        assertEquals("Birthday invite.html", f.name); assertEquals("<h1>Tara turns six</h1>", runBlocking { SpaceFiles.read(f.id)!!.decodeToString() })
+        tab("Files"); options("Shop opening notes"); shot("menu-text"); word("Edit text"); shot("edit-text")
         rule.onNodeWithContentDescription("Text").performTextReplacement("Closed on Tuesday, open on every other day."); wait(2)
         rule.onNodeWithText("Save").performScrollTo().performClick(); wait(20)
         assertEquals(1, vm.documents.size); assertTrue(vm.documents.first().blocks.any { "Closed on Tuesday" in it.text })
-        options("River steps"); word("Edit"); rule.onNodeWithText("Only the name can be changed here.").assertExists(); assertNull(SpaceEdit.now!!.body)
+        options("River steps"); rule.onNodeWithText("Edit", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun noTagsNoRename() {
+        show(); options("Shop opening notes"); word("More"); shot("more")
+        for (t in listOf("Read", "Details", "Select several", "Delete")) rule.onNodeWithText(t).assertExists()
+        for (t in listOf("Rename", "Tag", "short name")) rule.onNodeWithText(t, substring = true).assertDoesNotExist()
+        word("Select several"); shot("select"); rule.onNodeWithText("Tag").assertDoesNotExist()
     }
 }

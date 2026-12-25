@@ -64,7 +64,7 @@ private val counted = java.util.concurrent.ConcurrentHashMap<String, FileNumbers
  * so the card grows once.
  */
 @Composable
-internal fun FileDetails(vm: AppViewModel, d: DocumentRevision, onRead: () -> Unit, onTag: () -> Unit, onDelete: () -> Unit) {
+internal fun FileDetails(vm: AppViewModel, d: DocumentRevision, onRead: () -> Unit, onDelete: () -> Unit) {
     var n by remember(d.key) { mutableStateOf(counted[d.key]) }
     LaunchedEffect(d.key) { if (n == null) n = withContext(Dispatchers.Default) { CountFile.of(d, vm.originals) }.also { counted[d.key] = it } }
     val f = n
@@ -85,7 +85,6 @@ internal fun FileDetails(vm: AppViewModel, d: DocumentRevision, onRead: () -> Un
             ) { bars.forEach { b -> Box(Modifier.weight(1f).fillMaxHeight((b.toFloat() / most).coerceIn(0.05f, 1f)).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(TextHi)) } }
             Text(if ((d.pageCount ?: 1) in 2..bars.size) (if (sheet) "Words on each sheet" else "Words on each page") else "Words on each part", fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 6.dp))
         }
-        val tag = vm.stacksOf(d.docId).firstOrNull()?.name
         listOf(
             "Letters" to num(f?.letters),
             if (sheet) "Rows" to num(f?.rows) else "Paragraphs" to num(f?.paragraphs),
@@ -97,7 +96,6 @@ internal fun FileDetails(vm: AppViewModel, d: DocumentRevision, onRead: () -> Un
             "Used" to (f?.let { if (it.topWord == null) "None" else "${it.topUses} times" } ?: "\u2026"),
             "Longest part" to (f?.let { it.longest?.let { p -> if (sheet) "sheet $p" else "page $p" } ?: "The only one" } ?: "\u2026"),
             "Made as" to (f?.let { when { it.scanned == 0 -> "Typed"; it.scanned >= (d.pageCount ?: 1) -> "Scanned"; else -> "${it.scanned} scanned" } } ?: "\u2026"),
-            "Tag" to (tag?.let { "#$it" } ?: "None"),
             "Added" to sayDay(d.importedAtMillis),
             "Type" to formatTag(d.format),
         ).chunked(3).forEach { row ->
@@ -113,7 +111,6 @@ internal fun FileDetails(vm: AppViewModel, d: DocumentRevision, onRead: () -> Un
         }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CardButton(R.drawable.nk_read, "Read", main = true, onClick = onRead)
-            CardButton(R.drawable.nk_tag, "Add tag", onClick = onTag)
             HoldButton(R.drawable.nk_trash, "Delete", onDelete)
         }
     }

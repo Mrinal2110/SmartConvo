@@ -31,7 +31,7 @@ object CommunitiesEntry {
     fun keepAnyFile(uris: List<android.net.Uri>): List<android.net.Uri> = uris
     @Composable internal fun CodeBoxSheet(vm: AppViewModel, title: String, onClose: () -> Unit, onKept: () -> Unit, onPost: (id: String) -> Unit) {}
     internal suspend fun editing(id: String): com.folenzo.app.ui.Editing? = null
-    fun saveEdit(id: String, name: String, body: String?) {}
+    fun saveEdit(id: String, body: String) {}
     /** Only text can be pasted here, so it is shown as it is. */
     @Composable fun Preview(ending: String, body: String, onProblem: (String) -> Unit) = androidx.compose.material3.Text(
         body, fontSize = 13.ds, color = com.folenzo.app.ui.TextHi, modifier = Modifier.padding(16.dp),

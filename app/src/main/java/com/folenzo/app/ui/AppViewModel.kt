@@ -179,20 +179,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val imports = mutableStateListOf<ImportStatus>()
     /** Where the files being added now start in [imports]; the progress card counts only these. */
     var batchStart by mutableStateOf(0); private set
-    var folders by mutableStateOf<List<Folder>>(emptyList()); private set
-    /** Nicknames by document id (the file names themselves never change). */
-    var nicknames by mutableStateOf<Map<String, String>>(emptyMap()); private set
-    private var nicknameBook: Nicknames? = null
-    /** The tag whose files My Space is showing, or null for every file. Search and the tag list set it. */
-    var openTag by mutableStateOf<String?>(null)
     /** Questions saved by earlier versions, which answered questions about files. Settings offers to delete them. */
     var oldChats by mutableStateOf(false); private set
 
     private var library: Library? = null
+    /** The tags earlier versions kept. Nothing shows them any more; they go when their files or the account do. */
     private var folderBook: Folders? = null
 
     /**
-     * Whose My Space is open. Files, tags and nicknames are kept per account, so a second account on the
+     * Whose My Space is open. Files are kept per account, so a second account on the
      * same phone never sees the first one's. The first account to sign in keeps the library that was here before
      * accounts ("personal"); the offline build always uses it.
      */
@@ -212,7 +207,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Called when the signed-in account changes (null: signed out). Reopens My Space for that account. */
     fun useAccount(uid: String?) {
         if (uid == null) {
-            library = null; documents = emptyList(); openTag = null; oldChats = false
+            library = null; documents = emptyList(); oldChats = false
             return
         }
         val owner = prefs.getString("personal_owner", null) ?: uid.also { prefs.edit().putString("personal_owner", it).apply() }
@@ -251,17 +246,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun open(m: Mode) {
         busy = true; loadError = null
-        openTag = null; imports.clear(); batchStart = 0
+        imports.clear(); batchStart = 0
         val libId = libraryId
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val lib = Library(libId, store)
                 val book = Folders(libId, store)
-                val names = Nicknames(libId, store)
                 runCatching { removeOldModelFiles() }
                 val chats = runCatching { store.hasChats(libId) }.getOrDefault(false)
                 withContext(Dispatchers.Main) {
-                    library = lib; folderBook = book; nicknameBook = names; oldChats = chats
+                    library = lib; folderBook = book; oldChats = chats
                     refresh(); busy = false
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -294,31 +288,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val lib = library ?: return
         documents = lib.documents.filter { it.docId !in leaving }
         textBytes = lib.textBytes
-        folderBook?.let { book ->
-            book.sync(lib.documents.map { it.docId }.toSet())
-            folders = book.all
-        }
-        nicknameBook?.let { book ->
-            book.sync(lib.documents.map { it.docId }.toSet())
-            nicknames = book.all
-        }
-        if (folders.none { it.id == openTag }) openTag = null
+        folderBook?.sync(lib.documents.map { it.docId }.toSet())
         loadReading()
-    }
-
-    // ------------------------------------------------------------------ nicknames and tags
-
-    /** Sets (blank clears) a file's nickname. Returns a message for the person when it can't be saved. */
-    fun setNickname(docId: String, nickname: String): String? {
-        val book = nicknameBook ?: return "Your files are still opening. Try again in a moment."
-        val result = book.set(docId, nickname)
-        nicknames = book.all
-        return when (result) {
-            is Nicknames.Result.Saved -> null
-            is Nicknames.Result.Invalid -> result.reason
-            is Nicknames.Result.Taken -> "\"${Nicknames.clean(nickname)}\" is already the nickname of " +
-                (documents.firstOrNull { it.docId == result.docId }?.name?.let(::displayTitle) ?: "another file") + "."
-        }
     }
 
     /** Deletes the questions and answers earlier versions saved in this account; the files stay. */
@@ -327,24 +298,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         oldChats = false
         viewModelScope.launch(Dispatchers.IO) { runCatching { store.deleteChats(lib) } }
     }
-
-    /** Every stack the document is in (a document can be in several). */
-    fun stacksOf(docId: String): List<Folder> = folders.filter { docId in it.docIds }
-
-    fun suggestFolderName(): String = folderBook?.suggestName() ?: "New tag"
-
-    private fun editFolders(change: (Folders) -> Unit) {
-        val book = folderBook ?: return
-        viewModelScope.launch(Dispatchers.IO) {
-            change(book)
-            withContext(Dispatchers.Main) { refresh() }
-        }
-    }
-
-    fun createFolder(name: String, docIds: Collection<String>) = editFolders { it.create(name, docIds) }
-    fun renameFolder(id: String, name: String) = editFolders { it.rename(id, name) }
-    fun addToFolder(id: String, docIds: Collection<String>) = editFolders { it.add(id, docIds) }
-    fun deleteFolder(id: String) = editFolders { it.delete(id) }
 
     /** A place to open when the app is brought up from outside (Share or Open with: My Space). */
     var pendingPlace by mutableStateOf<Int?>(null)
@@ -501,6 +454,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun import(uris: List<Uri>, replaceDocId: String? = null, auto: Boolean = false) {
         val resolver = getApplication<Application>().contentResolver
+        if (!auto && uris.isNotEmpty()) SpaceTab.now = 0
         for (uri in uris) importOne(displayName(uri), { fileSize(uri) }, { resolver.openInputStream(uri) }, replaceDocId, null, auto)
     }
 
@@ -632,6 +586,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Saves pasted text as a TXT document in the active library, with the same checks as a file import. */
     fun importText(name: String, text: String, onDone: ((String?) -> Unit)? = null) {
+        SpaceTab.now = 0
         val lib = library ?: run { onDone?.invoke(null); return }
         val fileName = name.trim().ifEmpty { "Pasted text" }.let { if (it.lowercase().endsWith(".txt")) it else "$it.txt" }
         if (imports.none { it.ok == null }) batchStart = imports.size
@@ -675,15 +630,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ names and deleting
 
-    /** A file's own title, or the name it was given in its chat menu (Rename). The file itself is not renamed. */
+    /** A file's own title, or the name an earlier version let the person give it. */
     var titles by mutableStateOf(runCatching { org.json.JSONObject(prefs.getString("titles", "{}") ?: "{}") }.getOrDefault(org.json.JSONObject()).let { o -> o.keys().asSequence().associateWith { o.getString(it) } }); private set
     fun titleOf(docId: String): String = titles[docId] ?: documents.firstOrNull { it.docId == docId }?.let { displayTitle(it.name) } ?: "File"
-    fun rename(docId: String, title: String) {
-        val t = title.trim()
-        titles = if (t.isEmpty()) titles - docId else titles + (docId to t.take(80))
-        prefs.edit().putString("titles", org.json.JSONObject(titles).toString()).apply()
-    }
-
     /**
      * Takes a file out of My Space at once and deletes it a little later. Returns what puts it back, which works until
      * then. Closing the app in between keeps the file: nothing is lost by accident.

@@ -116,7 +116,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.sp
 import com.folenzo.app.communities.CommunitiesEntry
 import com.folenzo.app.engine.DocumentRevision
-import com.folenzo.app.engine.library.Folder
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -133,55 +132,37 @@ private fun longOf(d: DocumentRevision): String {
 /** Sheets the Documents tab can slide up. */
 private sealed interface DocSheet {
     data class Actions(val doc: DocumentRevision) : DocSheet
-    data class Nickname(val doc: DocumentRevision) : DocSheet
-    data class Rename(val doc: DocumentRevision) : DocSheet
-    data class NameFolder(val docIds: Set<String>, val folderId: String? = null) : DocSheet
-    data class MoveTo(val docIds: Set<String>) : DocSheet
-    data class FolderMenu(val folderId: String, val inside: Boolean) : DocSheet
-    /** New folder: pick its documents first, then name it. */
-    data object NewFolder : DocSheet
 }
 
 /**
- * My Space: every file, newest first. Search (top) finds files by name, short name or tag; the round + beside the dock
- * adds files; tapping a #tag shows only its files (a file can carry several tags). Tap a file to read it; long-press
- * for its options, or to select several and tag them.
+ * My Space, the person's own locker, in three tabs: their files, their code pins, and what they bookmarked of others. Search
+ * looks in all three at once. The round + beside the dock adds something, and its tab opens. Tap a row to open it; long-press a
+ * file for its options, or to select several.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
-    val shell = LocalShell.current
     val nav = LocalNav.current
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var sheet by remember { mutableStateOf<DocSheet?>(null) }
     var confirmDelete by remember { mutableStateOf<DocumentRevision?>(null) }
-    var confirmFolderDelete by remember { mutableStateOf<Folder?>(null) }
     var confirmMany by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val stack = vm.openTag?.let { id -> vm.folders.firstOrNull { it.id == id } }
-    BackHandler(enabled = selected.isNotEmpty() || stack != null) {
-        when { selected.isNotEmpty() -> selected = emptySet(); else -> vm.openTag = null }
-    }
+    BackHandler(enabled = selected.isNotEmpty()) { selected = emptySet() }
     fun toggle(id: String) { selected = if (id in selected) selected - id else selected + id }
-    // Files bookmarked in Community stand under the person's own, newest first, also once they were downloaded. Under a tag,
-    // every file that carries it is in the one list.
-    val saved = if (stack != null) emptyList() else CommunitiesEntry.savedFiles().sortedByDescending { it.savedAtMillis }
+    // A bookmarked file stands with the bookmarks also once it was downloaded.
+    val saved = CommunitiesEntry.savedFiles().sortedWith(compareBy<SavedFile> { it.leavesAtMillis ?: Long.MAX_VALUE }.thenByDescending { it.savedAtMillis })
     val copies = saved.mapNotNull { it.docId }.toSet()
-    val docs = vm.documents.filter { if (stack == null) it.docId !in copies else it.docId in stack.docIds }
-    val items = if (stack != null) emptyList() else CommunitiesEntry.spaceFiles()
-    // Search unrolls in the bar and looks through file names, short names and tags as someone types.
+    val (pins, files) = (vm.documents.filter { it.docId !in copies }.map { Own(it.docId, it.importedAtMillis, doc = it) } + CommunitiesEntry.spaceFiles().map { Own(it.id, it.at, item = it) })
+        .sortedByDescending { it.at }.partition { it.item?.pin == true }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val q = query.trim()
     BackHandler(enabled = searching) { searching = false; query = "" }
-    fun fits(d: DocumentRevision) = vm.titleOf(d.docId).contains(q, true) || vm.nicknames[d.docId]?.contains(q, true) == true || vm.stacksOf(d.docId).any { it.name.contains(q.removePrefix("#"), true) }
-    val found = (docs.filter { q.isEmpty() || fits(it) }.map { Own(it.docId, it.importedAtMillis, doc = it) } +
-        items.filter { q.isEmpty() || it.name.contains(q, true) || it.what.contains(q, true) }.map { Own(it.id, it.at, item = it) }).sortedByDescending { it.at }
-    val savedFound = if (q.isEmpty()) saved else saved.filter { it.name.contains(q, true) || it.community.contains(q, true) }
-    // From 9 files on, the list is split into This week, Last week and months.
-    val inFolders = if (stack == null && q.isEmpty()) vm.shownFolders.flatMap { vm.linkedFiles[it].orEmpty() }.toSet() else emptySet()
-    val rest = found.filter { it.id !in inFolders }
-    val split = rest.size >= 9
+    fun fits(o: Own) = o.doc?.let { vm.titleOf(it.docId).contains(q, true) } ?: o.item?.let { it.name.contains(q, true) || it.what.contains(q, true) } ?: false
+    fun fits(r: SavedFile) = r.name.contains(q, true) || r.community.contains(q, true)
+    val leaving = saved.any { it.leavesAtMillis != null }
+    val chosen = SpaceTab.now
     val haptics = LocalHapticFeedback.current
 
     Box(Modifier.fillMaxSize()) {
@@ -192,108 +173,97 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                 PlaceSearchBar("My Space", "Files", 18.dp, searching, query, { query = it.take(60) }, onOpen = { searching = true }, onClose = { searching = false; query = "" })
             }
             if (vm.imports.any { it.ok == false && !it.auto }) item { ImportList(vm) }
-            if (vm.documents.isEmpty() && saved.isEmpty() && items.isEmpty() && vm.shownFolders.isEmpty()) item { EmptyLibrary { shell.onAdd() } } else {
-                // Tags are blocks in one row that swipes sideways; with no tags the row isn't there. Tap one to see only its
-                // files, tap it again for all of them; long-press for Rename and Untag. New tags are made from a file (Add tag).
-                if (vm.folders.isNotEmpty() && q.isEmpty()) item(key = "tags") {
-                    LazyRow(rowMotion().fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(vm.folders, key = { it.id }) { f ->
-                            TagBlock(f, f.id == vm.openTag, onLongClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress); sheet = DocSheet.FolderMenu(f.id, inside = f.id == vm.openTag)
-                            }) { vm.openTag = if (f.id == vm.openTag) null else f.id }
+            if (CommunitiesEntry.ENABLED && !searching && q.isEmpty()) stickyHeader(key = "tabs") {
+                SpaceTabs(listOf(files.size, pins.size, saved.size), chosen, leaving, Modifier.bleed(18.dp)) { SpaceTab.now = it; selected = emptySet(); opened = null }
+            }
+            fun androidx.compose.foundation.lazy.LazyListScope.row(i: Int, own: Own, first: Boolean, last: Boolean) {
+                val posted = CommunitiesEntry.isPosted(own.id)
+                fun post(key: String) = if (posted || !CommunitiesEntry.canPost) null else RowAction(R.drawable.nk_up, "Post it") { nav.push(Dest.Extra("publish", "|$key=${own.id}")) }
+                own.item?.let { f ->
+                    item(key = f.id, contentType = "item") {
+                        val open = { nav.push(Dest.Extra("space-file", f.id)) }
+                        SpaceRow(f.name, f.type, if (posted) Mark.POSTED else Mark.PRIVATE, f.what, rowMotion().riseIn(3 + i.coerceAtMost(8)).inCard(first, last, if (f.id in selected) Tint else Card), selected = if (selected.isEmpty()) null else f.id in selected, onClick = { if (selected.isNotEmpty()) toggle(f.id) else open() }) { on, close ->
+                            RowMenu(on, close, f.name, "${f.type}, ${f.what.lowercase()}", standing(posted), listOfNotNull(
+                                RowAction(R.drawable.nk_file, "Open", open), if (f.words) RowAction(R.drawable.nk_rename, "Edit code") { SpaceEdit.start(vm, f.id) } else null, post("space"),
+                            ), onHeldDelete = { CommunitiesEntry.deleteSpaceFile(f.id) })
                         }
                     }
                 }
-                fun androidx.compose.foundation.lazy.LazyListScope.row(i: Int, own: Own, first: Boolean, last: Boolean) {
-                    val posted = CommunitiesEntry.isPosted(own.id)
-                    fun post(key: String) = if (posted || !CommunitiesEntry.canPost) null else RowAction(R.drawable.nk_up, "Post it") { nav.push(Dest.Extra("publish", "|$key=${own.id}")) }
-                    own.item?.let { f ->
-                        item(key = f.id, contentType = "item") {
-                            val open = { nav.push(Dest.Extra("space-file", f.id)) }
-                            SpaceRow(f.name, f.type, "${f.what} · ${if (posted) "Posted" else "Only you"}", bookmark = false, rowMotion().riseIn(3 + i.coerceAtMost(8)).inCard(first, last), onClick = open) { on, close ->
-                                RowMenu(on, close, f.name, "${f.type}, ${f.what.lowercase()}", standing(posted), listOfNotNull(
-                                    RowAction(R.drawable.nk_file, "Open", open), RowAction(R.drawable.nk_rename, "Edit") { SpaceEdit.start(vm, f.id) }, post("space"),
-                                ), onHeldDelete = { CommunitiesEntry.deleteSpaceFile(f.id) })
-                            }
-                        }
+                val d = own.doc
+                if (d != null) item(key = d.docId, contentType = "file") {
+                    TimelineEntry(
+                        vm, d, expanded = opened == d.docId, selecting = selected.isNotEmpty(), selected = d.docId in selected,
+                        onClick = { if (selected.isNotEmpty()) toggle(d.docId) else onOpen(d.docId) },
+                        onToggle = { opened = if (opened == d.docId) null else d.docId },
+                        menu = { on, close ->
+                            RowMenu(on, close, vm.titleOf(d.docId), "${formatTag(d.format)}, ${longOf(d)}", if (CommunitiesEntry.ENABLED) standing(posted) else null, listOfNotNull(
+                                RowAction(R.drawable.nk_file, "Open") { onOpen(d.docId) }, if (SpaceEdit.can(d)) RowAction(R.drawable.nk_rename, "Edit text") { SpaceEdit.start(vm, d.docId) } else null, post("doc"),
+                                RowAction(R.drawable.nk_list, "More") { sheet = DocSheet.Actions(d) },
+                            ), onHeldDelete = { opened = null; vm.deleteWithUndo(d.docId) })
+                        },
+                        posted = posted,
+                        onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); if (selected.isNotEmpty()) toggle(d.docId) else sheet = DocSheet.Actions(d) },
+                        onDelete = { confirmDelete = d },
+                        onRead = { onOpen(d.docId) }, onHeldDelete = { opened = null; vm.deleteWithUndo(d.docId) },
+                        modifier = rowMotion().riseIn(3 + i.coerceAtMost(8)), first = first, last = last,
+                    )
+                }
+            }
+            fun androidx.compose.foundation.lazy.LazyListScope.bookmarks(rows: List<SavedFile>) = itemsIndexed(rows, key = { _, r -> "saved:" + r.id }, contentType = { _, _ -> "saved" }) { at, r ->
+                val edge = rowMotion().inCard(at == 0, at == rows.lastIndex)
+                val copy = r.docId?.let(vm::document)
+                val open = { if (copy != null) onOpen(copy.docId) else nav.push(Dest.Extra("saved-file", r.id)) }
+                // Deleted by its maker: only the name is left, for a day. A copy downloaded before that still opens.
+                val leaves = r.leavesAtMillis
+                if (leaves != null) {
+                    SpaceRow(r.name, r.type, Mark.LEAVING, if (r.community.isBlank()) "Deleted" else "Deleted by ${r.community}", edge, mark = hoursLeft(leaves - System.currentTimeMillis()), onClick = { if (copy != null) onOpen(copy.docId) else UndoNote.show("Its maker deleted this file.") }) { on, close ->
+                        RowMenu(on, close, r.name, r.type, null, listOfNotNull(
+                            copy?.let { RowAction(R.drawable.nk_file, "Open") { onOpen(it.docId) } },
+                            RowAction(R.drawable.nk_save_on, "Remove bookmark") { CommunitiesEntry.unsave(r.id) },
+                        ))
                     }
-                    val d = own.doc
-                    if (d != null) item(key = d.docId, contentType = "file") {
-                        TimelineEntry(
-                            vm, d, expanded = opened == d.docId, selecting = selected.isNotEmpty(), selected = d.docId in selected,
-                            onClick = { if (selected.isNotEmpty()) toggle(d.docId) else onOpen(d.docId) },
-                            onToggle = { opened = if (opened == d.docId) null else d.docId },
-                            menu = { on, close ->
-                                RowMenu(on, close, vm.titleOf(d.docId), "${formatTag(d.format)}, ${longOf(d)}", if (CommunitiesEntry.ENABLED) standing(posted) else null, listOfNotNull(
-                                    RowAction(R.drawable.nk_file, "Open") { onOpen(d.docId) }, RowAction(R.drawable.nk_rename, "Edit") { SpaceEdit.start(vm, d.docId) }, post("doc"),
-                                    RowAction(R.drawable.nk_list, "More") { sheet = DocSheet.Actions(d) },
-                                ), onHeldDelete = { opened = null; vm.deleteWithUndo(d.docId) })
-                            },
-                            posted = posted,
-                            onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); if (selected.isNotEmpty()) toggle(d.docId) else sheet = DocSheet.Actions(d) },
-                            onTag = { sheet = DocSheet.MoveTo(setOf(d.docId)) }, onDelete = { confirmDelete = d },
-                            onRead = { onOpen(d.docId) }, onHeldDelete = { opened = null; vm.deleteWithUndo(d.docId) },
-                            modifier = rowMotion().riseIn(3 + i.coerceAtMost(8)), first = first, last = last,
-                        )
+                } else SpaceRow(r.name, r.type, Mark.BOOKMARK, r.community, edge, mark = if (r.pin) "Bookmark, code pin" else "Bookmark", onClick = open) { on, close ->
+                    RowMenu(on, close, r.name, copy?.let { "${r.type}, ${longOf(it)}" } ?: listOf(r.type, r.what.lowercase()).filter { it.isNotEmpty() }.joinToString(), if (r.community.isBlank()) null else "Bookmarked from ${r.community}", listOfNotNull(
+                        RowAction(R.drawable.nk_file, "Open", open),
+                        if (CommunitiesEntry.canDownload(r.id)) RowAction(R.drawable.nk_download, "Download") { CommunitiesEntry.download(vm, r.id) } else null,
+                        RowAction(R.drawable.nk_save_on, "Remove bookmark") { CommunitiesEntry.unsave(r.id) },
+                        copy?.let { RowAction(R.drawable.nk_list, "More") { sheet = DocSheet.Actions(it) } },
+                    ))
+                }
+            }
+            if (searching || q.isNotEmpty()) {
+                // The three tabs step aside: what is found stands under the name of the tab it is in.
+                val a = files.filter { q.isEmpty() || fits(it) }; val b = pins.filter { q.isEmpty() || fits(it) }; val c = saved.filter { q.isEmpty() || fits(it) }
+                for ((name, rows) in listOf("Files" to a, "Code pins" to b)) if (rows.isNotEmpty()) {
+                    item(key = "g:$name") { SpaceHead(name, rowMotion().padding(top = 28.dp, bottom = 8.dp)) }
+                    rows.forEachIndexed { i, own -> row(i, own, i == 0, i == rows.lastIndex) }
+                }
+                if (c.isNotEmpty()) { item(key = "g:Bookmarks") { SpaceHead("Bookmarks", rowMotion().padding(top = 28.dp, bottom = 8.dp)) }; bookmarks(c) }
+                if (q.isNotEmpty() && a.isEmpty() && b.isEmpty() && c.isEmpty()) item(key = "nothing") { SpaceNote("Nothing in My Space matches \u201C$q\u201D.", rowMotion().padding(top = 28.dp)) }
+            } else {
+                if (CommunitiesEntry.ENABLED) item(key = "note") { Text(if (chosen == 2) "Other people's. A deleted one stays 24 hours." else "Private until you post them.", fontSize = 12.ds, lineHeight = 16.ds, color = Muted, modifier = rowMotion().padding(top = 28.dp, bottom = 10.dp)) }
+                if (chosen == 2) {
+                    if (saved.isEmpty()) item(key = "none") { SpaceNote("Tap the bookmark on any post and it shows here.", rowMotion()) } else bookmarks(saved)
+                } else {
+                    val mine = if (chosen == 1) pins else files
+                    val inFolders = vm.shownFolders.flatMap { vm.linkedFiles[it].orEmpty() }.toSet()
+                    val rest = mine.filter { it.id !in inFolders }
+                    if (mine.isEmpty()) item(key = "none") { SpaceNote(if (chosen == 1) "Tap + and choose Add code. It opens here as a working page." else "Tap + to add any file. It stays on this phone until you post it.", rowMotion()) }
+                    // From 9 on, the list is split into This week, Last week and months.
+                    val split = rest.size >= 9
+                    rest.forEachIndexed { i, own ->
+                        val group = if (split) sayGroup(own.at) else ""
+                        if (split && (i == 0 || group != sayGroup(rest[i - 1].at))) item(key = "g:$group") { SpaceHead(group, rowMotion().padding(top = if (i == 0) 8.dp else 28.dp, bottom = 8.dp)) }
+                        row(i, own, i == 0 || group != (if (split) sayGroup(rest[i - 1].at) else ""), i == rest.lastIndex || split && group != sayGroup(rest[i + 1].at))
                     }
-                }
-                // A linked folder keeps its files together under its own name (round 4). Searching looks through everything at once.
-                if (stack == null && q.isEmpty()) vm.shownFolders.forEach { tree ->
-                    val ids = vm.linkedFiles[tree].orEmpty().toSet()
-                    val here = found.filter { it.id in ids }
-                    item(key = "folder:$tree") { FolderHead(vm.folderLabel(tree), rowMotion().padding(top = 14.dp)) { vm.unwatchFolder(tree) } }
-                    if (here.isEmpty()) item(key = "folder0:$tree") { Text("Empty. Files show up here as you save them.", color = Muted, fontSize = 14.ds, modifier = rowMotion().padding(vertical = 8.dp)) }
-                    here.forEachIndexed { i, own -> row(i, own, i == 0, i == here.lastIndex) }
-                }
-                item(key = "head") {
-                    Row(rowMotion().fillMaxWidth().padding(top = 28.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val head = when { stack != null -> "#" + stack.name; q.isNotEmpty() -> "Files"; split -> sayGroup(rest.first().at); else -> "Your files" }
-                        SpaceHead(head, Modifier.weight(1f), count = if (split) 0 else rest.size)
-                        // A tag shows only its own files; Show all goes back (Back does too).
-                        if (stack != null) TextButton(onClick = { vm.openTag = null }) { Text("Show all", color = GoldText, fontWeight = FontWeight.SemiBold, maxLines = 1) }
-                    }
-                }
-                if (docs.isEmpty() && stack != null) item {
-                    Column(Modifier.padding(vertical = 28.dp)) {
-                        Text("No files with this tag yet.", color = Muted, fontSize = 14.ds)
-                        Spacer(Modifier.height(14.dp))
-                        PillButton("Add a file", kit(R.drawable.nk_plus), onClick = shell.onAdd)
-                    }
-                }
-                if (q.isNotEmpty() && found.isEmpty() && savedFound.isEmpty()) item(key = "nothing") {
-                    Text("Nothing here matches \u201C$q\u201D.", color = Muted, fontSize = 14.ds, modifier = rowMotion().padding(vertical = 14.dp))
-                }
-                if (q.isEmpty() && rest.isEmpty() && stack == null) item(key = "none") {
-                    Text("Tap + to add any file. Only you can see it until you post it.", color = Muted, fontSize = 14.ds, lineHeight = 20.ds, modifier = rowMotion().padding(vertical = 10.dp))
-                }
-                rest.forEachIndexed { i, own ->
-                    val group = if (split) sayGroup(own.at) else ""
-                    if (split && i > 0 && group != sayGroup(rest[i - 1].at)) item(key = "g:$group") { SpaceHead(group, rowMotion().padding(top = 28.dp, bottom = 8.dp)) }
-                    row(i, own, i == 0 || group != (if (split) sayGroup(rest[i - 1].at) else ""), i == rest.lastIndex || split && group != sayGroup(rest[i + 1].at))
-                }
-                if (savedFound.isNotEmpty()) {
-                    item(key = "saved") { SpaceHead("Bookmarked", rowMotion().padding(top = 28.dp, bottom = 8.dp), count = savedFound.size) }
-                    itemsIndexed(savedFound, key = { _, r -> "saved:" + r.id }, contentType = { _, _ -> "saved" }) { at, r ->
-                        val edge = rowMotion().inCard(at == 0, at == savedFound.lastIndex)
-                        val copy = r.docId?.let(vm::document)
-                        val open = { if (copy != null) onOpen(copy.docId) else nav.push(Dest.Extra("saved-file", r.id)) }
-                        // Removed by its maker: only the name is left, for a day. A copy downloaded before that still opens.
-                        val leaves = r.leavesAtMillis
-                        if (leaves != null) {
-                            SpaceRow(r.name, r.type, goneIn(r.community, leaves - System.currentTimeMillis()), bookmark = false, edge, leaving = true, onClick = { if (copy != null) onOpen(copy.docId) else UndoNote.show("Its maker removed this file.") }) { on, close ->
-                                RowMenu(on, close, r.name, r.type, null, listOfNotNull(
-                                    copy?.let { RowAction(R.drawable.nk_file, "Open") { onOpen(it.docId) } },
-                                    RowAction(R.drawable.nk_save_on, "Remove bookmark") { CommunitiesEntry.unsave(r.id) },
-                                ))
-                            }
-                        } else SpaceRow(r.name, r.type, listOf("Bookmarked", r.community).filter { it.isNotBlank() }.joinToString(" · "), bookmark = true, edge, onClick = open) { on, close ->
-                            RowMenu(on, close, r.name, copy?.let { "${r.type}, ${longOf(it)}" } ?: listOf(r.type, r.what.lowercase()).filter { it.isNotEmpty() }.joinToString(), if (r.community.isBlank()) null else "Bookmarked from ${r.community}", listOfNotNull(
-                                RowAction(R.drawable.nk_file, "Open", open),
-                                if (CommunitiesEntry.canDownload(r.id)) RowAction(R.drawable.nk_download, "Download") { CommunitiesEntry.download(vm, r.id) } else null,
-                                RowAction(R.drawable.nk_save_on, "Remove bookmark") { CommunitiesEntry.unsave(r.id) },
-                                copy?.let { RowAction(R.drawable.nk_list, "More") { sheet = DocSheet.Actions(it) } },
-                            ))
-                        }
+                    // A linked folder keeps its files together under its own name (round 4). One with nothing for either tab says so under Files.
+                    vm.shownFolders.forEach { tree ->
+                        val ids = vm.linkedFiles[tree].orEmpty().toSet()
+                        val here = mine.filter { it.id in ids }
+                        val bare = here.isEmpty() && (chosen == 0 && pins.none { it.id in ids })
+                        if (here.isNotEmpty() || bare) item(key = "folder:$tree") { FolderHead(vm.folderLabel(tree), rowMotion().padding(top = 14.dp)) { vm.unwatchFolder(tree) } }
+                        if (bare) item(key = "folder0:$tree") { SpaceNote("Empty. Files show up here as you save them.", rowMotion().padding(vertical = 8.dp)) }
+                        here.forEachIndexed { i, own -> row(i, own, i == 0, i == here.lastIndex) }
                     }
                 }
             }
@@ -306,7 +276,6 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
             SelectionBar(
                 count = selected.size,
                 onClear = { selected = emptySet() },
-                onMove = { sheet = DocSheet.MoveTo(selected) },
                 onDelete = { confirmMany = selected },
             )
         }
@@ -324,41 +293,10 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                     onRead = { sheet = null; onOpen(s.doc.docId) },
                     onOriginal = if (vm.originals.has(s.doc.docId) && !drawnHere(s.doc.format)) ({ sheet = null; nav.push(Dest.FileView(s.doc.docId)) }) else null,
                     onRemove = { sheet = null; confirmDelete = s.doc },
-                    onNickname = { sheet = DocSheet.Nickname(s.doc) },
-                    onRename = { sheet = DocSheet.Rename(s.doc) },
                     onShare = if (com.folenzo.app.communities.CommunitiesEntry.canPost) ({ sheet = null; nav.push(Dest.Extra("publish", "|doc=${s.doc.docId}")) }) else null,
-                    onStack = { sheet = DocSheet.MoveTo(setOf(s.doc.docId)) },
                     onSelect = { sheet = null; selected = setOf(s.doc.docId) },
                     onDetails = if (s.doc.docId in copies) null else ({ sheet = null; opened = s.doc.docId }),
                 )
-                is DocSheet.Rename -> RenameSheet(vm.titleOf(s.doc.docId)) { vm.rename(s.doc.docId, it); sheet = null }
-                is DocSheet.Nickname -> NicknameSheet(displayTitle(s.doc.name), vm.nicknames[s.doc.docId].orEmpty()) { vm.setNickname(s.doc.docId, it).also { e -> if (e == null) sheet = null } }
-                DocSheet.NewFolder -> AddDocumentsSheet(vm.documents, vm, title = "New tag: pick files", action = "Next") { ids -> sheet = if (ids.isEmpty()) null else DocSheet.NameFolder(ids) }
-                is DocSheet.NameFolder -> NameFolderSheet(
-                    title = if (s.folderId == null) "New tag" else "Rename tag",
-                    initial = s.folderId?.let { id -> vm.folders.firstOrNull { it.id == id }?.name } ?: vm.suggestFolderName(),
-                    action = if (s.folderId == null) "Add tag" else "Save name",
-                ) { name ->
-                    when {
-                        s.folderId == null -> vm.createFolder(name, s.docIds)
-                        else -> vm.renameFolder(s.folderId, name)
-                    }
-                    selected = emptySet(); sheet = null
-                }
-                is DocSheet.MoveTo -> MoveToSheet(
-                    vm.folders,
-                    onPick = { f -> vm.addToFolder(f.id, s.docIds); selected = emptySet(); sheet = null },
-                    onNew = { sheet = DocSheet.NameFolder(s.docIds) },
-                )
-                is DocSheet.FolderMenu -> {
-                    val folder = vm.folders.firstOrNull { it.id == s.folderId }
-                    if (folder != null) FolderMenu(
-                        folder, s.inside,
-                        onView = { sheet = null; selected = emptySet(); vm.openTag = folder.id },
-                        onRename = { sheet = DocSheet.NameFolder(emptySet(), folder.id) },
-                        onUntag = { sheet = null; confirmFolderDelete = folder },
-                    )
-                }
             }
         }
     }
@@ -369,32 +307,40 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     }
     if (confirmMany.isNotEmpty()) AskPanel(
         "Delete ${countLabel(confirmMany.size)}?", "They are removed from ${Brand.name}. Your original files are not affected.", "Delete", onClose = { confirmMany = emptySet() },
-    ) { confirmMany.forEach { vm.delete(it) }; confirmMany = emptySet(); selected = emptySet() }
-    confirmFolderDelete?.let { f ->
-        AskPanel("Untag #${f.name}?", "The tag goes. Its files stay in My Space.", "Untag", onClose = { confirmFolderDelete = null }) {
-            vm.deleteFolder(f.id); confirmFolderDelete = null; vm.openTag = null
-        }
-    }
+    ) { confirmMany.forEach { if (vm.document(it) != null) vm.delete(it) else CommunitiesEntry.deleteSpaceFile(it) }; confirmMany = emptySet(); selected = emptySet() }
 }
 
-/** A tag as a block: its name and how many files carry it. */
-@OptIn(ExperimentalFoundationApi::class)
+/** "5 hours left": how long a bookmark whose maker deleted the file stays. */
+internal fun hoursLeft(left: Long): String { val hours = ((left + 3_599_999) / 3_600_000).coerceAtLeast(1); return if (hours == 1L) "1 hour left" else "$hours hours left" }
+
+/** What a tab says when it has nothing to show. */
 @Composable
-private fun TagBlock(f: Folder, on: Boolean, onLongClick: () -> Unit, onClick: () -> Unit) {
-    Column(
-        Modifier.widthIn(min = 112.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Card2 else Card).border(1.dp, if (on) TextHi else Line, RoundedCornerShape(14.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onClickLabel = if (on) "Show all files" else "Show files with this tag", onLongClickLabel = "Options")
-            .semantics { role = Role.Button; selected = on }.padding(horizontal = 14.dp, vertical = 12.dp),
-    ) {
-        Text("#" + f.name, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, color = TextHi, maxLines = 1)
-        Text(countLabel(f.docIds.size), fontSize = 12.ds, color = Muted, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
-    }
-}
+private fun SpaceNote(text: String, modifier: Modifier = Modifier) = Text(text, color = Muted, fontSize = 14.ds, lineHeight = 20.ds, modifier = modifier)
 
-/** "Removed by Dev Menon. Gone in 5 hours". */
-internal fun goneIn(maker: String, left: Long): String {
-    val hours = ((left + 3_599_999) / 3_600_000).coerceAtLeast(1)
-    return (if (maker.isBlank()) "Removed" else "Removed by $maker") + if (hours == 1L) ". Gone in 1 hour" else ". Gone in $hours hours"
+private val SPACE_TABS = listOf("Files", "Code pins", "Bookmarks")
+
+/** The three tabs, each with how many it holds. They change by a tap only: a swipe there goes to Home. [leaving]: a bookmark goes within a day. */
+@Composable
+private fun SpaceTabs(counts: List<Int>, chosen: Int, leaving: Boolean, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+    Column(modifier.fillMaxWidth().background(Bg)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            SPACE_TABS.forEachIndexed { i, name ->
+                val on = i == chosen
+                Column(
+                    Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).pressable(label = name) { onSelect(i) }
+                        .semantics(mergeDescendants = true) { role = Role.Tab; this.selected = on; if (i == 2 && leaving) contentDescription = "$name, ${counts[i]}, one is leaving soon" },
+                ) {
+                    Row(Modifier.height(42.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, fontFamily = Serif, fontWeight = FontWeight.Medium, fontSize = 14.ds, color = if (on) TextHi else Muted, maxLines = 1)
+                        Rolling(counts[i], TextStyle(fontFamily = Sans, fontSize = 12.ds, fontWeight = FontWeight.Medium, color = Muted), Modifier.padding(start = 6.dp), key = "space:$i", text = { "$it" })
+                        if (i == 2 && leaving) Box(Modifier.padding(start = 5.dp).size(6.dp).clip(CircleShape).background(TextHi))
+                    }
+                    Box(Modifier.height(2.dp).fillMaxWidth().background(if (on) TextHi else Color.Transparent))
+                }
+            }
+        }
+        Hairline()
+    }
 }
 
 /** A heading over a part of the list. */
@@ -464,7 +410,7 @@ internal fun PlaceSearchBar(
 }
 
 /**
- * One document: its type, its short name or title, how long it is and who can see it, and three dots for its menu. Tap it to
+ * One document: its type, its title, who can see it and how long it is, and three dots for its menu. Tap it to
  * read it, long-press it for everything else. Its details open in place ([FileDetails]) from there.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -472,10 +418,9 @@ internal fun PlaceSearchBar(
 private fun TimelineEntry(
     vm: AppViewModel, d: DocumentRevision, expanded: Boolean,
     selecting: Boolean, selected: Boolean, posted: Boolean, onClick: () -> Unit, onToggle: () -> Unit, menu: @Composable (open: Boolean, onClose: () -> Unit) -> Unit, onLongClick: () -> Unit,
-    onTag: () -> Unit, onDelete: () -> Unit, onRead: () -> Unit, onHeldDelete: () -> Unit, modifier: Modifier = Modifier, first: Boolean = true, last: Boolean = true,
+    onDelete: () -> Unit, onRead: () -> Unit, onHeldDelete: () -> Unit, modifier: Modifier = Modifier, first: Boolean = true, last: Boolean = true,
 ) {
-    val title = vm.titleOf(d.docId)
-    val name = vm.nicknames[d.docId]?.let { "/$it" } ?: title
+    val name = vm.titleOf(d.docId)
     // One curve and one time for everything that moves when a card opens or closes, so it reads as one shape growing.
     val reduce = LocalReduceMotion.current
     val ms = if (reduce) 0 else MotionGate.settings.detailsMs
@@ -485,11 +430,11 @@ private fun TimelineEntry(
         Column(
             Modifier.weight(1f).inCard(first, last, if (selected) Tint else Card),
         ) {
-            // Row swipe (Master, 20 Dec): swipe the row RIGHT to show Tag and Delete, so it never clashes with the left
+            // Row swipe (Master, 20 Dec): swipe the row RIGHT to show Delete, so it never clashes with the left
             // swipe that changes screens. On release it springs fully open or fully closed, never half way. Nothing
             // happens until a button is tapped. Delete still asks first.
             val swipeScope = androidx.compose.runtime.rememberCoroutineScope()
-            val revealPx = with(androidx.compose.ui.platform.LocalDensity.current) { 156.dp.toPx() }
+            val revealPx = with(androidx.compose.ui.platform.LocalDensity.current) { 84.dp.toPx() }
             // Never below 0: closing stops flat at the edge; opening may bounce a little past the buttons.
             val swipe = remember { androidx.compose.animation.core.Animatable(0f).also { it.updateBounds(lowerBound = 0f) } }
             LaunchedEffect(selecting, expanded) { if (selecting || expanded) swipe.animateTo(0f) }
@@ -499,8 +444,7 @@ private fun TimelineEntry(
                 Modifier.align(Alignment.CenterStart).fillMaxHeight().padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                SwipeAction("Tag", filled = false) { close(onTag) }
-                SwipeAction("Delete", filled = true) { close(onDelete) }
+                KitIconButton(R.drawable.nk_trash, "Delete $name", tint = TextHi, size = 20) { close(onDelete) }
             }
             Row(
                 Modifier.fillMaxWidth().fillMaxHeight()
@@ -562,13 +506,10 @@ private fun TimelineEntry(
                 TypeSquare(formatTag(d.format), size = (40 + 8 * grown).dp)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(name, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, lineHeight = 19.ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val last = if (CommunitiesEntry.ENABLED) CommunitiesEntry.sourceOf(d.docId) ?: if (posted) "Posted" else "Only you" else sayDay(d.importedAtMillis)
-                    Text("${longOf(d)} · $last", fontSize = 12.ds, lineHeight = 16.ds, color = Muted, modifier = Modifier.padding(top = 3.dp))
+                    if (CommunitiesEntry.ENABLED) MarkLine(if (posted) Mark.POSTED else Mark.PRIVATE, null, listOfNotNull(longOf(d), CommunitiesEntry.sourceOf(d.docId)).joinToString(" · "))
+                    else Text("${longOf(d)} · ${sayDay(d.importedAtMillis)}", fontSize = 12.ds, lineHeight = 16.ds, color = Muted, modifier = Modifier.padding(top = 3.dp))
                 }
-                if (selecting) Icon(
-                    if (selected) kit(com.folenzo.app.R.drawable.nk_check) else Icons.Default.RadioButtonUnchecked,
-                    if (selected) "Selected" else "Not selected", Modifier.size(20.dp), tint = if (selected) Pill else Muted,
-                ) else {
+                if (selecting) SelectBox(selected) else {
                 var options by remember { mutableStateOf(false) }
                 if (grown < 0.5f) Box(Modifier.graphicsLayer { alpha = 1f - 2f * grown }) { MoreButton(R.drawable.nk_more, "Options for $name") { options = true }; menu(options) { options = false } }
                 // Opened from More > Details; the arrow closes them.
@@ -585,7 +526,7 @@ private fun TimelineEntry(
                 expanded,
                 enter = expandVertically(androidx.compose.animation.core.tween(ms, easing = Motion.Sheet), expandFrom = Alignment.Top) + fadeIn(androidx.compose.animation.core.tween(ms / 2, ms / 3)),
                 exit = shrinkVertically(androidx.compose.animation.core.tween(ms, easing = Motion.Sheet), shrinkTowards = Alignment.Top) + fadeOut(androidx.compose.animation.core.tween(ms / 3)),
-            ) { FileDetails(vm, d, onRead = onRead, onTag = onTag, onDelete = onHeldDelete) }
+            ) { FileDetails(vm, d, onRead = onRead, onDelete = onHeldDelete) }
         }
     }
 }
@@ -597,7 +538,7 @@ internal fun androidx.compose.foundation.lazy.LazyItemScope.rowMotion(): Modifie
 )
 
 /** My Space row height. */
-private const val ROW_DP = 62
+private const val ROW_DP = 66
 
 /** A place's name at the top left (round 1: the dock shows icons only). */
 @Composable
@@ -624,16 +565,6 @@ internal fun Modifier.searchEdge(k: Float): Modifier {
 internal fun Modifier.chosenPart(): Modifier {
     val shape = RoundedCornerShape(7.dp)
     return if (Colors.p.dark) clip(shape).background(Tint).border(1.dp, Color(0xFF4A4A4A), shape) else shadow(2.dp, shape).background(Bg, shape)
-}
-
-/** A button behind a swiped row: Tag (outline) or Delete (filled ink). */
-@Composable
-private fun SwipeAction(label: String, filled: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.height(40.dp).widthIn(min = 64.dp).clip(RoundedCornerShape(8.dp)).background(if (filled) Pill else quietFill())
-            .border(1.dp, if (filled) Pill else Line, RoundedCornerShape(8.dp)).pressable(label = label, onClick = onClick).padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, color = if (filled) OnPill else TextHi, fontWeight = FontWeight.Medium, fontSize = 13.ds, maxLines = 1) }
 }
 
 // ---------------------------------------------------------------------------------------------- pieces
@@ -722,7 +653,7 @@ internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modif
 }
 
 @Composable
-private fun SelectionBar(count: Int, onClear: () -> Unit, onMove: () -> Unit, onDelete: () -> Unit) {
+private fun SelectionBar(count: Int, onClear: () -> Unit, onDelete: () -> Unit) {
     Row(
         Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = NAV_SPACE - 4.dp + LocalDockSpace.current).fillMaxWidth()
             .soft(RoundedCornerShape(12.dp), high = true).clip(RoundedCornerShape(12.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(12.dp)).padding(6.dp),
@@ -735,8 +666,6 @@ private fun SelectionBar(count: Int, onClear: () -> Unit, onMove: () -> Unit, on
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onDelete).semantics { contentDescription = "Delete the selected files" }, contentAlignment = Alignment.Center) {
             Icon(kit(com.folenzo.app.R.drawable.nk_trash), null, tint = Danger)
         }
-        // Round 1 (20 Dec): only Tag and Delete.
-        PillButton("Tag", kit(com.folenzo.app.R.drawable.nk_tag), visual = 40.dp, onClick = onMove)
     }
 }
 
@@ -761,130 +690,15 @@ private fun SheetTitle(title: String, subtitle: String? = null) {
 }
 
 @Composable
-private fun DocumentActions(vm: AppViewModel, d: DocumentRevision, onRead: () -> Unit, onOriginal: (() -> Unit)?, onRemove: () -> Unit, onNickname: () -> Unit, onStack: () -> Unit = {}, onSelect: () -> Unit = {}, onRename: () -> Unit = {}, onShare: (() -> Unit)? = null, onDetails: (() -> Unit)? = null) {
-    // What to do with a file: read it, name it, tag it, post it, delete it.
-    val stacks = vm.stacksOf(d.docId)
+private fun DocumentActions(vm: AppViewModel, d: DocumentRevision, onRead: () -> Unit, onOriginal: (() -> Unit)?, onRemove: () -> Unit, onSelect: () -> Unit = {}, onShare: (() -> Unit)? = null, onDetails: (() -> Unit)? = null) {
     Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
-        SheetTitle(displayTitle(d.name), listOfNotNull(d.pageCount?.let { partCount(d.format, it) }, stacks.takeIf { it.isNotEmpty() }?.let { st -> "in " + st.joinToString(", ") { it.name } }).joinToString(" · "))
+        SheetTitle(vm.titleOf(d.docId), d.pageCount?.let { partCount(d.format, it) })
         SheetAction(kit(com.folenzo.app.R.drawable.nk_read), "Read", onClick = onRead)
         onOriginal?.let { SheetAction(kit(com.folenzo.app.R.drawable.nk_file), "Open the original", onClick = it) }
         onDetails?.let { SheetAction(kit(com.folenzo.app.R.drawable.nk_info), "Details", onClick = it) }
-        SheetAction(kit(com.folenzo.app.R.drawable.nk_rename), "Rename", onClick = onRename)
-        SheetAction(kit(com.folenzo.app.R.drawable.nk_tag), vm.nicknames[d.docId]?.let { "Short name: /$it" } ?: "Give it a short name", onClick = onNickname)
-        SheetAction(kit(com.folenzo.app.R.drawable.nk_tag), "Tag", onClick = onStack)
         SheetAction(kit(com.folenzo.app.R.drawable.nk_check), "Select several", onClick = onSelect)
         onShare?.let { SheetAction(kit(com.folenzo.app.R.drawable.nk_people), "Post", onClick = it) }
         SheetAction(kit(com.folenzo.app.R.drawable.nk_trash), "Delete", Danger, onRemove)
-    }
-}
-
-/** The name folenzo shows. The file itself stays as it is. */
-@Composable
-private fun RenameSheet(initial: String, onSave: (String) -> Unit) {
-    var name by remember { mutableStateOf(initial) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
-        Text("Rename", style = Type.panel)
-        Spacer(Modifier.height(16.dp))
-        OutlinedTextField(value = name, onValueChange = { name = it.take(80) }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
-        Spacer(Modifier.height(16.dp))
-        PillButton("Save", modifier = Modifier.fillMaxWidth(), enabled = name.isNotBlank()) { onSave(name.trim()) }
-    }
-}
-
-/** A short name shown in My Space and found by Search. The file name itself stays as it is. */
-@Composable
-private fun NicknameSheet(fileTitle: String, initial: String, onSave: (String) -> String?) {
-    var name by remember { mutableStateOf(initial) }
-    var error by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
-        Text("Nickname", style = Type.panel)
-        Text("For $fileTitle. My Space shows it instead of the file name, and Search finds it. The file itself stays the same.", fontSize = 12.ds, color = Muted, modifier = Modifier.padding(top = 4.dp))
-        Spacer(Modifier.height(16.dp))
-        OutlinedTextField(
-            value = name, onValueChange = { name = it.take(com.folenzo.app.engine.library.Nicknames.MAX); error = null },
-            label = { Text("Short name") }, prefix = { Text("/", color = GoldText) }, singleLine = true, isError = error != null,
-            supportingText = error?.let { e -> { Text(e) } },
-            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp),
-        )
-        Spacer(Modifier.height(16.dp))
-        PillButton(if (name.isBlank() && initial.isNotEmpty()) "Remove nickname" else "Save", modifier = Modifier.fillMaxWidth(), enabled = name.isNotBlank() || initial.isNotEmpty()) {
-            error = onSave(name)
-        }
-    }
-}
-
-@Composable
-private fun FolderMenu(f: Folder, inside: Boolean, onView: () -> Unit, onRename: () -> Unit, onUntag: () -> Unit) {
-    // Long-press a tag (round 1): show its files, rename it, or untag (the tag goes, files stay).
-    Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
-        SheetTitle("#" + f.name, countLabel(f.docIds.size))
-        if (!inside) SheetAction(kit(com.folenzo.app.R.drawable.nk_folder), "Files in this tag", onClick = onView)
-        SheetAction(kit(com.folenzo.app.R.drawable.nk_rename), "Rename", onClick = onRename)
-        SheetAction(kit(com.folenzo.app.R.drawable.nk_tag), "Untag", Danger, onUntag)
-    }
-}
-
-@Composable
-private fun NameFolderSheet(title: String, initial: String, action: String, onSave: (String) -> Unit) {
-    var name by remember { mutableStateOf(initial) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
-        Text(title, style = Type.panel)
-        Spacer(Modifier.height(16.dp))
-        OutlinedTextField(
-            value = name, onValueChange = { name = it.take(40) }, label = { Text("Tag name") }, prefix = { Text("#", color = GoldText) }, singleLine = true,
-            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp),
-        )
-        Spacer(Modifier.height(16.dp))
-        PillButton(action, modifier = Modifier.fillMaxWidth(), enabled = name.isNotBlank()) { onSave(name) }
-    }
-}
-
-@Composable
-private fun MoveToSheet(folders: List<Folder>, onPick: (Folder) -> Unit, onNew: () -> Unit) {
-    Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
-        SheetTitle("Tag")
-        SheetAction(kit(com.folenzo.app.R.drawable.nk_plus), "New tag", onClick = onNew)
-        folders.forEach { f -> SheetAction(kit(com.folenzo.app.R.drawable.nk_tag), "#${f.name}  ·  ${countLabel(f.docIds.size)}") { onPick(f) } }
-    }
-}
-
-@Composable
-private fun AddDocumentsSheet(candidates: List<DocumentRevision>, vm: AppViewModel, title: String = "Add documents", action: String = "Add", onAdd: (Set<String>) -> Unit) {
-    var picked by remember { mutableStateOf(setOf<String>()) }
-    Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
-        SheetTitle(title)
-        if (candidates.isEmpty()) Text("Every file already has this tag.", color = Muted, modifier = Modifier.padding(12.dp))
-        candidates.forEach { d ->
-            val on = d.docId in picked
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { picked = if (on) picked - d.docId else picked + d.docId }
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(if (on) kit(com.folenzo.app.R.drawable.nk_check) else Icons.Default.RadioButtonUnchecked, null, tint = if (on) Pill else Muted)
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(displayTitle(d.name), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        PillButton(if (picked.isEmpty()) action else "$action · ${countLabel(picked.size)}", modifier = Modifier.fillMaxWidth(), enabled = picked.isNotEmpty()) { onAdd(picked) }
-    }
-}
-
-@Composable
-private fun EmptyLibrary(onImport: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(110.dp, 46.dp)) {
-            listOf(Yellow, Green, Blue).forEachIndexed { i, c ->
-                Box(Modifier.offset(x = (i * 32).dp).size(46.dp).clip(RoundedCornerShape(10.dp)).background(c))
-            }
-        }
-        Spacer(Modifier.height(18.dp))
-        Text("Nothing here yet", style = Type.panel)
-        Spacer(Modifier.height(16.dp))
-        PillButton("Import files", kit(com.folenzo.app.R.drawable.nk_file), onClick = onImport)
     }
 }
 

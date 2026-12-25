@@ -114,15 +114,6 @@ class ReadingTourTest {
         }
         step("back-to-my-space") { back(); back(); await("Pump Manual") }
 
-        step("tag-shows-only-its-files") {
-            val pump = vm.documents.first { it.name.startsWith("Pump") }.docId
-            rule.runOnUiThread { vm.createFolder("Machines", listOf(pump)) }
-            tap("#Machines")
-            rule.waitUntil(5_000) { !has("Staff List") }
-            assertTrue("The tagged file should stay", has("Pump Manual"))
-        }
-        step("tag-off-shows-all") { tap("#Machines"); await("Staff List") }
-
         step("search") {
             rule.onAllNodesWithContentDescription("Search").onFirst().performClick()
             rule.onNode(hasSetTextAction()).performTextInput("pump")

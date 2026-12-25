@@ -264,7 +264,7 @@ fun MainScreen(vm: AppViewModel) {
     )
     else if (pasting) PasteSheet(onClose = { pasting = false }) { _, name, body ->
         pasting = false
-        vm.importText(name, body.orEmpty())
+        vm.importText(name, body)
         go(TAB_SPACE)
     }
     SpaceEditSheet(vm)

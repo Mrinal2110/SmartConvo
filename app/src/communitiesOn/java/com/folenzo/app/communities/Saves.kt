@@ -24,7 +24,7 @@ internal data class SavedRow(
 ) {
     val id get() = "$pid|$file"
     fun asSavedFile() = com.folenzo.app.ui.SavedFile(id, name, type, CommunitiesEntry.fromOf(this), at, Links.forFile(pid, file)?.docId,
-        type.lowercase().let { if (runsCode(it) || isPicture(it)) kindWords(it, 0) else "" }, until)
+        type.lowercase().let { if (runsCode(it) || isPicture(it)) kindWords(it, 0) else "" }, until, pin = runsCode(type.lowercase()))
 }
 
 /**

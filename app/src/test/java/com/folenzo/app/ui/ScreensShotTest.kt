@@ -135,20 +135,13 @@ class ScreensShotTest {
     }
     @Test fun r46Welcome() { val v = vm(); shot("r46-welcome", dark = false) { WelcomeGuide(v) } }
 
-    /** Tapping a file reads it, and tapping a tag shows only its files; tapping it again shows them all. */
-    @Test fun tapReadsAndTagFilters() {
+    /** Tapping a file reads it. */
+    @Test fun tapReads() {
         val v = vm()
-        val id = v.documents.first { it.name.startsWith("Statement") }.docId
-        v.createFolder("Money", setOf(id))
-        repeat(40) { if (v.folders.isEmpty()) { ShadowLooper.idleMainLooper(); Thread.sleep(50) } }
         var opened: String? = null
-        shot("06-tag-files-light", dark = false, then = { rule.onNodeWithText("#Money").performClick() }) { SpaceScreen(v) { opened = it } }
-        rule.onNodeWithText("Offer letter ScaleTech").assertDoesNotExist()
+        shot("06-files-light", dark = false) { SpaceScreen(v) { opened = it } }
         rule.onNodeWithText("Statement Nov 23").performClick()
-        org.junit.Assert.assertEquals(id, opened)
-        rule.runOnIdle { v.openTag = null }
-        rule.mainClock.advanceTimeBy(800)
-        rule.onNodeWithText("Offer letter ScaleTech").assertExists()
+        org.junit.Assert.assertEquals(v.documents.first { it.name.startsWith("Statement") }.docId, opened)
     }
     /** A page an earlier version saved (a chat) is dropped when folenzo is brought back, instead of crashing it. */
     @Test fun oldPagesAreDropped() {
@@ -176,12 +169,6 @@ class ScreensShotTest {
     @Test fun welcome() { val v = vm(); shot("40-welcome-light", dark = false) { WelcomeGuide(v) } }
     @Test fun welcomeDark() { val v = vm(); shot("40-welcome-dark") { WelcomeGuide(v) } }
     @Test fun keywords() { val v = vm(); Keywords.cloud = listOf("Life" to listOf("water", "tax"), "School" to listOf("exams")); v.updateKeywords(listOf("water", "exams", "tax")); shot("41-keywords-light", dark = false) { FirstHashtags(v.keywords, { v.updateKeywords(it) }) {} } }
-    @Test fun spaceTags() {
-        val v = vm()
-        v.createFolder("Money", v.documents.map { it.docId }.toSet())
-        repeat(40) { if (v.folders.isEmpty()) { ShadowLooper.idleMainLooper(); Thread.sleep(50) } }
-        shot("43-my-space-tag-on-light", dark = false, then = { rule.onAllNodes(androidx.compose.ui.test.hasText("#Money"))[0].performClick() }) { SpaceScreen(v) {} }
-    }
     @Test fun spaceSelect() {
         val v = vm()
         shot("44-my-space-select-light", dark = false, then = {

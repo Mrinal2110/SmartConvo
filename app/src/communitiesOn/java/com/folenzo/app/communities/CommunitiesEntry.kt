@@ -88,7 +88,10 @@ object CommunitiesEntry {
 
     /** The person's own pictures, web pages, code and other files kept just as they are. */
     fun spaceFiles(): List<com.folenzo.app.ui.SpaceItem> = SpaceFiles.rows.filter { it.from == null }
-        .map { com.folenzo.app.ui.SpaceItem(it.id, com.folenzo.app.communities.titleOf(it.name), it.ending.uppercase().ifEmpty { "FILE" }, kindWords(it.ending, it.size), it.at) }
+        .map { com.folenzo.app.ui.SpaceItem(it.id, com.folenzo.app.communities.titleOf(it.name), it.ending.uppercase().ifEmpty { "FILE" }, kindWords(it.ending, it.size), it.at, pin = runsCode(it.ending), words = it.ending in EDITED) }
+    /** The kinds of file whose code can be changed in My Space. */
+    internal fun canEdit(f: SpaceFile) = f.ending in EDITED
+    private val EDITED = setOf("html", "htm", "py", "js", "css", "json")
 
     /** Whether one of the person's own files is in a post of theirs. */
     fun isPosted(id: String): Boolean = id in Posted.of
@@ -124,7 +127,7 @@ object CommunitiesEntry {
             var added = 0
             for (uri in others) try {
                 val f = anyFileFrom(phone, uri)
-                SpaceFiles.add(f.name, f.mime, f.bytes); added++
+                com.folenzo.app.ui.SpaceTab.now = if (runsCode(SpaceFiles.add(f.name, f.mime, f.bytes).ending)) 1 else 0; added++
             } catch (e: kotlinx.coroutines.CancellationException) { throw e
             } catch (e: Exception) { com.folenzo.app.ui.UndoNote.show((e as? ApiError)?.message ?: "This file couldn't be kept on this phone."); added = -99 }
             if (added > 0) com.folenzo.app.ui.UndoNote.show(if (added == 1) "In My Space" else "$added files in My Space")
@@ -163,7 +166,7 @@ object CommunitiesEntry {
             onClose()
             scope.launch {
                 runCatching { SpaceFiles.add("${m.name}.${m.ending}", mimeOf("x.${m.ending}"), m.bytes) }
-                    .onSuccess { then(it.id) }.onFailure { com.folenzo.app.ui.UndoNote.show("This file couldn't be kept on this phone.") }
+                    .onSuccess { com.folenzo.app.ui.SpaceTab.now = if (runsCode(it.ending)) 1 else 0; then(it.id) }.onFailure { com.folenzo.app.ui.UndoNote.show("This file couldn't be kept on this phone.") }
             }
         }
         CodeSheet(onClose, title = title, canPost = canPost,
@@ -171,18 +174,17 @@ object CommunitiesEntry {
             onPost = { m -> keep(m, onPost) })
     }
 
-    /** What Edit opens for one of the person's kept files: its code, or its name alone. */
+    /** What Edit opens for one of the person's kept files: its code. */
     internal suspend fun editing(id: String): com.folenzo.app.ui.Editing? {
         val f = SpaceFiles.find(id) ?: return null
         val kind = if (f.ending == "py") com.folenzo.app.ui.Paste.PYTHON else com.folenzo.app.ui.Paste.WEB
-        val body = if (f.ending in setOf("html", "htm", "py", "js", "css", "json")) SpaceFiles.read(id)?.let { OwnFiles.split(it).first.decodeToString() } else null
+        val body = (if (f.ending in EDITED) SpaceFiles.read(id) else null)?.let { OwnFiles.split(it).first.decodeToString() } ?: return null
         return com.folenzo.app.ui.Editing(id, com.folenzo.app.communities.titleOf(f.name), kind, body, wrap = f.ending == "html" || f.ending == "htm")
     }
-    fun saveEdit(id: String, name: String, body: String?) {
+    fun saveEdit(id: String, body: String) {
         val f = SpaceFiles.find(id) ?: return
-        val ending = f.name.substringAfterLast('.', "")
         scope.launch {
-            runCatching { SpaceFiles.change(id, if (ending.isEmpty() || ending.length > 5) name else "$name.$ending", body?.toByteArray()?.let { new -> OwnFiles.split(SpaceFiles.read(id) ?: ByteArray(0)).second.into(new) }) }
+            runCatching { SpaceFiles.change(id, f.name, OwnFiles.split(SpaceFiles.read(id) ?: ByteArray(0)).second.into(body.toByteArray())) }
                 .onSuccess { com.folenzo.app.ui.UndoNote.show("Saved") }.onFailure { com.folenzo.app.ui.UndoNote.show("This file couldn't be kept on this phone.") }
         }
     }
