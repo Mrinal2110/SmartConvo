@@ -44,6 +44,8 @@ data class HomeLook(
     /** A tap on a post's hashtag opens its card, which can show only its posts. Off (Bru, 25 Dec): a tap does nothing and nothing filters Home. */
     val hashtagFilter: Boolean = true,
     val iconSet: String = POST_ICONS.take(24).joinToString(",") { it.key }, val nameHoldS: Int = 7,
+    // The two pictures behind Community (panel: Backgrounds, config/backgrounds).
+    val back: BackLook = BackLook(),
 )
 
 /** Off: everything is open. On: everything after the details, except the first [previewPosts] on Home. */
@@ -519,7 +521,7 @@ object Api {
     private fun lookOf(o: JSONObject): HomeLook {
         val files = o.optJSONObject("files")
         return lookFrom(o.optJSONObject("home"), o.optJSONObject("plan")).copy(
-            motion = motionOf(o.optJSONObject("motion")),
+            motion = motionOf(o.optJSONObject("motion")), back = BackLook.of(o.optJSONObject("backgrounds"), o.optJSONObject("pictures")),
             showOpened = files?.optBoolean("show_opened", true) ?: true, showFileKeywords = files?.optBoolean("show_keywords", true) ?: true,
         )
     }
@@ -762,6 +764,8 @@ object Api {
         try { call("GET", if (username == null) "/me/photo" else "/people/${enc(username)}/photo").let { Photo(it.getString("url"), it.str("photo_at").orEmpty()) } }
         catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
     suspend fun picture(url: String): ByteArray = get(url)
+    /** A background an admin uploaded, the same for everybody. */
+    suspend fun background(id: String, night: Boolean): ByteArray = get(call("GET", "/app/backgrounds/$id/${if (night) "dark" else "light"}").getString("url"))
     suspend fun putPhoto(jpeg: ByteArray) = putThroughApi("/me/photo", "image/jpeg", jpeg)
     /** Back to no photo. */
     suspend fun dropPhoto() { call("DELETE", "/me/photo") }

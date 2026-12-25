@@ -181,6 +181,7 @@ internal object HomeCache {
         look = l
         Api.lastLookRaw?.let { prefs(context).edit().putString("look", it).apply() }
         apply(l)
+        BackFiles.prepare(context, l.back, com.folenzo.app.ui.Colors.p.dark)
         return l
     }
 

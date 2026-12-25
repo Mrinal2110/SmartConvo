@@ -13,8 +13,8 @@ Private files stay on the phone. Direction (owner, 23 December): "The motive and
 - Nothing goes to GitHub's `main` or live until Bru has said yes.
 - Change only what was asked, and say plainly what was removed.
 - Files that aren't posted are never on the server and never visible to others. Crash reports carry no file names or contents.
-- US first, India later. 18 and over only. Not on Google Play yet.
-- Bru is the only user. Invite nobody until the US rules are live.
+- US first. Friends in India can join; a launch there comes later. 18 and over only. Not on Google Play yet.
+- Bru is the only user. Invite nobody until the policies are filled in and a lawyer has read them.
 - Bru compares the final app with the 0.9.95 designs, so those files stay unchanged.
 - No generative AI. Free tiers and scale-to-zero. Real people's documents are never committed.
 
@@ -35,17 +35,32 @@ server and the app, start the server first. A push never puts anything live.
 
 The older Google project, `dore-2b071`, holds only test data. Leave it alone until Bru has tried the new app on a phone.
 
+## Released on 25 December, afternoon, with little testing
+
+Bru asked for this release to go out without more tests and tests it from another account. It holds the US rules, the admin
+panel by topic with posting-only people, the version 15 layout, the backgrounds, "whoever reports somebody stops seeing them",
+and no more city, state or mobile number.
+
+Not tested, so look here first if something is wrong:
+
+- The parts passed their own tests, but not all together after the last join. The app build didn't open on a test phone first.
+- `test_api.py::test_a_new_install_id_does_not_reset_the_limit` failed once on the backgrounds branch. Nobody has looked into it;
+  the computer was busy at the time.
+- `CommunityShotTest.f05MySpace` failed once on the backgrounds branch, not looked into.
+- Moving (MP4) backgrounds have never been played in the app. Nothing was tried on a real phone.
+- For the next release leave `try_first` and `tests` on in the two workflows, and run "App on a test phone" once.
+
 ## In progress
 
 | Work | State |
 |---|---|
-| Version 15 layout | Designed. Being built for the next release |
-| US rules: age check, agreeing to terms, blocking, reporting, takedowns | Server and app screens written, not finished or released |
-| folenzo.com | Waits for its DNS records. When it opens, set `PUBLIC_URL=https://folenzo.com` in `cloud/project.env` and run all four workflows |
-| Privacy page | Still has blanks for a name, an email and a phone number |
+| Automatic deletion of old removal requests | Bru runs `cloud/deploy/setup-gcp.sh` once more in Cloud Shell |
+| Policies | Four blanks to fill in the admin panel under Policies |
+| folenzo.com | Waits for its DNS records. When it opens, set `PUBLIC_URL=https://folenzo.com` in `cloud/project.env`, apply the public paths for `/privacy`, `/terms`, `/delete-account`, `/remove-content` and `/child-safety`, and run all four workflows |
+| This repository | Public until Bru has a full copy; then Bru makes it private. Private builds count against GitHub's free minutes |
 
-Unfinished work belongs on a branch of its own, never on `main`. Older branches that start with `claude/` and are 0 commits
-ahead of `main` are finished.
+Unfinished work belongs on a branch of its own, never on `main`. Branches that start with `claude/` and are 0 commits ahead of
+`main` are finished.
 
 ## Open questions for Bru
 
@@ -55,7 +70,7 @@ ahead of `main` are finished.
 
 ## Decided about the product
 
-`docs/DECISIONS.md` has the decisions up to 0.9.96. Since then, for the next versions:
+`docs/DECISIONS.md` has the decisions up to 0.9.96. Since then:
 
 - My Space is a private locker: Files, Code pins, Bookmarks. No tags, no rename. Rows say Private or Posted.
 - Home shows the hashtags a person follows, at least 7 at sign-up. #CodePin and #Article are normal hashtags.

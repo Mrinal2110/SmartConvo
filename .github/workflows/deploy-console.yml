@@ -10,6 +10,10 @@ on:
         description: "Also deploy the web console (Firebase Hosting). Off = API only."
         type: boolean
         default: true
+      tests:
+        description: "Run the panel's tests first. Leave on; off only when the owner says so"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -33,7 +37,7 @@ jobs:
         run: |
           export VITE_PROJECT="$(source ../cloud/project.env && echo "$PROJECT_ID")"
           npm ci --no-audit --no-fund
-          npm test
+          if [ "${{ inputs.tests }}" = true ]; then npm test; fi
           npm run build
       - uses: ./.github/actions/cloud
       - name: Build and push the image

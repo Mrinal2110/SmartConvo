@@ -166,6 +166,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     val haptics = LocalHapticFeedback.current
 
     Box(Modifier.fillMaxSize()) {
+        CommunitiesEntry.SpaceBehind(Modifier.fillMaxSize())
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 40.dp + LocalDockSpace.current)) {
             item {
                 // The shared place bar: Search (files only) and Profile at the same spot as on Community.
@@ -241,7 +242,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                 if (c.isNotEmpty()) { item(key = "g:Bookmarks") { SpaceHead("Bookmarks", rowMotion().padding(top = 28.dp, bottom = 8.dp)) }; bookmarks(c) }
                 if (q.isNotEmpty() && a.isEmpty() && b.isEmpty() && c.isEmpty()) item(key = "nothing") { SpaceNote("Nothing in My Space matches \u201C$q\u201D.", rowMotion().padding(top = 28.dp)) }
             } else {
-                if (CommunitiesEntry.ENABLED) item(key = "note") { Text(if (chosen == 2) "Other people's. A deleted one stays 24 hours." else "Private until you post them.", fontSize = 12.ds, lineHeight = 16.ds, color = Muted, modifier = rowMotion().padding(top = 28.dp, bottom = 10.dp)) }
+                if (CommunitiesEntry.ENABLED) item(key = "note") { Text(if (chosen == 2) "Other people's. A deleted one stays 24 hours." else "Private until you post them.", fontSize = 12.ds, lineHeight = 16.ds, color = Muted, modifier = rowMotion().padding(top = 28.dp, bottom = 10.dp).onPaper()) }
                 if (chosen == 2) {
                     if (saved.isEmpty()) item(key = "none") { SpaceNote("Tap the bookmark on any post and it shows here.", rowMotion()) } else bookmarks(saved)
                 } else {
@@ -315,7 +316,7 @@ internal fun hoursLeft(left: Long): String { val hours = ((left + 3_599_999) / 3
 
 /** What a tab says when it has nothing to show. */
 @Composable
-private fun SpaceNote(text: String, modifier: Modifier = Modifier) = Text(text, color = Muted, fontSize = 14.ds, lineHeight = 20.ds, modifier = modifier)
+private fun SpaceNote(text: String, modifier: Modifier = Modifier) = Text(text, color = Muted, fontSize = 14.ds, lineHeight = 20.ds, modifier = modifier.onPaper())
 
 private val SPACE_TABS = listOf("Files", "Code pins", "Bookmarks")
 
@@ -343,11 +344,19 @@ private fun SpaceTabs(counts: List<Int>, chosen: Int, leaving: Boolean, modifier
     }
 }
 
+/** The page's own color behind loose words, soft at the edges, so they stay readable over a background from the panel. */
+private fun Modifier.onPaper() = drawBehind {
+    for (k in 3 downTo 0) {
+        val out = (2 + k * 4).dp.toPx()
+        drawRoundRect(Bg.copy(alpha = 0.34f), androidx.compose.ui.geometry.Offset(-out, -out), androidx.compose.ui.geometry.Size(size.width + 2 * out, size.height + 2 * out), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx() + out))
+    }
+}
+
 /** A heading over a part of the list. */
 @Composable
 private fun SpaceHead(text: String, modifier: Modifier = Modifier, count: Int = 0) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(text, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, lineHeight = 20.ds, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
+        Text(text, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, lineHeight = 20.ds, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).onPaper().semantics { heading() })
         if (count > 0) Rolling(count, androidx.compose.ui.text.TextStyle(fontFamily = Sans, fontSize = 13.ds, color = Muted), Modifier.padding(start = 8.dp), key = "head:$text", text = { "$it" })
     }
 }

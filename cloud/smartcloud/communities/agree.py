@@ -21,7 +21,7 @@ from .api import Caller, _fs, _iso, _now, caller
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
 # Works before anything was agreed: saying it, asking whether it was said, the app's look, updates, and leaving.
-FREE = {"GET /me/agree", "PUT /me/agree", "DELETE /me", "DELETE /me/push-token", "GET /app/look", "GET /app/latest"}
+FREE = {"GET /me/agree", "PUT /me/agree", "DELETE /me", "DELETE /me/push-token", "GET /app/look", "GET /app/backgrounds/{bid}/{theme}", "GET /app/latest"}
 
 _known: set[str] = set()  # accounts seen to have agreed; an agreement is never taken back, only erased with the account
 _lock = threading.Lock()

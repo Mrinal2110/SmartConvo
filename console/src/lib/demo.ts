@@ -1,6 +1,7 @@
 import { FIRST_ICONS } from "./postIcons";
+import { BACK_ICONS } from "./backIcons";
 import { FIRST as BRAND } from "./brand";
-import type { Alarm, AuditEntry, Capacity, Community, Group, Installs, Match, OfficialPost, Person, Publication, RemovalRequest, ReportItem, Settings, Speed, TickRow, UserRow, WaitingFile } from "./types";
+import type { Alarm, AuditEntry, Capacity, Community, Group, Installs, Match, OfficialPost, Person, Publication, RemovalRequest, ReportItem, Settings, Speed, TickRow, Uploaded, UserRow, WaitingFile } from "./types";
 
 // A made-up server in the browser, for working on the panel without a real one (npm run dev with VITE_DEMO=1).
 // It remembers changes until the page is reloaded. ?as=moderator and ?as=writer show what they see.
@@ -202,6 +203,11 @@ const audit: Log[] = [
 ];
 const log = (...a: Parameters<typeof entry>) => audit.unshift(entry(...a));
 
+const BACKS: Settings["backgrounds"] = {
+  you_on: true, you_moves: true, you_count: 160, you_size: 20, you_ink: 22, you_icons: BACK_ICONS.map((x) => x[0]).join(","), you_beam: true, you_speed: 100, you_push: 100, you_tint: "ink", you_hex: "#F5B83D",
+  globe_on: true, globe_moves: true, globe_size: 41, globe_dots: 3800, globe_stars: 300, globe_ink: 72, globe_spin: 100, globe_beams: 3, globe_speed: 100, globe_tint: "ink", globe_hex: "#F5B83D",
+  you_pic: "", you_fade: 25, globe_pic: "", globe_fade: 25, space_on: false, space_moves: true, space_pic: "", space_fade: 25,
+};
 const settings: Settings = {
   moderation: { auto_hide_reports: 5, new_account_days: 30, strict_after_strikes: 2, communities_total: 3,
     limits_new: { publication: 100, note: 10, comment: 20, report: 10 }, limits_old: { publication: 300, note: 30, comment: 60, report: 30 } },
@@ -212,6 +218,7 @@ const settings: Settings = {
   files: { expand_in_space: true, show_opened: true, show_keywords: true, show_top_word: true, show_picture_text: true },
   chat: { text_sp: 14, spotlight: true, source_line: true },
   access: { preview_posts: 20 },
+  backgrounds: BACKS, backgrounds_first: BACKS,
   brand: { ...BRAND, old_name: BRAND.name, old_view: BRAND.view, old_path: BRAND.path, old_word_view: BRAND.word_view, old_word_path: BRAND.word_path },
   legal: { privacy: "# Your own files\nFiles you add to My Space stay on your phone.", terms: "# Using {name}\nUse it lawfully and be kind to other people.", company: "", contact_email: "", law_state: "", effective: "" },
   bounds: { auto_hide_reports: [2, 100], new_account_days: [0, 365], strict_after_strikes: [1, 50], limit: [0, 1000],
@@ -220,12 +227,15 @@ const settings: Settings = {
     corner_dp: [0, 40], desc_lines: [0, 12], card_min_dp: [0, 600], fx_particles: [0, 30], fx_speed: [50, 200], icons_every_ms: [600, 10000], name_hold_s: [3, 60],
     type_lps: [10, 120], type_max_ms: [500, 5000], plane_ms: [300, 3000], plane_close_ms: [0, 3000], hide_btn_ms: [500, 10000],
     row_delay_ms: [0, 120], details_ms: [150, 700], delete_hold_ms: [1000, 3000], tag_drift_s: [6, 30], text_sp: [12, 18],
+    you_count: [20, 200], you_size: [12, 32], you_ink: [8, 35], you_speed: [40, 200], you_push: [0, 200], globe_size: [25, 48], globe_dots: [1500, 5000],
+    globe_stars: [0, 500], globe_ink: [30, 85], globe_spin: [0, 300], globe_beams: [0, 6], globe_speed: [40, 200], you_fade: [5, 40], globe_fade: [5, 40], space_fade: [5, 40],
     headline_sp: [16, 28], communities_total: [1, 100], preview_posts: [10, 30] },
   editable: true,
   info: { usage_retention_days: 90, audit_retention_days: 365, removed_hold_days: 30, ga4_forwarding: true, ga4_platforms: ["windows"], platforms: ["android", "ios", "windows"], appcheck_mode: "enforce" },
 };
 
 
+const uploads: (Partial<Uploaded> & { id: string; name: string })[] = [];
 let staff = [
   { uid: "d00e5a11b2c3", email: "owner@example.com", role: "admin", active: true, granted_at: iso(30), granted_by: "cli", revoked_at: null },
   { uid: "9e1f22aa33", email: "moderator@example.com", role: "moderator", active: true, granted_at: iso(4), granted_by: "d00e5a11", revoked_at: null },
@@ -321,6 +331,7 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     case "speed": return json(speed(live, Number(q.get("days"))));
     case "installs": return json(installs(Number(q.get("days"))));
     case "settings": return json({ ...settings, editable: !mod });
+    case "backgrounds": return json({ items: uploads.filter((x) => x.light && x.dark).reverse() });
     case "staff": return json({ items: staff });
     case "official": return at[1] === "publications" ? page(sent) : json({ items: communities.filter((c) => c.owner === "folenzo-" && c.status !== "removed").sort((a, b) => a.name.localeCompare(b.name)), me: mod ? null : { name: "Demo Admin", username: "demo.admin" } });
     case "publications": return json({ kind: "text", title: "Sample", text: "Read chapters 3 and 4. Solve exercise 4.2." });
@@ -403,6 +414,12 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
       if (x.remove_uids) g.uids = g.uids.filter((u) => !x.remove_uids!.includes(u));
       if (x.community !== undefined) { g.community = x.community; if (!x.community) users.filter((u) => g.uids.includes(u.uid)).forEach((u) => { u.access = false; }); }
     }));
+  }
+  if (at[0] === "backgrounds") {
+    if (method === "POST") { const id = crypto.randomUUID().replaceAll("-", "").slice(0, 20); uploads.push({ id, name: (b as { name: string }).name, at: iso(0) }); return json({ id }); }
+    const data = b as ArrayBuffer, x = uploads.find((u) => u.id === at[1])!, film = new TextDecoder().decode(data.slice(4, 8)) === "ftyp";
+    x.kind = film ? "moving" : "still"; x[at[2] as "light"] = { url: URL.createObjectURL(new Blob([data], { type: film ? "video/mp4" : "" })), wide: 1440, high: 3200, size: data.byteLength };
+    return json({ ok: true, ready: !!(x.light && x.dark), kind: x.kind });
   }
   if (p === "/settings") {
     const { reason, ...sections } = b as Partial<Settings> & { reason?: string };

@@ -935,3 +935,23 @@ def test_bring_fetches_only_from_the_listed_sites():
                     "https://localhost/a", "file:///etc/passwd", "https://[bad/a", ""):
             assert _bring(c, bad) is None, bad
         assert not asked
+
+
+def test_the_two_backgrounds_change_and_the_originals_stay(w):
+    from smartcloud.communities import config
+    first = config.DEFAULTS["backgrounds"]
+    assert w["user"].c("GET", "/app/look").json()["backgrounds"] == first
+    assert w["mod"].put("/settings", {"backgrounds": {"you_count": 80}}).status_code == 403
+    for bad in ({"you_count": 201}, {"you_ink": 60}, {"globe_beams": 7}, {"globe_size": 10}, {"you_icons": ""}, {"you_icons": "nothing"}):
+        assert w["boss"].put("/settings", {"backgrounds": bad}).status_code == 422, bad
+    new = {**first, "you_count": 80, "you_icons": "leaf,star,x", "you_tint": "colour", "you_hex": "#33aa66", "globe_on": False}
+    try:
+        assert w["boss"].put("/settings", {"backgrounds": new}).status_code == 200
+        look = w["user"].c("GET", "/app/look").json()["backgrounds"]
+        assert look == {**new, "you_icons": "star,leaf", "you_hex": "#33AA66"}
+        s = w["mod"].get("/settings").json()
+        assert s["backgrounds"] == look and s["backgrounds_first"] == first
+        assert w["boss"].put("/settings", {"backgrounds": s["backgrounds_first"]}).status_code == 200
+    finally:
+        config.invalidate()
+    assert w["user"].c("GET", "/app/look").json()["backgrounds"] == first

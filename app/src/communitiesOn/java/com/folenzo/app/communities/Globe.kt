@@ -31,12 +31,8 @@ import kotlinx.coroutines.withContext
  * It turns slowly, scrolling turns it faster, a tap calls the nearest beam and a double tap calls it fast.
  */
 
-private const val BEAMS = 3
 private const val SPEED = 1.2f
 private const val ORBIT = 12f
-private const val DOTS = 3800
-private const val STARS = 300
-private const val INK = 0.72f
 private const val LOW = 0.2f
 private const val LONG = 88
 private const val CELL = 6
@@ -45,7 +41,9 @@ private val ST = sin(0.22f)
 private const val TWO_PI = (2 * PI).toFloat()
 private const val LEVELS = 16
 
-internal class Globe : Living() {
+/** What the panel can change is in [GlobeLook]. */
+internal class Globe(val look: GlobeLook = GlobeLook()) : Living() {
+    private val strength = look.ink / 100f
     private class Star(var a: Float, val q: Float, val u: Float, val k: Float, val v: Float, val p: Float, val w: Float, val o: Float, val kind: Int, val s: Float, val x: Float = 0f, val y: Float = 0f)
     private class Beam(var th: Float, val v: Float, var p: Float) {
         var ph = 0f; var off = 0f; var to: FloatArray? = null; var fast = false
@@ -59,7 +57,7 @@ internal class Globe : Living() {
     private var cx = 0f; private var cy = 0f; private var gr = 0f
     private var land = FloatArray(0) // x, y, z of each dot
     private var halo = emptyList<Star>(); private var far = emptyList<Star>()
-    private val beams = List(BEAMS) { Beam(it * 2.1f + rnd.nextFloat() * TWO_PI, (0.45f + rnd.nextFloat() * 0.35f) * (if (it % 2 == 1) -1 else 1), rnd.nextFloat() * TWO_PI) }
+    private val beams = List(look.beams) { Beam(it * 2.1f + rnd.nextFloat() * TWO_PI, (0.45f + rnd.nextFloat() * 0.35f) * (if (it % 2 == 1) -1 else 1), rnd.nextFloat() * TWO_PI) }
     private val rings = ArrayList<Ring>()
     private var time = 0f; private var rot = -1.36f; private var vel = 0f; private var sR = sin(rot); private var cR = cos(rot)
     private var shade = FloatArray(0); private var sw = 0; private var sh = 0; private var shadeOf: List<Hush.Box>? = null
@@ -69,11 +67,11 @@ internal class Globe : Living() {
     suspend fun fill(px: IntSize, u: Float) {
         if (land.isEmpty()) land = withContext(Dispatchers.Default) { lay() }
         wide = px.width / u; high = px.height / u
-        cx = wide / 2; cy = (high + above) / 2 - above; gr = minOf(wide, high) * 0.41f // the middle of the screen, not of the page
+        cx = wide / 2; cy = (high + above) / 2 - above; gr = minOf(wide, high) * look.size / 100f // the middle of the screen, not of the page
         sw = ceil(wide / CELL).toInt() + 1; sh = ceil(high / CELL).toInt() + 1; shade = FloatArray(sw * sh) { 1f }; shadeOf = null
-        halo = List(STARS) { i -> val t = rnd.nextFloat() * 2 - 1
+        halo = List(look.stars) { i -> val t = rnd.nextFloat() * 2 - 1
             Star(rnd.nextFloat() * TWO_PI, sqrt(1 - t * t), t, 1.04f + rnd.nextFloat().pow(1.7f) * 0.95f, 0.05f + rnd.nextFloat() * 0.06f, rnd.nextFloat() * TWO_PI, 0.7f + rnd.nextFloat() * 1.6f, 0.35f + rnd.nextFloat() * 0.65f, if (i % 11 == 0) 2 else if (i % 4 == 0) 1 else 0, 0.9f + rnd.nextFloat() * 0.9f) }
-        far = List(STARS / 4) { Star(0f, 0f, 0f, 0f, 0f, rnd.nextFloat() * TWO_PI, 0.4f + rnd.nextFloat(), 0.2f + rnd.nextFloat() * 0.35f, 0, 0.8f + rnd.nextFloat() * 0.7f, rnd.nextFloat() * wide, rnd.nextFloat() * high) }
+        far = List(look.stars / 4) { Star(0f, 0f, 0f, 0f, 0f, rnd.nextFloat() * TWO_PI, 0.4f + rnd.nextFloat(), 0.2f + rnd.nextFloat() * 0.35f, 0, 0.8f + rnd.nextFloat() * 0.7f, rnd.nextFloat() * wide, rnd.nextFloat() * high) }
         beams.forEach { it.n = 0; it.head = -1 }; rings.clear()
         if (starsAt != u) { stars = arrayOf(null, starPicture(12, u, false), starPicture(18, u, true)); starsAt = u }
         glow = null
@@ -88,8 +86,8 @@ internal class Globe : Living() {
             return map[i shr 3].toInt() and (128 shr (i and 7)) != 0
         }
         val out = ArrayList<Float>(); val turn = PI * (3 - sqrt(5.0))
-        for (i in 0 until DOTS) {
-            val y = 1 - i / (DOTS - 1.0) * 2; val q = sqrt((1 - y * y).coerceAtLeast(0.0)); val lon = (turn * i + PI) % (2 * PI) - PI
+        for (i in 0 until look.dots) {
+            val y = 1 - i / (look.dots - 1.0) * 2; val q = sqrt((1 - y * y).coerceAtLeast(0.0)); val lon = (turn * i + PI) % (2 * PI) - PI
             if (isLand(Math.toDegrees(asin(y)), Math.toDegrees(lon))) { out += (sin(lon) * q).toFloat(); out += -y.toFloat(); out += (cos(lon) * q).toFloat() }
         }
         return out.toFloatArray()
@@ -109,14 +107,14 @@ internal class Globe : Living() {
 
     override fun step() {
         if (gr <= 0) return
-        time += STEP; rot = turnIn(rot + 0.18f * STEP + vel); val hv = vel * 0.5f; vel = if (abs(vel) < 1e-5f) 0f else vel * 0.92f; sR = sin(rot); cR = cos(rot)
-        for (s in halo) s.a += s.v * STEP + hv
+        time += STEP; rot = turnIn(rot + 0.18f * look.spin * STEP + vel); val hv = vel * 0.5f; vel = if (abs(vel) < 1e-5f) 0f else vel * 0.92f; sR = sin(rot); cR = cos(rot)
+        for (s in halo) s.a += s.v * look.spin * STEP + hv
         beams.forEachIndexed { i, b ->
-            b.p += STEP * 0.65f * SPEED; val want = sin(b.p + i * 1.4f) * 1.15f; val to = b.to
+            b.p += STEP * 0.65f * SPEED * look.speed; val want = sin(b.p + i * 1.4f) * 1.15f; val to = b.to
             if (to != null) {
                 val t = turnIn(to[0] - b.th); val f = to[1] - b.ph; val k = (if (b.fast) 5.4f else 2.6f) * STEP
                 b.th += t * k; b.ph += f * k; b.off = b.ph - want; if (abs(t) < 0.04f && abs(f) < 0.04f) { b.to = null; b.fast = false }
-            } else { b.th += b.v * SPEED * STEP; b.off *= 0.985f; b.ph = want + b.off } // glides back to its own path
+            } else { b.th += b.v * SPEED * look.speed * STEP; b.off *= 0.985f; b.ph = want + b.off } // glides back to its own path
             val c = cos(b.ph); val x = sin(b.th) * c; val y = -sin(b.ph); val z = cos(b.th) * c; val r = gr + ORBIT; val zz = z * cR - x * sR
             b.add(cx + (x * cR + z * sR) * r, cy + (y * CT + zz * ST) * r, zz * CT - y * ST)
         }
@@ -131,7 +129,7 @@ internal class Globe : Living() {
         rings += Ring(x, y, 4f, if (fast) 34f else 24f, 0.75f)
         val r = gr + ORBIT; var nx = (x - cx) / r; var ny = (y - cy) / r; val l = hypot(nx, ny); if (l > 1) { nx /= l; ny /= l }
         val nz = sqrt((1 - nx * nx - ny * ny).coerceAtLeast(0f)); val yy = ny * CT - nz * ST; val z = ny * ST + nz * CT
-        val b = beams.minBy { if (it.n == 0) 1e9f else hypot(it.x[it.head] - x, it.y[it.head] - y) }
+        val b = beams.minByOrNull { if (it.n == 0) 1e9f else hypot(it.x[it.head] - x, it.y[it.head] - y) } ?: return
         b.to = floatArrayOf(atan2(nx * cR - z * sR, nx * sR + z * cR), asin((-yy).coerceIn(-1f, 1f)).coerceIn(-1.35f, 1.35f)); b.fast = fast
     }
 
@@ -157,17 +155,17 @@ internal class Globe : Living() {
 
     private fun alpha(ink: Int, a: Float) = (ink and 0xFFFFFF) or ((a.coerceIn(0f, 1f) * 255).roundToInt() shl 24)
     private fun still(ink: Int, dark: Boolean) {
-        val k = INK * if (dark) 0.87f else 0.42f; val r = gr * 1.95f; val from = 0.9f / 1.95f
+        val k = strength * if (dark) 0.87f else 0.42f; val r = gr * 1.95f; val from = 0.9f / 1.95f
         val at = floatArrayOf(0f, 0.09f, 0.16f, 0.3f, 0.5f, 0.75f, 1f); val a = floatArrayOf(0.2f, 0.2f, 0.13f, 0.075f, 0.034f, 0.01f, 0f)
         glow = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply { shader = RadialGradient(cx, cy, r, IntArray(7) { alpha(ink, a[it] * k) }, FloatArray(7) { from + at[it] * (1 - from) }, Shader.TileMode.CLAMP) }
         val b = if (dark) intArrayOf(0xFF2E2E2E.toInt(), 0xFF1F1F1F.toInt(), 0xFF151515.toInt()) else intArrayOf(0xFFFFFFFF.toInt(), 0xFFF4F4F5.toInt(), 0xFFE6E6E9.toInt())
-        ball = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply { shader = RadialGradient(cx + gr * 0.18f, cy - gr * 0.18f, gr * 1.26f, IntArray(3) { alpha(b[it], INK) }, floatArrayOf(0.08f, 0.62f, 1f), Shader.TileMode.CLAMP) }
+        ball = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply { shader = RadialGradient(cx + gr * 0.18f, cy - gr * 0.18f, gr * 1.26f, IntArray(3) { alpha(b[it], strength) }, floatArrayOf(0.08f, 0.62f, 1f), Shader.TileMode.CLAMP) }
         round.reset(); round.addCircle(cx, cy, gr, android.graphics.Path.Direction.CW)
     }
 
     private fun star(c: android.graphics.Canvas, s: Star, x: Float, y: Float, a: Float) {
         if (a < 0.02f) return
-        pen.alpha = (a.coerceAtMost(1f) * INK * 255).toInt(); val pic = stars[s.kind]
+        pen.alpha = (a.coerceAtMost(1f) * strength * 255).toInt(); val pic = stars[s.kind]
         if (pic != null) { val n = (if (s.kind == 2) 18 else 12) * (0.75f + s.s * 0.25f); to.set(x - n / 2, y - n / 2, x + n / 2, y + n / 2); c.drawBitmap(pic, null, to, pen) }
         else { val h = s.s / 2; c.drawRect(x - h, y - h, x + h, y + h, pen) }
     }
@@ -180,11 +178,11 @@ internal class Globe : Living() {
                 if ((b.z[p] + b.z[q] >= 0) != front) continue
                 if (!front && hypot(b.x[q] - cx, b.y[q] - cy) < gr) continue // hidden by the globe
                 val f = i / n.toFloat()
-                pen.alpha = (255 * INK * (if (front) 0.08f + f * 0.62f else 0.03f + f * 0.2f) * dim(b.x[q], b.y[q])).toInt(); pen.strokeWidth = if (front) 0.6f + f * 1.15f else 0.5f + f * 0.65f
+                pen.alpha = (255 * strength * (if (front) 0.08f + f * 0.62f else 0.03f + f * 0.2f) * dim(b.x[q], b.y[q])).toInt(); pen.strokeWidth = if (front) 0.6f + f * 1.15f else 0.5f + f * 0.65f
                 c.drawLine(b.x[p], b.y[p], b.x[q], b.y[q], pen)
             }
             val h = b.head
-            if (front && b.z[h] >= 0) { pen.alpha = (255 * INK * 0.85f * dim(b.x[h], b.y[h])).toInt(); c.drawCircle(b.x[h], b.y[h], 1.8f, pen) }
+            if (front && b.z[h] >= 0) { pen.alpha = (255 * strength * 0.85f * dim(b.x[h], b.y[h])).toInt(); c.drawCircle(b.x[h], b.y[h], 1.8f, pen) }
         }
     }
 
@@ -202,7 +200,7 @@ internal class Globe : Living() {
         trails(c, false)
         // The thin edge, in short pieces so it too is quieter behind words.
         pen.style = Paint.Style.STROKE; pen.strokeWidth = 1.25f; to.set(cx - gr + 0.5f, cy - gr + 0.5f, cx + gr - 0.5f, cy + gr - 0.5f)
-        for (i in 0 until 72) { val m = (i + 0.5f) * PI.toFloat() / 36; pen.alpha = (255 * INK * 0.16f * dim(cx + cos(m) * gr, cy + sin(m) * gr)).toInt(); c.drawArc(to, i * 5f, 5f, false, pen) }
+        for (i in 0 until 72) { val m = (i + 0.5f) * PI.toFloat() / 36; pen.alpha = (255 * strength * 0.16f * dim(cx + cos(m) * gr, cy + sin(m) * gr)).toInt(); c.drawArc(to, i * 5f, 5f, false, pen) }
         // The land: dots of the same size and strength go to the screen together.
         many.fill(0); val strong = if (dark) 0.62f else 0.58f; var i = 0
         while (i < land.size) {
@@ -215,18 +213,18 @@ internal class Globe : Living() {
             }
             i += 3
         }
-        for (k in many.indices) if (many[k] > 0) { dots.color = alpha(ink, INK * maxOf(0.012f, (k % LEVELS) * 0.66f / (LEVELS - 1))); dots.strokeWidth = 1.15f + (k / LEVELS) * 0.17f; c.drawPoints(heap[k], 0, many[k], dots) }
+        for (k in many.indices) if (many[k] > 0) { dots.color = alpha(ink, strength * maxOf(0.012f, (k % LEVELS) * 0.66f / (LEVELS - 1))); dots.strokeWidth = 1.15f + (k / LEVELS) * 0.17f; c.drawPoints(heap[k], 0, many[k], dots) }
         pen.style = Paint.Style.FILL; trails(c, true)
         pen.style = Paint.Style.STROKE; pen.strokeWidth = 1f
-        for (r in rings) { pen.alpha = (255 * INK * r.o).toInt(); c.drawCircle(r.x, r.y, r.r, pen) }
+        for (r in rings) { pen.alpha = (255 * strength * r.o).toInt(); c.drawCircle(r.x, r.y, r.r, pen) }
     }
 }
 
 /** The globe behind the Community page. */
 @Composable
 internal fun GlobeBehind(globe: Globe, scroll: ScrollState, hush: Hush, awake: () -> Boolean, modifier: Modifier = Modifier) {
-    val ink = TextHi.toArgb(); val dark = Colors.p.dark
-    Behind(globe, scroll, hush, awake, modifier, sized = { s, u -> globe.fill(s, u) }) { c, _, words, _, _ -> globe.draw(c, ink, dark, words) }
+    val ink = globe.look.hex ?: TextHi.toArgb(); val dark = Colors.p.dark
+    Behind(globe, scroll, hush, awake, globe.look.moves, modifier, sized = { s, u -> globe.fill(s, u) }) { c, _, words, _, _ -> globe.draw(c, ink, dark, words) }
 }
 
 /** Land and sea, 240 squares across and 120 down, one bit each. Cut from Natural Earth (public domain), taken from world-atlas 2.0.2 (ISC). */

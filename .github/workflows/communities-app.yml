@@ -16,6 +16,10 @@ on:
         description: "Offer this build in Settings > Check for updates to every signed-in tester (off = GitHub pre-release only)"
         type: boolean
         default: true
+      try_first:
+        description: "Open the build on a test phone before it is offered. Leave on; off only when the owner says so"
+        type: boolean
+        default: true
 
 jobs:
   build:
@@ -79,11 +83,13 @@ jobs:
           "$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify --print-certs "$apk" | grep -i "SHA-256" || true
           mkdir -p out && cp "$apk" out/folenzo-test.apk
       - name: Enable KVM (smoke test)
+        if: inputs.try_first
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Same build for the emulator (x86_64; same code, same shrinking)
+        if: inputs.try_first
         env:
           KEYSTORE_B64: ${{ secrets.DORE_KEYSTORE_B64 }}
           FOLENZO_KEYSTORE_PASSWORD: ${{ secrets.DORE_KEYSTORE_PASSWORD }}
@@ -95,6 +101,7 @@ jobs:
           ./gradlew ":app:$task" "${props[@]}" -Pfolenzo.installCode=plain -Pfolenzo.abis=x86_64
           cp "$(ls app/build/outputs/apk/$BUILD_TYPE/*.apk | head -1)" smoke.apk
       - name: Smoke test on an emulator (opens, survives 30 s, no crash) before anyone is offered the build
+        if: inputs.try_first
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34

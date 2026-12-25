@@ -65,6 +65,7 @@ WHILE_OPEN = {
 }
 # They change only the caller's own list, or show what is on a person's public page.
 OWN_SIDE = {
+    "GET /app/backgrounds/{bid}/{theme}",  # the background in use, the same for everybody (test_backgrounds.py)
     "DELETE /communities/{cid}/follow", "DELETE /publications/{pid}/save", "POST /publications/{pid}/upload-error",
     "DELETE /me/followers/{username}", "DELETE /people/{username}/follow", "PUT /people/{username}/follow", "DELETE /people/{username}/friend",
     "PUT /people/{username}/block", "DELETE /people/{username}/block",

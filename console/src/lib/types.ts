@@ -187,6 +187,20 @@ export type RemovalRequest = {
   created_at: string; due_at: string | null; publication_id: string | null; post_title: string | null; post_status: string | null;
 };
 
+/** What lives behind Profile (you), Community (globe) and My Space (space). Speeds and push: 100 is as designed. [_pic]: the id of an
+ *  uploaded one that stands there, "" = the original; My Space has none. [_fade]: how strong an uploaded one is. */
+export type Backgrounds = {
+  you_on: boolean; you_moves: boolean; you_count: number; you_size: number; you_ink: number; you_icons: string;
+  you_beam: boolean; you_speed: number; you_push: number; you_tint: "ink" | "colour"; you_hex: string;
+  globe_on: boolean; globe_moves: boolean; globe_size: number; globe_dots: number; globe_stars: number; globe_ink: number;
+  globe_spin: number; globe_beams: number; globe_speed: number; globe_tint: "ink" | "colour"; globe_hex: string;
+  you_pic: string; you_fade: number; globe_pic: string; globe_fade: number; space_on: boolean; space_moves: boolean; space_pic: string; space_fade: number;
+};
+
+type BackFile = { url: string; wide: number; high: number; size: number };
+/** A background an admin uploaded. It is kept for good. */
+export type Uploaded = { id: string; name: string; kind: "still" | "moving"; at: string; light: BackFile; dark: BackFile };
+
 export type Settings = {
   moderation: {
     auto_hide_reports: number; new_account_days: number; strict_after_strikes: number; communities_total: number;
@@ -202,6 +216,9 @@ export type Settings = {
   /** Read before signing in and in Settings. A line starting with "# " is a heading. */
   /** The two texts, and the blanks they share: "{company}" in a text is what company says here. */
   legal: { privacy: string; terms: string; company: string; contact_email: string; law_state: string; effective: string };
+  backgrounds: Backgrounds;
+  /** Bru's originals, which never change. */
+  backgrounds_first: Backgrounds;
   /** old_: the ones before, for Go back. */
   brand: Brand & { [K in keyof Brand as `old_${K}`]: string };
   bounds: Record<string, [number, number]>;

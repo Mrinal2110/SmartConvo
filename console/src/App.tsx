@@ -14,6 +14,7 @@ import { menuFor, MOVED } from "./lib/menu";
 import { type Look, savedLook, setLook } from "./lib/theme";
 import type { Me } from "./lib/types";
 import { CapDrawer, Caps, Crowd, Speed } from "./pages/Capacity";
+import { type BackDraft, BackgroundsPage } from "./pages/Backgrounds";
 import { type BrandDraft, BrandPage } from "./pages/Brand";
 import { Codes } from "./pages/Codes";
 import { Communities, CommunityDrawer } from "./pages/Communities";
@@ -193,12 +194,13 @@ function Shell({ me, admin, writing, setWriting, write }: { me: Me; admin: boole
   const [draft, setDraft] = useState<Draft>({});
   const [policy, setPolicy] = useState<PolicyDraft>({});
   const [brand, setBrandDraft] = useState<BrandDraft>({});
+  const [backs, setBacks] = useState<BackDraft>({});
   const [picked, setPicked] = useState<string[]>([]);
   const things = useWaiting().items, waiting = things.length;
   const changes = Object.keys(draft).length;
   const count: globalThis.Record<string, number> = { waiting, ticks: things.filter((w) => w.kind === "tick").length };
   for (const k of Object.keys(draft)) if (BY_KEY[k]) count[BY_KEY[k].page] = (count[BY_KEY[k].page] ?? 0) + 1;
-  const unsaved = changes > 0 || started(writing) || Object.values(policy).some((v) => v !== undefined) || Object.keys(brand).length > 0;
+  const unsaved = changes > 0 || started(writing) || Object.values(policy).some((v) => v !== undefined) || Object.keys(brand).length > 0 || Object.keys(backs).length > 0;
   useEffect(() => { document.title = `${page.name} · ${app()} admin panel`; }, [page.name, called]);
   useEffect(() => {
     setMenu(false);
@@ -260,6 +262,7 @@ function Shell({ me, admin, writing, setWriting, write }: { me: Me; admin: boole
           {SETTINGS[page.id] && <Controls page={page.id} {...SETTINGS[page.id]!} draft={draft} setDraft={setDraft} at={mark} />}
           {page.id === "kept" && <Kept />}
           {page.id === "brand" && <BrandPage draft={brand} setDraft={setBrandDraft} />}
+          {page.id === "backgrounds" && <BackgroundsPage draft={backs} setDraft={setBacks} />}
           {page.id === "policies" && <Policies draft={policy} setDraft={setPolicy} />}
           {page.id === "record" && <Record />}
           {page.id === "team" && <Staff />}

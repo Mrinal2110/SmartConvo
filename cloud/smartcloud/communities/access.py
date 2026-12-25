@@ -170,7 +170,7 @@ OPEN = {
     "GET /me/profile", "PATCH /me/profile", "POST /me/profile", "PUT /me/profile", "GET /usernames/{username}",
     "GET /me/details", "PUT /me/details", "GET /me/agree", "PUT /me/agree", "GET /me/blocks", "GET /me/blocks/find", "PUT /people/{username}/block", "DELETE /people/{username}/block",
     "PUT /me/came-by", "GET /me/tick", "POST /me/tick", "GET /me/photo", "PUT /me/photo", "DELETE /me/photo",
-    "DELETE /me", "GET /app/look", "GET /app/latest", "POST /me/push-token", "DELETE /me/push-token", "POST /me/usage",
+    "DELETE /me", "GET /app/look", "GET /app/backgrounds/{bid}/{theme}", "GET /app/latest", "POST /me/push-token", "DELETE /me/push-token", "POST /me/usage",
     # What is already mine: saved files in My Space, my alerts and questions, my own numbers and people.
     "GET /me/saves", "GET /me/marks", "DELETE /publications/{pid}/save", "GET /me/inbox", "POST /me/inbox/{item_id}/read",
     "GET /me/questions", "GET /me/analytics", "GET /me/totals", "GET /me/numbers", "GET /me/numbers/posts", "PUT /me/space", "GET /me/people", "GET /me/following", "GET /me/subs", "DELETE /me/followers/{username}",

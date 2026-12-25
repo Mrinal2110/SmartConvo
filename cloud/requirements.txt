@@ -6,3 +6,4 @@ pypdfium2==5.15.2           # Communities: text of published PDFs (Apache-2.0 / 
 pyjwt[crypto]==2.15.1       # Firebase App Check token check
 firebase-admin==7.8.0       # Communities: Auth token check, Firestore, Storage, FCM (Apache-2.0)
 reportlab==4.4.4         # Console > Demo data: the made-up PDFs (BSD)
+pillow==13.0.0           # Uploaded backgrounds: every picture is drawn anew before it is kept (MIT-CMU)

@@ -1,5 +1,5 @@
 // The menu, and the search over it. A page's settings sit in tabs beside it, so a topic is one place.
-import { AppWindow, ChartColumn, FileText, Gauge, Hash, History, Inbox, type LucideIcon, Plus, Scale, Sparkles, UserRound, Users, UsersRound } from "lucide-react";
+import { AppWindow, ChartColumn, FileText, Gauge, Hash, History, Inbox, type LucideIcon, Plus, Scale, Sparkles, UserRound, Users, UsersRound, Wallpaper } from "lucide-react";
 import { SWITCHES } from "../pages/Switches";
 import { BY_KEY, GROUPS } from "./controls";
 
@@ -24,6 +24,7 @@ export const MENU: Section[] = [
     { id: "home-look", name: "Home", admin: true, words: "loading refresh filter" }, { id: "myspace-look", name: "My Space", admin: true, words: "files animation" },
     { id: "profile-look", name: "Profile", admin: true, words: "username" }] },
   { group: "The app", name: "Name and logo", icon: Sparkles, pages: [{ id: "brand", name: "Name and logo", admin: true, words: "brand rename icon" }] },
+  { group: "The app", name: "Backgrounds", icon: Wallpaper, pages: [{ id: "backgrounds", name: "Backgrounds", admin: true, words: "wallpaper picture video icons globe profile community my space upload show hide" }] },
   { group: "The app", name: "Policies", icon: Scale, pages: [{ id: "policies", name: "Policies", admin: true, words: "privacy terms legal contact email" }] },
   { group: "Running it", name: "Numbers", icon: ChartColumn, pages: [
     { id: "numbers", name: "People", words: "statistics analytics how many" }, { id: "doing", name: "What they do", words: "usage analytics" }, { id: "space", name: "My Space", words: "usage files" },

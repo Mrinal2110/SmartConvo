@@ -77,13 +77,18 @@ internal fun YouAlone(host: CommunitiesHost) {
             SmallCopy(myName(host), rememberPortrait(You.photo), fade, Modifier.align(Alignment.CenterStart).padding(start = 56.dp, end = 56.dp))
             com.folenzo.app.ui.BarButton(R.drawable.nk_gear, "Settings", Modifier.align(Alignment.CenterEnd)) { host.openSettings() }
         }
-        val water = remember { Water() }; val words = remember { Hush() }; fun awake() = com.folenzo.app.ui.nothingOver()
-        Box(Modifier.fillMaxSize().callsBeam(water, scroll, 36f, ::awake)) {
-            WaterBehind(water, scroll, words, ::awake, Modifier.fillMaxSize())
-            androidx.compose.runtime.CompositionLocalProvider(LocalHush provides words) { YouPage(host, fade, end = BAR_INSET, awake = ::awake) }
+        val look = BackLook.now(); val behind = look.you; val water = remember(behind) { Water(behind) }; val words = remember { Hush() }; fun awake() = com.folenzo.app.ui.nothingOver()
+        Box(Modifier.fillMaxSize().callsBeam(water.takeIf { behind.on && behind.moves && look.youPic == null }, scroll, 36f, ::awake)) {
+            if (behind.on) YouBehind(look, water, scroll, words, ::awake, Modifier.fillMaxSize())
+            androidx.compose.runtime.CompositionLocalProvider(LocalHush provides words.takeIf { behind.on }) { YouPage(host, fade, end = BAR_INSET, awake = ::awake) }
         }
     }
 }
+
+/** Behind a person's own profile: Bru's icons, or what an admin uploaded in their place. */
+@Composable
+internal fun YouBehind(look: BackLook, water: Water, scroll: androidx.compose.foundation.ScrollState, hush: Hush, awake: () -> Boolean, modifier: Modifier) =
+    look.youPic?.let { PictureBehind(it, scroll, hush, awake, modifier) } ?: WaterBehind(water, scroll, hush, awake, modifier)
 
 internal fun myName(host: CommunitiesHost): String = You.profile?.name ?: host.vm.displayName.ifEmpty { Folenzo.displayName.orEmpty() }.ifEmpty { "You" }
 

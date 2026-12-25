@@ -10,7 +10,7 @@ RETENTION_DAYS = 365
 ACTIONS = (
     "moderation.remove", "moderation.restore", "moderation.dismiss", "moderation.verify", "moderation.unverify",
     "publication.preview", "user.reveal_email", "user.reveal_mobile", "user.access", "user.disable", "user.enable", "user.strikes_reset", "user.delete",
-    "staff.grant", "staff.revoke", "settings.update", "job.rollup", "job.purge", "job.purge_unfinished",
+    "staff.grant", "staff.revoke", "settings.update", "background.upload", "job.rollup", "job.purge", "job.purge_unfinished",
     "official.community_create", "official.publication_create", "official.publish", "demo.load", "demo.remove", "demo.link", "demo.people",
     "access.apply", "access.undo", "access.group", "access.group_delete", "library.tick_later",
     "review.post", "alarm.attack", "alarm.false",
@@ -20,7 +20,7 @@ ACTIONS = (
 
 # The Record page's four filters.
 GROUPS = {
-    "app": tuple(a for a in ACTIONS if a.split(".")[0] in ("settings", "hashtag", "job", "demo")),
+    "app": tuple(a for a in ACTIONS if a.split(".")[0] in ("settings", "background", "hashtag", "job", "demo")),
     "content": tuple(a for a in ACTIONS if a.split(".")[0] in ("moderation", "publication", "official", "library", "review", "alarm", "tick")),
     "people": tuple(a for a in ACTIONS if a.split(".")[0] in ("user", "access")),
     "staff": tuple(a for a in ACTIONS if a.split(".")[0] == "staff"),

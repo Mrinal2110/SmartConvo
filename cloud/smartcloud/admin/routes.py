@@ -11,11 +11,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..auth import RateLimiter, limiter, require_app
-from ..communities import access, audit, backend, brand, config, erase, rules, tagstore, takedown
+from ..communities import access, audit, backend, backs, brand, config, erase, rules, tagstore, takedown
 from ..communities import ticks as tick_store
 from ..communities.api import ID, KIND_PATTERN, MAX_FILES, ModerateIn, apply_moderation, all_paths
 from ..communities.usage import GA4_ID, GA4_PLATFORMS, GA4_SECRET, PLATFORMS, RETENTION_DAYS
-from . import analytics, audience, capacity, demo, grants, official, safety, ticks, users
+from . import analytics, audience, backs as back_routes, capacity, demo, grants, official, safety, ticks, users
 from .auth import MODERATORS, Staff, admin_fresh, admin_only, any_staff, scheduler_job, signed_staff
 
 LIMIT = RateLimiter(per_minute=120, burst=40)  # per client address; staff are few, this only stops runaway loops
@@ -26,6 +26,7 @@ router.include_router(grants.router)
 router.include_router(safety.router)
 router.include_router(ticks.router)
 router.include_router(capacity.router)
+router.include_router(back_routes.router)
 PAGE = 50
 
 
@@ -663,6 +664,7 @@ def get_settings(s: Staff = Depends(any_staff)) -> dict:
     return {"moderation": config.get("moderation"), "switches": config.get("switches"), "home": config.get("home"),
             "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat"),
             "access": config.get("access"), "legal": config.get("legal"),
+            "backgrounds": config.get("backgrounds"), "backgrounds_first": config.DEFAULTS["backgrounds"],
             "brand": config.get("brand"),
             "bounds": config.BOUNDS, "editable": s.admin,
             "info": {"usage_retention_days": RETENTION_DAYS, "audit_retention_days": audit.RETENTION_DAYS,
@@ -681,6 +683,7 @@ class SettingsIn(BaseModel):
     chat: dict | None = None
     access: dict | None = None
     legal: dict | None = None
+    backgrounds: dict | None = None
     brand: dict | None = None
     reason: str = Field(default="", max_length=300)
 
@@ -689,7 +692,7 @@ class SettingsIn(BaseModel):
 def put_settings(body: SettingsIn, s: Staff = Depends(admin_only)) -> dict:
     db = backend.get().db
     changed = {}
-    for name in ("moderation", "switches", "home", "motion", "files", "chat", "access", "legal", "brand"):
+    for name in ("moderation", "switches", "home", "motion", "files", "chat", "access", "legal", "backgrounds", "brand"):
         value = getattr(body, name)
         if value is None:
             continue
@@ -699,6 +702,8 @@ def put_settings(body: SettingsIn, s: Staff = Depends(admin_only)) -> dict:
             after = brand.change(before, value) if name == "brand" else config.validate(name, value)
         except ValueError as e:
             raise HTTPException(422, str(e))
+        if name == "backgrounds" and any(after[f"{p}_pic"] and not backs.ready(after[f"{p}_pic"]) for p in backs.PLACES):
+            raise HTTPException(422, "that background isn't there, upload it again")
         if after != before:
             db.collection("config").document(name).set(after)
             audit.write(db, s.uid, s.role, "settings.update", "config", name, body.reason, before=before, after=after)

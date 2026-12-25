@@ -25,6 +25,12 @@ POST_ICONS = (
     "rocket",
 )
 
+# These only float behind a person's own profile, together with the 36 above. The app: ALL_ICONS in Glyphs.kt.
+BACK_ICONS = POST_ICONS + (
+    "book-open", "coffee", "smile", "gift", "palette", "leaf", "sun", "moon",
+    "umbrella", "key", "flag", "puzzle", "headphones", "pencil", "trophy", "plane",
+)
+
 DEFAULTS = {
     "moderation": {
         "auto_hide_reports": 5,      # distinct reporters before an item is hidden for review
@@ -76,6 +82,42 @@ DEFAULTS = {
         "text_sp": 14,
         "spotlight": True,           # on until the person turns it off
         "source_line": True,         # "Page 2, line 4" under an answer
+    },
+    # The two pictures behind Community (panel: Backgrounds): the icons behind You and the globe. These values are Bru's
+    # originals of 25 Dec, and "Back to your original" in the panel returns to them, so don't change them here.
+    "backgrounds": {
+        "you_on": True,
+        "you_moves": True,       # off = the icons stand still
+        "you_count": 160,        # icons on the page; a small phone shows as many as fit
+        "you_size": 20,          # dp, each icon between 65 and 135 percent of it
+        "you_ink": 22,           # how strong they are, percent
+        "you_icons": ",".join(BACK_ICONS),
+        "you_beam": True,        # the line that parts them
+        "you_speed": 100,        # the line's speed, 100 = as designed
+        "you_push": 100,         # how far icons give way, 100 = as designed
+        "you_tint": "ink",       # ink = the colour of the page's words; colour = you_hex
+        "you_hex": "#F5B83D",
+        "globe_on": True,
+        "globe_moves": True,
+        "globe_size": 41,        # half its width, as a percentage of the screen's
+        "globe_dots": 3800,      # over the whole ball; the ones on land are drawn
+        "globe_stars": 300,
+        "globe_ink": 72,
+        "globe_spin": 100,       # 100 = as designed
+        "globe_beams": 3,        # the lines that circle it
+        "globe_speed": 100,      # their speed, 100 = as designed
+        "globe_tint": "ink",
+        "globe_hex": "#F5B83D",
+        # Uploaded ones (backs.py). A place's _pic is the id of the one it shows; "" = the original drawn by the app.
+        # My Space has no original, so it stays plain until one is uploaded. _fade: how strong an upload is, percent.
+        "you_pic": "",
+        "you_fade": 25,
+        "globe_pic": "",
+        "globe_fade": 25,
+        "space_on": False,
+        "space_moves": True,
+        "space_pic": "",
+        "space_fade": 25,
     },
     # Home (Bru 18 Dec: his "ARCHIVE" monochrome file feed replaces the 3D deck, which is deleted). A plain scroll:
     # the top bar hides after a short scroll down and comes back on a small scroll up; no row under it; the reader's
@@ -176,15 +218,33 @@ BOUNDS = {
     "delete_hold_ms": (1000, 3000),
     "tag_drift_s": (6, 30),
     "text_sp": (12, 18),
+    # Backgrounds: so words stay readable and phones stay quick. The app holds to the same ranges (BackLook.kt).
+    "you_count": (20, 200),
+    "you_size": (12, 32),
+    "you_ink": (8, 35),
+    "you_speed": (40, 200),
+    "you_push": (0, 200),
+    "globe_size": (25, 48),
+    "globe_dots": (1500, 5000),
+    "globe_stars": (0, 500),
+    "globe_ink": (30, 85),
+    "globe_spin": (0, 300),
+    "globe_beams": (0, 6),
+    "globe_speed": (40, 200),
+    "you_fade": (5, 40),
+    "globe_fade": (5, 40),
+    "space_fade": (5, 40),
 }
 
 # Settings that are one word from a fixed list.
-CHOICES = {"lit_by": ("visible", "top"), "post_box": ("lines", "boxes"), "fx_tint": ("ink", "colour"), "icons_colors": ("color", "soft", "mono")}
+CHOICES = {"lit_by": ("visible", "top"), "post_box": ("lines", "boxes"), "fx_tint": ("ink", "colour"), "icons_colors": ("color", "soft", "mono"),
+           "you_tint": ("ink", "colour"), "globe_tint": ("ink", "colour")}
 # Settings that are any number of words from a fixed list, joined with commas and kept in that list's order.
-LISTS = {"icon_set": POST_ICONS}
+LISTS = {"icon_set": POST_ICONS, "you_icons": BACK_ICONS}
 # Free text settings and their longest length.
 FREE_TEXT = {"privacy": 40_000, "terms": 40_000, **{k: 120 for k in BLANKS}}
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
+_PIC = re.compile(r"^([0-9a-f]{20})?$")
 
 _lock = threading.Lock()
 _cache: dict[str, tuple[float, dict]] = {}
@@ -207,6 +267,8 @@ def _merge(default: dict, stored: dict) -> dict:
         elif isinstance(v, str) and k in LISTS:
             picked = {x.strip() for x in s.split(",")} if isinstance(s, str) else None
             out[k] = v if picked is None else ",".join(x for x in LISTS[k] if x in picked)
+        elif isinstance(v, str) and k.endswith("_pic"):
+            out[k] = s if isinstance(s, str) and _PIC.fullmatch(s) else v
         elif isinstance(v, str):
             ok = isinstance(s, str) and (bool(_HEX.match(s)) if k.endswith("_hex") else s in CHOICES.get(k, (v,)))
             out[k] = s.upper() if ok and k.endswith("_hex") else (s if ok else v)
@@ -264,7 +326,11 @@ def validate(name: str, value: dict) -> dict:
             for kind, n in merged[group].items():
                 if not lo <= n <= hi:
                     raise ValueError(f"{group}.{kind} must be between {lo} and {hi}")
-    if name in ("home", "motion", "files", "chat", "access"):
+    if name == "backgrounds" and not merged["you_icons"]:
+        raise ValueError("choose at least one icon, or switch the icons off")
+    if name == "backgrounds" and merged["space_on"] and not merged["space_pic"]:
+        raise ValueError("My Space has no background yet, upload one first")
+    if name in ("home", "motion", "files", "chat", "access", "backgrounds"):
         for key, v in DEFAULTS[name].items():
             if isinstance(v, int) and not isinstance(v, bool):
                 lo, hi = BOUNDS[key]
