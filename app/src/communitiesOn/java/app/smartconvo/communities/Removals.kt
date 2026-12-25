@@ -68,7 +68,7 @@ internal object Removals {
         refused[id] = { back(); UndoNote.show(it) }
         val job: Job = scope.launch {
             delay(UNDO_MS)
-            if (!send(id, kind)) UndoNote.show("Can't reach dore right now. It will be deleted as soon as you're connected.")
+            if (!send(id, kind)) UndoNote.show("Can't reach ${app.smartconvo.ui.Brand.name} right now. It will be deleted as soon as you're connected.")
         }
         UndoNote.show(text) { job.cancel(); cross(id); back() }
     }

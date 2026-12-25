@@ -30,7 +30,7 @@ object LegacyOffice {
             "workbook" in names -> DocFormat.XLS
             "book" in names -> throw ImportException("This is an Excel 5.0/95 file, which is too old to read. Open it in Excel, save it as .xlsx and import again.")
             "powerpoint document" in names -> DocFormat.PPT
-            else -> throw ImportException("This is an old Office file type dore can't read. Save it as .docx, .xlsx or .pptx and import again.")
+            else -> throw ImportException("This is an old Office file type that can't be read here. Save it as .docx, .xlsx or .pptx and import again.")
         }
     }
 

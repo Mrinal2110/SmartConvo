@@ -132,8 +132,8 @@ fun OriginalViewer(
                 is Loaded.Pdf -> PdfPages(l.pages, listState)
                 is Loaded.Plain -> PlainText(l.paragraphs)
                 is Loaded.Grid -> CsvGrid(l.rows)
-                Loaded.NoApp -> Note("No app on this phone opens this kind of file. The text view shows what DoRe read from it.", onTextView)
-                Loaded.Failed -> Note("The original file could not be opened. The text view shows what DoRe read from it.", onTextView)
+                Loaded.NoApp -> Note("No app on this phone opens this kind of file. The text view shows what ${Brand.name} read from it.", onTextView)
+                Loaded.Failed -> Note("The original file could not be opened. The text view shows what ${Brand.name} read from it.", onTextView)
             }
         }
         val pdf = loaded as? Loaded.Pdf

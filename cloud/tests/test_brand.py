@@ -38,17 +38,25 @@ def test_a_long_drawing_is_checked_quickly():
 def test_a_change_remembers_the_one_before_and_can_go_back():
     new = brand.change(brand.DEFAULT, {"name": "Leaf & Co", "path": "M0 0h9v9z", "view": "0 0 9 9"})
     assert (new["name"], new["old_name"], new["old_path"]) == ("Leaf & Co", brand.NAME, brand.PATH)
-    back = brand.change(new, {k: new[f"old_{k}"] for k in ("name", "view", "path")})
-    assert (back["name"], back["path"], back["old_name"]) == (brand.NAME, brand.PATH, "Leaf & Co")
+    back = brand.change(new, {k: new[f"old_{k}"] for k in brand.KEYS})
+    assert (back["name"], back["path"], back["word_path"], back["old_name"]) == (brand.NAME, brand.PATH, brand.WORD_PATH, "Leaf & Co")
     assert brand.change(back, {"name": brand.NAME}) is back
 
 
+def test_a_drawn_name_never_says_an_older_name():
+    assert brand.change(brand.DEFAULT, {"name": "Leaf"})["word_path"] == ""
+    both = brand.change(brand.DEFAULT, {"name": "Leaf", "word_view": "0 0 9 3", "word_path": "M0 0h9v3z"})
+    assert both["word_path"] == "M0 0h9v3z"
+    assert brand.change(brand.DEFAULT, {"path": "M0 0h9v9z"})["word_path"] == brand.WORD_PATH  # only the symbol changed
+    assert brand.change(brand.DEFAULT, {"word_path": ""})["word_view"] == ""
+
+
 def test_everything_reads_the_name_of_today(monkeypatch):
-    new = brand.change(brand.DEFAULT, {"name": "Tom & Jo", "path": "M0 0h9v9z", "view": "0 0 9 9"})
+    new = brand.change(brand.DEFAULT, {"name": "Tom & Jo", "word_path": "M0 0h9v9z", "word_view": "0 0 9 9"})
     monkeypatch.setitem(config._cache, "brand", (time.monotonic(), config._merge(brand.DEFAULT, new)))
     page = legal.page("privacy", config.DEFAULTS["legal"]["privacy"])
     assert "Privacy policy · Tom &amp; Jo" in page and "{name}" not in page and "what Tom &amp; Jo collects" in page
-    assert 'd="M0 0h9v9z"' in brand.svg() and "Tom &amp; Jo" in brand.svg()
+    assert 'd="M0 0h9v9z"' in brand.svg() and 'aria-label="Tom &amp; Jo"' in brand.svg()
     assert rules.handle_problem("tomjo_help") and rules.handle_problem("folenzo_help") and rules.handle_problem("dore_help")
     assert rules.handle_problem("tomato") is None
 

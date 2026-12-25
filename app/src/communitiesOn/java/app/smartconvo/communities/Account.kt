@@ -89,7 +89,7 @@ internal fun SignInScreen() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 22.dp), verticalArrangement = Arrangement.SpaceBetween) {
         Spacer(Modifier.height(24.dp))
         Column {
-            app.smartconvo.ui.BrandMark(40f)
+            app.smartconvo.ui.BrandMark(36f)
             Text(
                 "Your files can\nhave fun too.", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 24.ds, letterSpacing = (-0.03).em, color = TextHi,
                 modifier = Modifier.padding(top = 18.dp),
@@ -224,7 +224,7 @@ internal fun SetupScreen(vm: AppViewModel) {
             have = d
             val (first, last) = (vm.displayName.ifEmpty { Dore.displayName.orEmpty() }).trim().let { it.substringBefore(' ') to it.substringAfter(' ', "").trim() }
             values = d.values + mapOf("first_name" to d.values["first_name"].orEmpty().ifEmpty { first }, "last_name" to d.values["last_name"].orEmpty().ifEmpty { last }) + values
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { error = "Can't reach dore right now. Check your connection." }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { error = "Can't reach ${app.smartconvo.ui.Brand.name} right now. Check your connection." }
     }
     fun set(k: String, v: String) { values = values + (k to v); wrong = wrong - k; error = null }
     val d = have

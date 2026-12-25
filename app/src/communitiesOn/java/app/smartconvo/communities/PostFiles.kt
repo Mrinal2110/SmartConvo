@@ -90,7 +90,7 @@ internal object Downloads {
                 }
             } catch (e: Exception) {
                 running.remove(key)
-                problems[key] = (e as? ApiError)?.message ?: "Can't reach DoRe right now. Check your connection and try again."
+                problems[key] = (e as? ApiError)?.message ?: "Can't reach ${app.smartconvo.ui.Brand.name} right now. Check your connection and try again."
             }
         }
     }
@@ -117,7 +117,7 @@ internal fun DeleteFile(p: Publication, f: PostFile) {
         asking = false; busy = true; error = null
         scope.launch {
             try { Api.deleteFile(p.id, f.index) } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { error = (e as? ApiError)?.message ?: "Can't reach dore right now. Try again." }
+            catch (e: Exception) { error = (e as? ApiError)?.message ?: "Can't reach ${app.smartconvo.ui.Brand.name} right now. Try again." }
             busy = false
         }
     }
@@ -222,7 +222,7 @@ private class OpenFile(arg: String) {
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: ApiError) { error = if (e.code == 404) "This file isn't there any more." else e.message
         } catch (e: app.smartconvo.engine.extract.ImportException) { error = e.message ?: "This file couldn't be read."
-        } catch (_: Exception) { error = "Can't reach DoRe right now. Check your connection." }
+        } catch (_: Exception) { error = "Can't reach ${app.smartconvo.ui.Brand.name} right now. Check your connection." }
     }
 }
 

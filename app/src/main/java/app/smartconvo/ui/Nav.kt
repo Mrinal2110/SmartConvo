@@ -84,7 +84,7 @@ internal val DOCK_SPACE = 72.dp
 fun MainScreen(vm: AppViewModel) {
     val places = when {
         !HOME_DECK -> listOf("My Space")
-        else -> listOf("My Space", "dore", "Community")
+        else -> listOf("My Space", Brand.name, "Community")
     }
     // The place dore opens on: Home, or My Space until the person has given their details (Bru, 22 Dec).
     val first = if (!HOME_DECK || PlanGate.homeLocked) TAB_SPACE else TAB_HOME

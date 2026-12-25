@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Notification icon: the "d." monogram from the dore Glacier Identity (Monogram-White.svg), one colour. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="112" android:viewportHeight="112">
-    <group android:translateX="6" android:translateY="2">
-        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M52 45C48 41 43 40 39 40C17 40 2 60 2 82C2 96 10 103 22 103Q35 103 45 91Q45 103 57 103Q64 103 70 99L72 91Q64 94 67 82L81 22L66 4L46 8L45 13Q60 13 57 25ZM50 53L43 83Q37 93 31 93C17 93 29 47 43 47Q48 47 50 53Z"/>
-        <path android:fillColor="#FFFFFF" android:pathData="M66 4L81 22H62Z"/>
-        <path android:fillColor="#FFFFFF" android:pathData="M78,91 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0"/>
-    </group>
+<!-- Notification icon: the app's icon in one colour. It comes with the build. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="96" android:viewportHeight="96">
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M7.98 10.69L19.34 10.69L19.34 0L66.51 0L88.02 21.35L88.02 85.39L76.7 85.39L76.7 96L7.98 96ZM13.37 16L19.34 16L19.34 28.02L24.64 28.02L24.64 5.22L62.69 5.22L62.69 25.28L82.67 25.28L82.67 80L24.64 80L24.64 73.45L19.34 73.45L19.34 85.39L71.4 85.39L71.4 90.69L13.37 90.69ZM68.08 8.95L79.19 19.9L68.08 19.9ZM19.34 32L54.2 32L46.49 39.96L27.88 39.96L27.88 48L39.98 48L35.92 52.23L39.73 55.96L27.88 55.96L27.88 69.39L19.34 69.39ZM50.84 42.86L53.41 45.6L46.78 52.23L53.41 58.86L50.84 61.68L41.47 52.23ZM61.37 39.67L65.22 39.67L57.97 64.75L54.2 64.75ZM68.46 42.86L77.95 52.23L68.46 61.68L65.97 58.86L72.56 52.23L65.97 45.6Z"/>
 </vector>

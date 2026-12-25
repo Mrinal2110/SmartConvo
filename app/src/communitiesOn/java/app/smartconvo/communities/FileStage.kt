@@ -143,7 +143,7 @@ internal class OpenedFile(val key: String, private val ending: String, private v
             done = problem == null
         } catch (e: CancellationException) { throw e
         } catch (e: ApiError) { problem = if (e.code == 404) "This file isn't there any more." else e.message
-        } catch (e: java.io.IOException) { problem = "Can't reach dore right now. Check your connection."
+        } catch (e: java.io.IOException) { problem = "Can't reach ${app.smartconvo.ui.Brand.name} right now. Check your connection."
         } catch (e: app.smartconvo.engine.extract.ImportException) { problem = e.message ?: CANT
         } catch (_: OutOfMemoryError) { problem = "This file is too big for this phone."
         } catch (_: Exception) { problem = CANT }

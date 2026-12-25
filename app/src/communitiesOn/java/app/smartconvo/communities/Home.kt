@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -172,7 +173,8 @@ private fun CommunityBar(host: CommunitiesHost, fade: Fade, onYou: Boolean, open
     LaunchedEffect(open) { if (open) runCatching { focus.requestFocus() } else keys.clearFocus() }
     BoxWithConstraints(Modifier.fillMaxWidth().height(BAR_HEIGHT)) {
         val shown = Modifier.align(Alignment.CenterStart).padding(start = 18.dp, end = 108.dp)
-        Box(shown.graphicsLayer { alpha = (1f - 2f * k).coerceAtLeast(0f) * (1f - here * (1f - fade.title)) }) { PlaceTitle("Community") }
+        // The name of the app in the middle (Bru, 25 Dec), with the same room left and right.
+        Box(Modifier.align(Alignment.Center).widthIn(max = maxWidth - 216.dp).graphicsLayer { alpha = (1f - 2f * k).coerceAtLeast(0f) * (1f - here * (1f - fade.title)) }) { app.smartconvo.ui.BrandTitle(if (onYou) "You" else "Community") }
         if (onYou && !open) SmallCopy(myName(host), rememberPortrait(You.photo), fade, shown)
         if (k < 1f) Box(Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = (1f - 2f * k).coerceAtLeast(0f) }) { KitIconButton(R.drawable.nk_gear, "Settings") { host.openSettings() } }
         val shut = 46.dp; val whole = maxWidth - 18.dp - 8.dp

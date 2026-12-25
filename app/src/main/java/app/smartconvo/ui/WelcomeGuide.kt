@@ -51,9 +51,9 @@ import kotlinx.coroutines.launch
 private class Slide(val title: String, val body: String, val icon: Int)
 
 // Community is not named here: it stays out of sight until an admin opens it for someone.
-private val SLIDES = listOf(
-    Slide("All your files, easy to read", "PDFs, Word, sheets, slides and books open in one place. Read them, or listen while dore reads them aloud.", app.smartconvo.R.drawable.nk_read),
-    Slide("Your files stay on this phone", "My Space is yours alone. dore reads your files on the phone, with no internet needed. Nothing leaves the phone unless you choose to share it.", app.smartconvo.R.drawable.nk_stack),
+private val SLIDES get() = listOf(
+    Slide("All your files, easy to read", "PDFs, Word, sheets, slides and books open in one place. Read them, or listen while ${Brand.name} reads them aloud.", app.smartconvo.R.drawable.nk_read),
+    Slide("Your files stay on this phone", "My Space is yours alone. ${Brand.name} reads your files on the phone, with no internet needed. Nothing leaves the phone unless you choose to share it.", app.smartconvo.R.drawable.nk_stack),
     Slide("Pick what you care about", "Choose the hashtags you like. Posts that carry them come to your Home. Your hashtags stay on this phone.", app.smartconvo.R.drawable.nk_tag),
 )
 

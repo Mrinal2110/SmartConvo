@@ -121,7 +121,7 @@ internal fun FeedSheet(onClose: () -> Unit, onOpened: () -> Unit) {
     LaunchedEffect(again) {
         problem = null
         try { have = PlanGate.load?.invoke() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {
-            problem = "Can't reach dore right now. Check your connection."
+            problem = "Can't reach ${Brand.name} right now. Check your connection."
         }
     }
     val d = have

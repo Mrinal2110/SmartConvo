@@ -697,8 +697,8 @@ internal fun HomeFeed(host: CommunitiesHost) {
                     Box(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = if (roll.up && !still) 0f else 1f }) {
                         PlaceAction(R.drawable.nk_hash, "Hashtags", fill = Pill, ink = OnPill) { roll.open() }
                     }
-                    Icon(painterResource(R.drawable.nk_mark), "dore", Modifier.align(Alignment.Center).size(38.dp, 30.dp), tint = TextHi)
-                    // The top bar is #, the mark, the bell.
+                    app.smartconvo.ui.BrandTitle(null, Modifier.align(Alignment.Center))
+                    // The top bar is #, the name, the bell.
                     Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
                         // Not everybody has an Activity (Bru, 22 Dec): people who post, and people who asked something.
                         if (hasActivity) Box {

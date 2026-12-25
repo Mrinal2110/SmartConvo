@@ -25,12 +25,12 @@ internal sealed interface Boxed {
  * which file opens first; both are worked out here. Nothing is run here.
  */
 internal object CodeBox {
-    const val SERVER = "This code needs its own server to run, and dore doesn't have one for it. Web pages, games and apps that run in a browser work here."
+    val SERVER get() = "This code needs its own server to run, and ${app.smartconvo.ui.Brand.name} doesn't have one for it. Web pages, games and apps that run in a browser work here."
     const val UNBUILT = "This is an unfinished project. Build it first, then add its \"dist\" or \"build\" folder."
     const val PART = "This is one part of a bigger project, so it can't run alone. Add the finished web page instead."
     const val BIG = "This folder is too big. All its files together can be up to 18 MB."
-    const val NOTHING = "There is no code here that dore can run. It runs web pages, JavaScript, React and Python."
-    const val PYTHONS = "Several Python files can't work together in dore yet. Put the code in one file."
+    val NOTHING get() = "There is no code here that ${app.smartconvo.ui.Brand.name} can run. It runs web pages, JavaScript, React and Python."
+    val PYTHONS get() = "Several Python files can't work together in ${app.smartconvo.ui.Brand.name} yet. Put the code in one file."
 
     private val PAGES = setOf("html", "htm")
     private val PARTS = setOf("jsx", "tsx")

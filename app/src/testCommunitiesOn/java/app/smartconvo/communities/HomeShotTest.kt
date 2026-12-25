@@ -96,8 +96,8 @@ class HomeShotTest {
         }
         fun tab(place: String) = rule.onNode(androidx.compose.ui.test.hasContentDescription(place) and androidx.compose.ui.test.isSelectable())
         frames(6)
-        for (place in listOf("Community", "My Space", "dore")) { tab(place).performClick(); frames(70) }
-        tab("dore").assertIsSelected()
+        for (place in listOf("Community", "My Space", "folenzo")) { tab(place).performClick(); frames(70) }
+        tab("folenzo").assertIsSelected()
     }
     @Test fun dropLight() = drop(false)
     @Test fun dropDark() = drop(true)

@@ -171,7 +171,7 @@ class PostViewsTest {
         rule.onAllNodesWithContentDescription("My Space").onLast().performClick(); on()
         PostViews.clear(); calls.clear(); on()
         assertTrue(sentNow().isEmpty()) // Home is kept ready beside My Space, and nobody looks at it
-        rule.onAllNodesWithContentDescription("dore").onLast().performClick(); on()
+        rule.onAllNodesWithContentDescription("folenzo").onLast().performClick(); on()
         assertTrue("h0" in sentNow())
         HomeCache.clear(context)
     }

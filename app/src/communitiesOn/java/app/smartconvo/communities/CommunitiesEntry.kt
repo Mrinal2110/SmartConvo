@@ -376,7 +376,7 @@ object CommunitiesEntry {
                     runCatching { context.startActivity(intent) }
                 }.padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Text("Open DoRe Console", fontSize = 14.ds)
+            Text("Open ${app.smartconvo.ui.Brand.name} Console", fontSize = 14.ds)
             Text("Staff tools, signed in as ${if (r == "admin") "an admin" else "a moderator"}. Opens in your browser.",
                 fontSize = 12.ds, color = app.smartconvo.ui.Muted)
         }

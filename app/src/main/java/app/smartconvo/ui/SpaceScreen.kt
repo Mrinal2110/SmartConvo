@@ -363,12 +363,12 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
         }
     }
     confirmDelete?.let { d ->
-        AskPanel("Delete ${vm.titleOf(d.docId)}?", "It is removed from dore. Your original file is not affected.", "Delete", onClose = { confirmDelete = null }) {
+        AskPanel("Delete ${vm.titleOf(d.docId)}?", "It is removed from ${Brand.name}. Your original file is not affected.", "Delete", onClose = { confirmDelete = null }) {
             vm.delete(d.docId); confirmDelete = null
         }
     }
     if (confirmMany.isNotEmpty()) AskPanel(
-        "Delete ${countLabel(confirmMany.size)}?", "They are removed from dore. Your original files are not affected.", "Delete", onClose = { confirmMany = emptySet() },
+        "Delete ${countLabel(confirmMany.size)}?", "They are removed from ${Brand.name}. Your original files are not affected.", "Delete", onClose = { confirmMany = emptySet() },
     ) { confirmMany.forEach { vm.delete(it) }; confirmMany = emptySet(); selected = emptySet() }
     confirmFolderDelete?.let { f ->
         AskPanel("Untag #${f.name}?", "The tag goes. Its files stay in My Space.", "Untag", onClose = { confirmFolderDelete = null }) {

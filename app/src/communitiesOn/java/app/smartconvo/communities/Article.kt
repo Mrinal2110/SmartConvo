@@ -181,7 +181,7 @@ internal fun ArticleView(post: Publication, open: (route: String, arg: String) -
         error = null
         try { parts = ArticleText.read(Api.download(p).decodeToString()); runCatching { Api.view(p.id, 0) } }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: Exception) { error = (e as? ApiError)?.message ?: "Can't reach dore right now. Check your connection." }
+        catch (e: Exception) { error = (e as? ApiError)?.message ?: "Can't reach ${app.smartconvo.ui.Brand.name} right now. Check your connection." }
     }
 
     val list = rememberLazyListState()

@@ -100,7 +100,7 @@ internal fun SharePanel(p: Publication, onClose: () -> Unit) {
             Text("Anyone can open it, even without the app.", fontSize = 14.ds, color = Muted)
             Row(Modifier.padding(top = 14.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PanelButton("Copy link", main = true, Modifier.weight(1f).heightIn(min = 44.dp)) {
-                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Link to a post on dore", link))
+                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Link to a post on ${app.smartconvo.ui.Brand.name}", link))
                     onClose(); UndoNote.show("Link copied")
                 }
                 PanelButton("Send to an app", main = false, Modifier.weight(1f).heightIn(min = 44.dp)) {

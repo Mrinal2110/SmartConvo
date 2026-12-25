@@ -308,7 +308,7 @@ private fun placeIcon(name: String): Int = when (name) {
 @Composable
 internal fun LaunchHold(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().background(LaunchBlack), contentAlignment = Alignment.Center) {
-        LaunchMark(Modifier.width(220.dp))
+        LaunchMark()
     }
 }
 

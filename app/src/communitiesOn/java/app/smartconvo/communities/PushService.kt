@@ -30,13 +30,13 @@ class PushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val type = message.data["type"] ?: return
         val (title, body) = when (type) {
-            "note_reply" -> "dore" to "A publisher replied to your question"
-            "new_note" -> "dore" to "A reader asked about one of your uploads"
-            "new_comment" -> "dore" to "New comment on your post"
-            "comment_reply" -> "dore" to "Someone answered your comment"
-            "new_question" -> "dore" to "Someone asked about your community"
-            "question_answer" -> "dore" to "A community answered your question"
-            "publication" -> (message.notification?.title ?: "dore") to (message.notification?.body ?: "New publication")
+            "note_reply" -> app.smartconvo.ui.Brand.name to "A publisher replied to your question"
+            "new_note" -> app.smartconvo.ui.Brand.name to "A reader asked about one of your uploads"
+            "new_comment" -> app.smartconvo.ui.Brand.name to "New comment on your post"
+            "comment_reply" -> app.smartconvo.ui.Brand.name to "Someone answered your comment"
+            "new_question" -> app.smartconvo.ui.Brand.name to "Someone asked about your community"
+            "question_answer" -> app.smartconvo.ui.Brand.name to "A community answered your question"
+            "publication" -> (message.notification?.title ?: app.smartconvo.ui.Brand.name) to (message.notification?.body ?: "New publication")
             else -> return
         }
         show(this, type, title, body, message.data["publication_id"], message.data["passage"], message.data["inbox_id"])

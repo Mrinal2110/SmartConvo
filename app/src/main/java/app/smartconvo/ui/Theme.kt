@@ -162,7 +162,7 @@ private fun scheme(p: Palette) = (if (p.dark) darkColorScheme() else lightColorS
 
 /** Geist everywhere (round 1, Master 20 Dec; was Inter), SIL OFL, docs/third-party/Geist-OFL.txt; Vercel's Geist 1.900
  *  files (npm geist 1.10.0) subset to the characters the Inter files had (Latin, punctuation, arrows and ₹).
- *  Pacifico stays for the "dore" name only ([WordmarkFont]). */
+ *  Pacifico stays for the app's name only (Brand.kt). */
 private val Geist = FontFamily(
     Font(R.font.geist_regular, FontWeight.Normal),
     Font(R.font.geist_medium, FontWeight.Medium),
@@ -200,61 +200,6 @@ internal fun Modifier.soft(shape: androidx.compose.ui.graphics.Shape, high: Bool
     val dark = Colors.p.dark
     fun Modifier.drop(y: Int, blur: Int, spread: Int) = dropShadow(shape, androidx.compose.ui.graphics.shadow.Shadow(blur.dp, Color.Black, spread = spread.dp, offset = androidx.compose.ui.unit.DpOffset(0.dp, y.dp), alpha = if (dark) 0.5f else 0.1f))
     return if (high) drop(10, 15, -3).drop(4, 6, -4) else border(1.dp, Line, shape)
-}
-
-/** The letters of the "dore." logo (dore Glacier Identity, Wordmark-Blue.svg): the d carries an ice-blue glacier tip. */
-private val BrandPaths = listOf(
-    "M52 45C48 41 43 40 39 40C17 40 2 60 2 82C2 96 10 103 22 103Q35 103 45 91Q45 103 57 103Q69 103 78 91L75 87Q64 97 67 82L81 22L66 4L46 8L45 13Q60 13 57 25ZM50 53L43 83Q37 93 31 93C17 93 29 47 43 47Q48 47 50 53Z",
-    "M105 40C83 40 69 56 69 77C69 94 80 103 98 103C120 103 135 86 135 66C135 49 123 40 105 40ZM108 46C119 46 108 97 97 97C85 97 96 46 108 46Z",
-    "M130 47L131 42L164 40L161 56Q171 39 181 40C199 40 194 70 178 67Q171 65 172 56Q166 58 160 70L153 101L131 102L141 58Q144 47 130 47Z",
-    "M208 77Q206 95 220 93Q229 92 238 83L242 87Q231 103 210 103C169 103 181 40 223 40C257 40 250 76 208 77ZM209 71C224 70 235 46 225 46Q216 46 209 71Z",
-)
-private const val ICE_TIP = "M66 4L81 22H62Z"
-private const val MONO_D = "M52 45C48 41 43 40 39 40C17 40 2 60 2 82C2 96 10 103 22 103Q35 103 45 91Q45 103 57 103Q64 103 70 99L72 91Q64 94 67 82L81 22L66 4L46 8L45 13Q60 13 57 25ZM50 53L43 83Q37 93 31 93C17 93 29 47 43 47Q48 47 50 53Z"
-private fun parse(d: String) = androidx.compose.ui.graphics.vector.PathParser().parsePathString(d).toPath().apply { fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd }
-private val IceTip by lazy { parse(ICE_TIP) }
-private val MonoD by lazy { parse(MONO_D) }
-/** Ice Blue, the glacier tip of the d (Glacier Identity). */
-val IceBlue = Color(0xFF78CAFF)
-private val BrandGlyphs by lazy {
-    BrandPaths.map(::parse)
-}
-
-/**
- * The logo, "dore." (Morning Glacier): the letters in [color] and the full stop in [dot]. Drawn from the
- * brand's own paths so it is identical everywhere (Home, Talk, answers, sign-in, the dock). [heightDp] is
- * the height of the whole mark, ascender to baseline; the width follows (268 : 99).
- */
-@androidx.compose.runtime.Composable
-fun BrandMark(heightDp: Float, modifier: Modifier = Modifier, color: Color = BrandInk, dot: Color = BrandDot) {
-    androidx.compose.foundation.Canvas(
-        modifier.size((heightDp * 268f / 99f).dp, heightDp.dp).semantics { contentDescription = "dore" },
-    ) {
-        val k = size.height / 99f
-        withTransform({ translate(-2f * k, -4f * k); scale(k, k, androidx.compose.ui.geometry.Offset.Zero) }) {
-            for (g in BrandGlyphs) drawPath(g, color)
-            drawPath(IceTip, IceBlue)
-            drawCircle(dot, 12f, androidx.compose.ui.geometry.Offset(257f, 91f))
-        }
-    }
-}
-
-/** The "d." monogram (Glacier Identity) for compact places: the d with its ice tip, and the yellow full stop. */
-@androidx.compose.runtime.Composable
-fun Monogram(heightDp: Float, modifier: Modifier = Modifier, color: Color = BrandInk, dot: Color = BrandDot) {
-    androidx.compose.foundation.Canvas(modifier.size((heightDp * 100f / 99f).dp, heightDp.dp).semantics { contentDescription = "dore" }) {
-        val k = size.height / 99f
-        withTransform({ translate(-2f * k, -4f * k); scale(k, k, androidx.compose.ui.geometry.Offset.Zero) }) {
-            drawPath(MonoD, color); drawPath(IceTip, IceBlue)
-            drawCircle(dot, 12f, androidx.compose.ui.geometry.Offset(90f, 91f))
-        }
-    }
-}
-
-/** The wordmark at a text size: [sizeSp] 26 in headers, 56 on sign-in (kept for callers sized in sp). */
-@androidx.compose.runtime.Composable
-fun Wordmark(sizeSp: Float, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier, color: Color = BrandInk) {
-    BrandMark(sizeSp * 0.95f, modifier, color)
 }
 
 /**

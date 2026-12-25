@@ -43,9 +43,9 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun SignInMissingScreen() {
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
-        app.smartconvo.ui.Wordmark(56f)
+        app.smartconvo.ui.BrandMark(40f)
         Text(
-            "This copy of DoRe was built without sign-in, so it can't open. Install the latest DoRe build.",
+            "This copy of ${app.smartconvo.ui.Brand.name} was built without sign-in, so it can't open. Install the latest ${app.smartconvo.ui.Brand.name} build.",
             fontSize = 15.ds, modifier = Modifier.padding(top = 10.dp),
         )
     }
@@ -61,7 +61,7 @@ internal fun Status(text: String?, error: Boolean = false) {
 internal fun CoroutineScope.work(busy: (Boolean) -> Unit, fail: (String) -> Unit, block: suspend () -> Unit) = launch {
     busy(true)
     try { block() } catch (e: ApiError) { fail(e.message ?: "Something went wrong") } catch (e: Exception) {
-        fail("Can't reach DoRe right now. Check your connection.")
+        fail("Can't reach ${app.smartconvo.ui.Brand.name} right now. Check your connection.")
     } finally { busy(false) }
 }
 

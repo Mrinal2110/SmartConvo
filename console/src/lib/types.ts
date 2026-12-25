@@ -173,8 +173,9 @@ export type Files = {
 /** 22 Dec: chat with a file. */
 export type Chat = { text_sp: number; spotlight: boolean; source_line: boolean };
 
-/** view: the size of the drawing (an SVG viewBox). path: its outline, one colour. */
-export type Brand = { name: string; view: string; path: string };
+/** view: the size of the symbol (an SVG viewBox). path: its outline, one colour. word_: the same for the name drawn in its own
+ *  letters; empty when there is none, and then the name is plain text. */
+export type Brand = { name: string; view: string; path: string; word_view: string; word_path: string };
 export type Settings = {
   moderation: {
     auto_hide_reports: number; new_account_days: number; strict_after_strikes: number; communities_total: number;
@@ -190,7 +191,7 @@ export type Settings = {
   /** Read before signing in and in Settings. A line starting with "# " is a heading. */
   legal: { privacy: string; terms: string };
   /** old_: the ones before, for Go back. */
-  brand: Brand & { old_name: string; old_view: string; old_path: string };
+  brand: Brand & { [K in keyof Brand as `old_${K}`]: string };
   bounds: Record<string, [number, number]>;
   editable: boolean;
   info: {

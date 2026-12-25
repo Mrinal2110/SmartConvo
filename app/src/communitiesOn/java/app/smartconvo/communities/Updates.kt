@@ -110,8 +110,8 @@ internal object Updates {
             is State.Downloading -> "Downloading build ${s.build}" to "${s.percent}%"
             is State.Ready -> "Install build ${s.build}" to
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls())
-                    "First allow dore to install updates, then come back and tap again."
-                else "Tap, then Update. dore restarts with your files and sign-in."
+                    "First allow ${app.smartconvo.ui.Brand.name} to install updates, then come back and tap again."
+                else "Tap, then Update. ${app.smartconvo.ui.Brand.name} restarts with your files and sign-in."
             is State.Failed -> "Check for updates" to s.message
         }
         Column(

@@ -129,7 +129,7 @@ jobs:
           BUCKET: ${{ vars.DORE_BUCKET }}
         run: |
           ver=$(python3 -c "import json;print(json.load(open('design/version.json'))['versionName'])")
-          path="app/dore-${ver}-${GITHUB_RUN_NUMBER}.apk"
+          path="app/folenzo-${ver}-${GITHUB_RUN_NUMBER}.apk"
           apk=out/dore-communities-test.apk
           gcloud storage cp "$apk" "gs://${BUCKET}/${path}" --content-type=application/vnd.android.package-archive
           # To read crash reports; no link ever leads to it.

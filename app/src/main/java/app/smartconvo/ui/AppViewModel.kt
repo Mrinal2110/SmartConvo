@@ -35,7 +35,7 @@ enum class Mode(val libraryId: String, val title: String) {
 }
 
 /** Shown when an image file is shared or picked: dore reads documents, not photos (22 Dec: no Camera and no photo uploads in this release). */
-internal const val PHOTO_NOT_TAKEN = "dore doesn't take photos yet. Choose a document instead. Scans inside PDFs are read as usual."
+internal val PHOTO_NOT_TAKEN get() = "${Brand.name} doesn't take photos yet. Choose a document instead. Scans inside PDFs are read as usual."
 
 /**
  * One file being added. [stage] walks through [ImportStage]; [step] is how far the current stage is (0..1) and
@@ -270,7 +270,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // Without this the launch mark stayed on screen forever with no way out.
                 android.util.Log.e("dore", "Opening the library failed", e)
                 withContext(Dispatchers.Main) {
-                    loadError = "dore couldn't open your files on this phone. Your files are still here."
+                    loadError = "${Brand.name} couldn't open your files on this phone. Your files are still here."
                     busy = false
                 }
             }

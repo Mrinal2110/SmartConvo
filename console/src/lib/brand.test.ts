@@ -5,8 +5,9 @@ import { FIRST, goodName, plainPath } from "./brand";
 
 test("the built-in name and logo are the server's", () => {
   const py = readFileSync(new URL("../../../cloud/smartcloud/communities/brand.py", import.meta.url), "utf8");
-  const path = /PATH = \(\n([\s\S]*?)\n\)/.exec(py)![1]!.split("\n").map((l) => l.trim().slice(1, -1)).join("");
-  expect(FIRST).toEqual({ name: /NAME = "(.*)"/.exec(py)![1], view: /VIEW = "(.*)"/.exec(py)![1], path });
+  const long = (k: string) => new RegExp(`^${k} = \\(\\n([\\s\\S]*?)\\n\\)`, "m").exec(py)![1]!.split("\n").map((l) => l.trim().slice(1, -1)).join("");
+  const short = (k: string) => new RegExp(`^${k} = "(.*)"`, "m").exec(py)![1];
+  expect(FIRST).toEqual({ name: short("NAME"), view: short("VIEW"), path: long("PATH"), word_view: short("WORD_VIEW"), word_path: long("WORD_PATH") });
 });
 
 test("a drawing is written out plainly, however it was packed", () => {
@@ -27,6 +28,6 @@ test("a name is short and in letters the heading can draw", () => {
 });
 
 test("Record says the change in words, not the drawing", () => {
-  const a = { ...FIRST, old_name: FIRST.name, old_view: FIRST.view, old_path: FIRST.path };
-  expect(changes({ action: "settings.update", target_id: "brand", before: a, after: { ...a, name: "Leaf", path: "M0 0h9v9z" } })).toBe("Name folenzo to Leaf, New logo");
+  const a = { ...FIRST, old_name: FIRST.name, old_view: FIRST.view, old_path: FIRST.path, old_word_view: FIRST.word_view, old_word_path: FIRST.word_path };
+  expect(changes({ action: "settings.update", target_id: "brand", before: a, after: { ...a, name: "Leaf", path: "M0 0h9v9z", word_view: "", word_path: "" } })).toBe("Name folenzo to Leaf, New symbol, The name as plain text");
 });

@@ -435,7 +435,7 @@ internal class MakerOf(val p: Publication) {
             if (p.personal) subscribePerson(p.communityHandle, p.byline, on)
             else subscribeCommunity(Seen.communities[p.communityId] ?: Seen.keep(Api.community(p.communityId)), on)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
-        } catch (e: Exception) { problem = (e as? ApiError)?.message ?: "Can't reach dore right now. Try again."
+        } catch (e: Exception) { problem = (e as? ApiError)?.message ?: "Can't reach ${app.smartconvo.ui.Brand.name} right now. Try again."
         } finally { busy = false }
     }
 }

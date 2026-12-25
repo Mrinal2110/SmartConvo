@@ -201,7 +201,7 @@ const settings: Settings = {
   files: { expand_in_space: true, show_opened: true, show_keywords: true, show_top_word: true, show_picture_text: true },
   chat: { text_sp: 14, spotlight: true, source_line: true },
   access: { preview_posts: 20 },
-  brand: { ...BRAND, old_name: BRAND.name, old_view: BRAND.view, old_path: BRAND.path },
+  brand: { ...BRAND, old_name: BRAND.name, old_view: BRAND.view, old_path: BRAND.path, old_word_view: BRAND.word_view, old_word_path: BRAND.word_path },
   legal: { privacy: "# Your own files\nFiles you add to My Space stay on your phone.", terms: "# Using {name}\nUse it lawfully and be kind to other people." },
   bounds: { auto_hide_reports: [2, 100], new_account_days: [0, 365], strict_after_strikes: [1, 50], limit: [0, 1000],
     page_size: [5, 50], pages: [1, 10], preload: [1, 15], pull_dp: [30, 150], hide_after_dp: [0, 300], show_again_dp: [0, 60],
@@ -387,7 +387,7 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     const { reason, ...sections } = b as Partial<Settings> & { reason?: string };
     for (const [k, sent] of Object.entries(sections)) {
       const was = settings.brand;
-      const v = k === "brand" ? { ...(sent as Settings["brand"]), old_name: was.name, old_view: was.view, old_path: was.path } : sent;
+      const v = k === "brand" ? { ...(sent as Settings["brand"]), old_name: was.name, old_view: was.view, old_path: was.path, old_word_view: was.word_view, old_word_path: was.word_path } : sent;
       log("app", "settings.update", "config", k, { reason, before: settings[k as "home"], after: v }); Object.assign(settings, { [k]: v }); }
     return json({ ok: true, changed: Object.keys(sections) });
   }

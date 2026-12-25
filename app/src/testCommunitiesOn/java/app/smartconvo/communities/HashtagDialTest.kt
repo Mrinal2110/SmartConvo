@@ -153,7 +153,7 @@ class HashtagDialTest {
 
     @Test fun theDockKeepsItsSize() {
         show()
-        val tab = { rule.onNode(hasLabel("Open dore")).fetchSemanticsNode().boundsInRoot }
+        val tab = { rule.onNode(hasLabel("Open folenzo")).fetchSemanticsNode().boundsInRoot }
         val before = tab()
         rule.mainClock.advanceTimeBy(30_000); wait(6)
         assertEquals(before, tab())

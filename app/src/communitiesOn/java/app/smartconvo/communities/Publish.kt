@@ -115,7 +115,7 @@ internal suspend fun pickedFrom(context: android.content.Context, uri: android.n
             )
         }.getOrNull()
     }
-    if (doc == null || doc.blocks.isEmpty()) throw ApiError(0, "dore couldn't read any text in $name.")
+    if (doc == null || doc.blocks.isEmpty()) throw ApiError(0, "${app.smartconvo.ui.Brand.name} couldn't read any text in $name.")
     return Picked(name, mime, bytes, doc.pageCount, headings(doc.blocks), startOf(doc.blocks))
 }
 
@@ -358,7 +358,7 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
                 }
                 Spacer(Modifier.width(14.dp))
                 Text(
-                    if (cover == null) "Optional cover. Skip it and dore makes one from the title and category." else "Tap the cover to change it.",
+                    if (cover == null) "Optional cover. Skip it and ${app.smartconvo.ui.Brand.name} makes one from the title and category." else "Tap the cover to change it.",
                     fontSize = 12.ds, color = Muted, lineHeight = 17.ds,
                 )
             }
@@ -419,7 +419,7 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
     app.smartconvo.ui.UploadDrawer(
         if (!flying) null else app.smartconvo.ui.Flight(
             title = if (mode == 0 && files.size > 1) "Uploading ${files.size} files" else title.trim(),
-            step = if (stage == PublishStage.PREPARING) "dore is preparing it for readers" else "Uploading",
+            step = if (stage == PublishStage.PREPARING) "${app.smartconvo.ui.Brand.name} is preparing it for readers" else "Uploading",
             file = pg?.file ?: 1, files = pg?.files ?: 1,
             progress = when { done != null -> 1f; pg == null -> 0f; pg.stage == PublishStage.PREPARING -> 0.9f; else -> (pg.file - 1f) / pg.files * 0.85f + 0.05f },
             words = words, failure = failure, finished = done != null, tags = done?.hashtags.orEmpty(),

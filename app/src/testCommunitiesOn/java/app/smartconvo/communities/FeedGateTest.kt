@@ -104,7 +104,7 @@ class FeedGateTest {
     @Test fun looksThenGivesDetailsThenHomeIsOpen() {
         vm.updateKeywords(listOf("exams"))
         show { MainScreen(vm) }
-        rule.onAllNodesWithContentDescription("dore").onLast().performClick(); settle()
+        rule.onAllNodesWithContentDescription("folenzo").onLast().performClick(); settle()
         rule.onAllNodesWithText("Notice 0").onFirst().assertExists(); picture("60-home-before-details")
         rule.onAllNodesWithText("Notice 0").onFirst().performClick(); settle()
         rule.onNodeWithText("asha@example.com").assertExists(); rule.onAllNodesWithText("First name").assertCountEquals(0)

@@ -492,6 +492,7 @@ object Api {
     suspend fun look(): HomeLook {
         val o = call("GET", "/app/look")
         lastLookRaw = o.toString()
+        o.optJSONObject("brand")?.let { app.smartconvo.ui.Brand.take(app.smartconvo.ui.Brand.Look(it.optString("name"), it.optString("view"), it.optString("path"), it.optString("word_view"), it.optString("word_path"))) }
         return lookOf(o)
     }
 

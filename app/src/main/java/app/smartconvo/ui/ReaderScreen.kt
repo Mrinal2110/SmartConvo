@@ -217,7 +217,7 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, testing: Boolean = fal
                 Spacer(Modifier.width(BAR_GAP - 10.dp))
                 Column(Modifier.weight(1f)) {
                     // Testing view (kit 05): the page is "What dore read", with the document under it.
-                    Text(if (testing) "What dore read" else displayTitle(doc.name), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 18.ds, color = tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (testing) "What ${Brand.name} read" else displayTitle(doc.name), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 18.ds, color = tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val left = app.smartconvo.engine.voice.ListenScript.minutesLeft(parts, 0, 1f)
                     Text(listOfNotNull(if (testing) displayTitle(doc.name) else null, pageNow?.let { "${partLabel(doc.format, it)} of ${doc.pageCount}" } ?: partCount(doc.format, doc.pageCount ?: 1), if (testing) null else app.smartconvo.communities.CommunitiesEntry.sourceOf(doc.docId) ?: "My Space", if (parts.isNotEmpty()) app.smartconvo.engine.voice.ListenScript.durationLabel(left) + " listen" else null).joinToString(" · "), fontSize = 12.ds, lineHeight = 16.ds, color = tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

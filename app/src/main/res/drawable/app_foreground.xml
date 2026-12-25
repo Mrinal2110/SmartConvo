@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's icon (Bru, 25 Dec): the two pages with F and code signs, inside the circle every phone keeps. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="29.04" android:translateY="29.04" android:scaleX="0.52" android:scaleY="0.52">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M7.98 10.69L19.34 10.69L19.34 0L66.51 0L88.02 21.35L88.02 85.39L76.7 85.39L76.7 96L7.98 96ZM13.37 16L19.34 16L19.34 28.02L24.64 28.02L24.64 5.22L62.69 5.22L62.69 25.28L82.67 25.28L82.67 80L24.64 80L24.64 73.45L19.34 73.45L19.34 85.39L71.4 85.39L71.4 90.69L13.37 90.69ZM68.08 8.95L79.19 19.9L68.08 19.9ZM19.34 32L54.2 32L46.49 39.96L27.88 39.96L27.88 48L39.98 48L35.92 52.23L39.73 55.96L27.88 55.96L27.88 69.39L19.34 69.39ZM50.84 42.86L53.41 45.6L46.78 52.23L53.41 58.86L50.84 61.68L41.47 52.23ZM61.37 39.67L65.22 39.67L57.97 64.75L54.2 64.75ZM68.46 42.86L77.95 52.23L68.46 61.68L65.97 58.86L72.56 52.23L65.97 45.6Z"/>
+    </group>
+</vector>

@@ -310,7 +310,7 @@ internal object Posting {
                 val code = (e as? ApiError)?.code
                 left.askRights = code == 422 && !left.rights && e.message.orEmpty().startsWith("confirm that you own", ignoreCase = true)
                 left.refused = code in setOf(404, 409, 422) && !left.askRights
-                problem = if (left.askRights) "Say first that the files are yours to share" else (e as? ApiError)?.message ?: "Can't reach dore right now."
+                problem = if (left.askRights) "Say first that the files are yours to share" else (e as? ApiError)?.message ?: "Can't reach ${app.smartconvo.ui.Brand.name} right now."
                 state = State.FAILED
             }
         }

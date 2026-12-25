@@ -66,7 +66,7 @@ export function changes(e: Pick<AuditEntry, "action" | "target_id" | "before" | 
     if (e.target_id === "legal") return Object.entries({ privacy: "Privacy policy", terms: "Terms" }).filter(([k]) => (e.before as Record<string, unknown>)[k] !== (e.after as Record<string, unknown>)[k]).map(([, n]) => `New text: ${n}`).join(", ");
     if (e.target_id === "brand") {
       const a = e.before as Settings["brand"], b = e.after as Settings["brand"];
-      return [a.name !== b.name && `Name ${a.name} to ${b.name}`, (a.path !== b.path || a.view !== b.view) && "New logo"].filter(Boolean).join(", ");
+      return [a.name !== b.name && `Name ${a.name} to ${b.name}`, (a.path !== b.path || a.view !== b.view) && "New symbol", b.word_path && a.word_path !== b.word_path ? "New drawing of the name" : a.word_path && !b.word_path && "The name as plain text"].filter(Boolean).join(", ");
     }
     const out: string[] = [];
     const walk = (a: Record<string, unknown>, b: Record<string, unknown>, at: string) => {

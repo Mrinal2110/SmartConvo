@@ -190,12 +190,12 @@ internal fun wontWork(s: Supplies, refused: List<String> = emptyList()): String?
     val live = s.live.ifEmpty { refused.filter { r -> s.missing.none { it == r } } }
     if (live.isNotEmpty()) {
         val from = live.mapNotNull(::site).distinct()
-        return if (from.isEmpty()) "This code asks its own server for something each time it runs. dore's box has no internet, so that part won't work."
-        else "This code asks ${from.take(2).joinToString(" and ")} for something each time it runs. dore's box has no internet, so that part won't work."
+        return if (from.isEmpty()) "This code asks its own server for something each time it runs. ${app.smartconvo.ui.Brand.name}'s box has no internet, so that part won't work."
+        else "This code asks ${from.take(2).joinToString(" and ")} for something each time it runs. ${app.smartconvo.ui.Brand.name}'s box has no internet, so that part won't work."
     }
     if (s.missing.isEmpty()) return null
     val names = s.missing.map { a -> a.substringBefore('?').trimEnd('/').substringAfterLast('/').ifEmpty { site(a).orEmpty() }.take(40) }.distinct()
-    return "dore couldn't get ${names.take(2).joinToString(" and ")}" + (if (names.size > 2) " and ${names.size - 2} more" else "") + ", so that part won't show."
+    return "${app.smartconvo.ui.Brand.name} couldn't get ${names.take(2).joinToString(" and ")}" + (if (names.size > 2) " and ${names.size - 2} more" else "") + ", so that part won't show."
 }
 
 /** The files a person picked. A zip is opened. */

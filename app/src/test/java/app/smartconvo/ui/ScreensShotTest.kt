@@ -115,7 +115,7 @@ class ScreensShotTest {
         val v = vm(); shot("r45-settings", dark = false) { SettingsScreen(v) {} }
         rule.onNodeWithText("Files").performScrollTo().performClick(); rule.waitForIdle()
         rule.onNodeWithText("Files on this phone").assertExists(); rule.onNodeWithText("Done").performClick(); rule.waitForIdle()
-        rule.onNodeWithText("Clear chats").assertDoesNotExist(); rule.onNodeWithText("dore").performScrollTo(); rule.waitForIdle()
+        rule.onNodeWithText("Clear chats").assertDoesNotExist(); rule.onNodeWithText("folenzo").performScrollTo(); rule.waitForIdle()
         rule.onRoot().captureRoboImage("build/screens/r45-settings-end.png")
     }
     @Test fun r46Welcome() { val v = vm(); shot("r46-welcome", dark = false) { WelcomeGuide(v) } }

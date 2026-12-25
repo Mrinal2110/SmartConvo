@@ -317,10 +317,10 @@ def test_settings_change_thresholds_and_pause_publishing(w):
 
 def test_the_name_and_logo_change_everywhere_and_go_back(w):
     from smartcloud.communities import brand, config
-    leaf = {k: brand.DEFAULT[k] for k in ("name", "view", "path")}
+    leaf = {k: brand.DEFAULT[k] for k in brand.KEYS}
     assert w["mod"].put("/settings", {"brand": {"name": "Other"}}).status_code == 403
     assert w["boss"].put("/settings", {"brand": {"path": "M0 0<script>"}}).status_code == 422
-    new = {"name": "Other", "view": "0 0 9 9", "path": "M0 0h9v9z"}
+    new = {"name": "Other", "view": "0 0 9 9", "path": "M0 0h9v9z", "word_view": "", "word_path": ""}
     assert w["boss"].put("/settings", {"brand": new}).status_code == 200
     try:
         s = w["mod"].get("/settings").json()["brand"]

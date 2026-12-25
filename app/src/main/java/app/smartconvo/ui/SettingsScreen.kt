@@ -136,16 +136,16 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onHashtags:
 
                 Section("For testers") {
                     CommunitiesEntry.UpdateRow()
-                    SwitchRow("What dore read", vm.showWhatDoreRead, "Shows what was found in a file at the top of its text view.") { vm.updateShowWhatDoreRead(it) }
+                    SwitchRow("What ${Brand.name} read", vm.showWhatDoreRead, "Shows what was found in a file at the top of its text view.") { vm.updateShowWhatDoreRead(it) }
                 }
 
                 Section("About") {
                     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF0A0A0A)), contentAlignment = Alignment.Center) {
-                            BrandMark(11f, color = Color.White, dot = Color.White)
+                            BrandSymbol(30f, Color.White)
                         }
                         Column(Modifier.padding(start = 12.dp)) {
-                            Text("dore", fontSize = 14.ds, lineHeight = 20.ds, fontWeight = FontWeight.Bold)
+                            Text(Brand.name, fontSize = 14.ds, lineHeight = 20.ds, fontWeight = FontWeight.Bold)
                             Text("Version ${BuildConfig.VERSION_NAME}" + if (BuildConfig.BUILD_NUMBER > 0) ", build ${BuildConfig.BUILD_NUMBER}" else "", fontSize = 12.ds, lineHeight = 18.ds, color = Muted)
                         }
                     }
