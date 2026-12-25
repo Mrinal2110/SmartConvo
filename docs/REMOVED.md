@@ -9,7 +9,7 @@ To bring back a file or folder, ask Claude for it by name, or run: `git checkout
 
 | Removed | What it was | Why it went |
 |---|---|---|
-| `design/app/earlier/` (17 files) | Every step of the app's design from 0.9.95, numbered 01 to 15, and the Home page alone | Replaced by `dore-app-24-december.html` (0.9.95) and `dore-app-0.9.96.html`, which stay |
+| `design/app/earlier/` (16 files) | Every step of the app's design from 0.9.95, numbered 01 to 15, and the Home page alone | Replaced by `dore-app-24-december.html` (0.9.95) and `dore-app-0.9.96.html`, which stay |
 | `design/app/checks/` | Browser checks for designs 13 to 15 | They only fit the removed designs |
 | `design/pictures/` | Pictures of an older design beside the app, and PowerPoint in the app | Out of date |
 | `design/admin-panel/earlier-design.html`, `earlier-design-2.html` | The admin panel's first two designs | Replaced by the panel that is live |
