@@ -83,7 +83,6 @@ import com.folenzo.app.ui.Rolling
 import com.folenzo.app.ui.TextHi
 import com.folenzo.app.ui.bleed
 import com.folenzo.app.ui.ds
-import com.folenzo.app.ui.edged
 import com.folenzo.app.ui.pressable
 import kotlin.math.PI
 import kotlin.math.abs
@@ -139,7 +138,7 @@ internal fun Circle(all: List<HashtagScore>, at: Int, can: List<Count>, chosen: 
     val best = remember(all, shown) { all.maxOf { x -> shown.maxOf { it.of(x) } } }
     var open by remember { mutableStateOf(false) }
     val tag = Keywords.tag(h.tag)
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp).edged().padding(horizontal = 14.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).frosted().padding(horizontal = 14.dp)) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(tag, fontSize = 15.ds, lineHeight = 20.ds, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         MenuLabel(null, "Choose numbers", "Choose what the circle shows", open = open, onOpen = { open = it }, menu = {

@@ -80,7 +80,6 @@ import com.folenzo.app.ui.TextHi
 import com.folenzo.app.ui.ds
 import com.folenzo.app.ui.Rolling
 import com.folenzo.app.ui.RowsCard
-import com.folenzo.app.ui.edged
 import com.folenzo.app.ui.chosenPart
 import androidx.compose.ui.graphics.Color
 import com.folenzo.app.ui.faced
@@ -116,7 +115,7 @@ internal fun Face(name: String, picture: ImageBitmap?, size: Dp, corner: Dp, mod
 
 /** The photo and the name at the top of You and of anyone's page. Both fade and shrink as they scroll away. */
 @Composable
-internal fun PersonHead(name: String, line: String, picture: ImageBitmap?, fade: Fade, onPhoto: (() -> Unit)? = null, menu: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {}, onNew: (() -> Unit)? = null, title: (@Composable (Modifier) -> Unit)? = null, under: (@Composable () -> Unit)? = null) {
+internal fun PersonHead(name: String, line: String, picture: ImageBitmap?, fade: Fade, onPhoto: (() -> Unit)? = null, menu: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {}, title: (@Composable (Modifier) -> Unit)? = null, under: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().onSizeChanged { fade.high = it.height }) {
         val leaving = Modifier.graphicsLayer {
             val q = fade.q
@@ -130,12 +129,10 @@ internal fun PersonHead(name: String, line: String, picture: ImageBitmap?, fade:
             }
             Box(leaving.weight(1f)) {
                 Column {
-                    val room = if (onNew == null) 0.dp else 52.dp
-                    title?.invoke(Modifier.padding(end = room)) ?: Text(name, fontFamily = Headline, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 27.ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = room).semantics { heading() })
-                    Text(line, fontSize = 12.ds, lineHeight = 17.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = room))
+                    title?.invoke(Modifier) ?: Text(name, fontFamily = Headline, fontWeight = FontWeight.Bold, fontSize = 22.ds, lineHeight = 27.ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                    if (line.isNotEmpty()) Text(line, fontSize = 12.ds, lineHeight = 17.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     under?.invoke()
                 }
-                if (onNew != null) CircleButton(R.drawable.nk_plus, "New post", Modifier.align(Alignment.TopEnd), onClick = onNew)
             }
         }
     }
@@ -159,24 +156,10 @@ internal fun SmallCopy(name: String, picture: ImageBitmap?, fade: Fade, modifier
     }
 }
 
-/** Two choices side by side: Self view and Public view. */
-@Composable
-internal fun TwoWays(labels: List<String>, at: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
-    Row(modifier.clip(RoundedCornerShape(10.dp)).background(Card2).padding(3.dp).selectableGroup()) {
-        labels.forEachIndexed { i, l ->
-            val on = i == at
-            Box(
-                Modifier.height(38.dp).then(if (on) Modifier.chosenPart() else Modifier).pressable(label = l) { onPick(i) }.semantics { role = Role.Tab; selected = on }.padding(horizontal = 11.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(l, fontSize = 13.ds, fontWeight = FontWeight.Medium, color = if (on) TextHi else Muted, maxLines = 1, softWrap = false) }
-        }
-    }
-}
-
 /** Numbers side by side with a line between them. */
 @Composable
 internal fun SplitNumbers(name: String, cells: List<Triple<Int, String, (() -> Unit)?>>, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().edged().padding(vertical = 8.dp).height(IntrinsicSize.Min)) {
+    Row(modifier.fillMaxWidth().frosted().padding(vertical = 8.dp).height(IntrinsicSize.Min)) {
         cells.forEachIndexed { i, (n, label, open) ->
             if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Line))
             Column(
@@ -304,7 +287,7 @@ internal fun PersonBody(host: CommunitiesHost, v: PersonView, scroll: ScrollStat
     }
     if (v.communities.isNotEmpty()) {
         PartHead(if (v.communities.size == 1) "Runs a community" else "Runs communities")
-        RowsCard(fill = Color.Transparent) { v.communities.forEachIndexed { i, c -> if (i > 0) Hairline(); CommunityRow(c, note = c.description.ifEmpty { null }) { Seen.keep(c); host.open("community", c.id) } } }
+        RowsCard(Modifier.frosted(edge = false), fill = Color.Transparent) { v.communities.forEachIndexed { i, c -> if (i > 0) Hairline(); CommunityRow(c, note = c.description.ifEmpty { null }) { Seen.keep(c); host.open("community", c.id) } } }
     }
 }
 

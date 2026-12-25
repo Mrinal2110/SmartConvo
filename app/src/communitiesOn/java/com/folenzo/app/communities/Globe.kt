@@ -226,7 +226,7 @@ internal class Globe : Living() {
 @Composable
 internal fun GlobeBehind(globe: Globe, scroll: ScrollState, hush: Hush, awake: () -> Boolean, modifier: Modifier = Modifier) {
     val ink = TextHi.toArgb(); val dark = Colors.p.dark
-    Behind(globe, scroll, hush, awake, modifier, sized = { s, u -> globe.fill(s, u) }) { c, _, words, _ -> globe.draw(c, ink, dark, words) }
+    Behind(globe, scroll, hush, awake, modifier, sized = { s, u -> globe.fill(s, u) }) { c, _, words, _, _ -> globe.draw(c, ink, dark, words) }
 }
 
 /** Land and sea, 240 squares across and 120 down, one bit each. Cut from Natural Earth (public domain), taken from world-atlas 2.0.2 (ISC). */

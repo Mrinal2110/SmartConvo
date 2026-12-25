@@ -83,7 +83,6 @@ internal object You {
     var usefulThisWeek by mutableStateOf<Int?>(null)
     var unread by mutableStateOf(0)
     var photo by mutableStateOf<Photo?>(null)
-    var page by mutableStateOf<PersonView?>(null) // my own page as others see it
     /** Every post of mine, also the ones being checked or taken down. */
     var mine by mutableStateOf<List<Publication>>(emptyList())
     var subs by mutableStateOf<Subs?>(null)
@@ -95,14 +94,13 @@ internal object You {
     var tag by mutableStateOf<String?>(null)
     /** 0: You. 1: Subs. */
     var place: Int by com.folenzo.app.ui.DockFilter::community
-    var public by mutableStateOf(false)
     var loadedAt = 0L
         private set
 
     fun clear() {
-        profile = null; numbers = null; posts = null; drafts = emptyList(); usefulThisWeek = null; unread = 0; photo = null; page = null; subs = null; mine = emptyList(); subsStale = false
+        profile = null; numbers = null; posts = null; drafts = emptyList(); usefulThisWeek = null; unread = 0; photo = null; subs = null; mine = emptyList(); subsStale = false
         subscribed.clear(); Came.clear()
-        under.clear(); tag = null; place = 0; public = false; loadedAt = 0L
+        under.clear(); tag = null; place = 0; loadedAt = 0L
     }
 
     /** Everything at once, so the page fills as fast as the slowest answer and not their sum. */

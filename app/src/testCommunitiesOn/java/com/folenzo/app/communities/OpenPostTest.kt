@@ -181,6 +181,12 @@ class OpenPostTest {
         open("Open Split the bill")
         rule.onNodeWithText(SealedWeb.TOO_OLD).assertExists()
         shot("pin-open")
+        rule.onNodeWithContentDescription("View code").performClick(); wait(6); shot("pin-code")
+        rule.onNodeWithText("Copy").assertExists()
+        rule.onNodeWithContentDescription("Full screen").performClick(); wait(12); shot("pin-code-full")
+        rule.onNodeWithContentDescription("Back to Home").performClick(); wait(12)
+        rule.onNodeWithContentDescription("Back to the page").performClick(); wait(6)
+        rule.onNodeWithText("Copy").assertDoesNotExist()
         rule.onNodeWithContentDescription("Full screen").performClick(); wait(12)
         shot("pin-full")
         assertTrue(DockFilter.covered)
@@ -193,7 +199,13 @@ class OpenPostTest {
         rule.onNode(hasLabel("Open Split the bill")).assertExists()
     }
 
-    @Test fun aCodePinInTheDark() { onHome = listOf(posts[2], posts[0]); show(dark = true); shot("pin-closed-dark"); open("Open Split the bill"); shot("pin-open-dark") }
+    @Test fun aCodePinInTheDark() { onHome = listOf(posts[2], posts[0]); show(dark = true); shot("pin-closed-dark"); open("Open Split the bill"); shot("pin-open-dark"); rule.onNodeWithContentDescription("View code").performClick(); wait(6); shot("pin-code-dark") }
+
+    @Test fun codeShowsAsItWasWritten() {
+        val rows = codeLines("<b>\r\n\tone</b>\n" + "x".repeat(900) + "\n")
+        assertEquals(listOf(1, 2, 3, null, null), rows.map { it.number })
+        assertEquals("    one</b>", rows[1].text); assertEquals(900, rows.drop(2).sumOf { it.text.length })
+    }
 
     @Test fun aPageIsShownWholeAndNeverTiny() {
         assertEquals(1f, SealedWeb.pageScale(390, 276, 200), 0f)

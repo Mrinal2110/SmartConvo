@@ -12,6 +12,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -121,7 +125,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /*
  * A code pin on Home (Mrinal, 23 Dec). In the feed it is a file's row that wears the top of its own page. A tap opens it like a theatre curtain: the
  * code already stands behind it at its full-screen size, and only the opening gets bigger or smaller. The code never changes
- * size, moves inside or fades, so it never starts again. The arrows open the curtain all the way, the black cross closes it,
+ * size, moves inside or fades, so it never starts again. The arrows open the curtain all the way, the cross closes it, the third button shows the code itself,
  * and the last one waits as it was left.
  */
 
@@ -145,6 +149,11 @@ internal class CodeRun(val p: Publication, start: PostFile, rowPx: Float) {
     var waiting by mutableStateOf(true)
     /** The page has drawn itself. */
     var there by mutableStateOf(false)
+    /** Its code shows in the place where it runs. The page waits behind it as it was left. */
+    var code by mutableStateOf(false)
+    var text by mutableStateOf<String?>(null); private set
+    var unread by mutableStateOf<String?>(null); private set
+    private var bytes: (suspend () -> ByteArray)? = null
     /** The row and what is open under it, in pixels; and how far it is on its way to the full screen. */
     val high = Animatable(rowPx)
     val grown = Animatable(0f)
@@ -158,16 +167,25 @@ internal class CodeRun(val p: Publication, start: PostFile, rowPx: Float) {
     var loading: Job? = null
 
     private fun opened(f: PostFile) = OpenedFile("${p.id}|${f.index}", endingOf(f.mime)) { kind -> Alarm.ring(p.id, f.index, kind) }
-    fun change(to: PostFile) { file.close(); f = to; there = false; file = opened(to) }
+    fun change(to: PostFile) { file.close(); f = to; there = false; code = false; text = null; unread = null; bytes = null; file = opened(to) }
     fun rowY(): Float? = at?.takeIf { it.isAttached }?.positionInRoot()?.y
     fun close() { loading?.cancel(); file.close() }
 
     /** Reads the code and waits until it is drawn, so the curtain never opens on an empty stage. */
     suspend fun load(context: Context, measurer: TextMeasurer, density: Density, host: CommunitiesHost) {
-        val now = file
+        val now = file; val from = f
+        bytes = { FileBytes.of(host, p, from) }
         now.open(context, measurer, density, { FileBytes.supplies(context, p.id, f.index, it) }) { FileBytes.of(host, p, f) }
         if (now.shown == null) return
         withTimeoutOrNull(DRAWN_BY) { snapshotFlow { there || now.problem != null }.first { it } }
+    }
+    /** The code itself. The page has asked for the same file already, so it is on this phone. */
+    suspend fun read() {
+        if (text != null) return
+        unread = null
+        try { bytes?.invoke()?.let { text = it.toString(Charsets.UTF_8).removePrefix("\uFEFF") } }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { unread = (e as? ApiError)?.message ?: "The code couldn't be read. Check your connection." }
     }
     private companion object { const val DRAWN_BY = 8_000L }
 }
@@ -259,7 +277,7 @@ internal class CodeStage(private val scope: CoroutineScope, private val list: La
         move(r, to, 0f) {}
     }
 
-    private fun lower(r: CodeRun, end: () -> Unit) { r.on = false; r.full = false; move(r, rowPx, 0f, end) }
+    private fun lower(r: CodeRun, end: () -> Unit) { r.on = false; r.full = false; r.code = false; move(r, rowPx, 0f, end) }
 
     fun shut() {
         val r = now?.takeIf { it.on } ?: return
@@ -354,12 +372,15 @@ internal fun CodeCard(stage: CodeStage, p: Publication, f: PostFile, awake: Bool
         if (r != null) {
             // Taken once: nothing but turning the phone may change the code's size, not even the keyboard.
             val high = remember(r, stage.wide) { stage.codeHigh }
-            Behind(rowPx, high) { Code(r, awake && (r.on || r.high.isRunning)) { stage.clearKeyboard(r, it) } }
+            Behind(rowPx, high) { Code(r, awake && (r.on || r.high.isRunning) && !r.code) { stage.clearKeyboard(r, it) } }
             if (r.full || r.grown.value > 0f) Behind(rowPx + high, stage.tall - stage.top - rowPx - high) { foot(r) }
         }
         PageRow(p, r?.f ?: f, r?.on == true, r?.waiting == true, onTap) { ink ->
-            RowIcon(if (r?.full == true) R.drawable.nk_shrink else R.drawable.nk_full, if (r?.full == true) "Back to Home" else "Full screen", false, ink) { if (stage.full) stage.back() else stage.fill() }
-            RowIcon(R.drawable.nk_close, "Close ${(r?.f ?: f).name}", true, ink) { stage.shut() }
+            PinButtons(ink) {
+                if (r != null) CodeButton(r, ink)
+                RowIcon(if (r?.full == true) R.drawable.nk_shrink else R.drawable.nk_full, if (r?.full == true) "Back to Home" else "Full screen", ink) { if (stage.full) stage.back() else stage.fill() }
+                RowIcon(R.drawable.nk_close, "Close ${(r?.f ?: f).name}", ink) { stage.shut() }
+            }
         }
     }
 }
@@ -410,6 +431,11 @@ private fun Code(r: CodeRun, awake: Boolean, clearKeyboard: suspend (Float) -> U
                 onRelease = { it.close() }, modifier = Modifier.fillMaxSize().onGloballyPositioned { at = it }.semantics { contentDescription = "${r.f.name}, running" },
             )
         }
+        val still = LocalReduceMotion.current
+        androidx.compose.animation.AnimatedVisibility(r.code, enter = androidx.compose.animation.fadeIn(tween(if (still) 0 else 180)), exit = androidx.compose.animation.fadeOut(tween(if (still) 0 else 180))) {
+            LaunchedEffect(r.f) { r.read() }
+            CodeText(extOf(r.p.kind, r.f.mime), r.text, r.unread)
+        }
     }
 }
 
@@ -435,7 +461,7 @@ private fun PageRow(p: Publication, f: PostFile, on: Boolean, waiting: Boolean, 
         Row(
             Modifier.fillMaxSize()
                 .pressable(label = if (on) "Close ${f.name}" else "Open ${f.name}", onClick = onTap).semantics { stateDescription = if (on) "Open" else if (waiting) "Opening" else "Closed" }
-                .padding(start = 12.dp, end = 8.dp),
+                .padding(start = 12.dp, end = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MiniPicture(p, f, over = words)
@@ -468,11 +494,26 @@ internal fun rowLook(page: ImageBitmap): RowLook {
     return RowLook(if (main.luminance() > 0.3f) Color(0xFF15171A) else Color.White, main.takeIf { dots.count { far(it) > 60 } > dots.size * 0.15f })
 }
 
+/** The buttons of an open code pin: one soft field in the colour of the row's own words, so they can be read on any page. */
 @Composable
-private fun RowIcon(icon: Int, label: String, black: Boolean, ink: Color, onClick: () -> Unit) = Box(
-    Modifier.size(44.dp).clip(CircleShape).background(if (black) Pill else Color.Transparent).pressable(label = label, onClick = onClick).semantics { contentDescription = label },
+private fun PinButtons(ink: Color, buttons: @Composable () -> Unit) {
+    val light = ink == Color.White
+    Row(Modifier.clip(CircleShape).background(ink.copy(alpha = if (light) 0.14f else 0.07f)).border(1.dp, ink.copy(alpha = if (light) 0.24f else 0.13f), CircleShape).semantics(mergeDescendants = false) {}) { buttons() }
+}
+
+/** Shows a code pin's code where it runs, and goes back to the page. */
+@Composable
+private fun CodeButton(r: CodeRun, ink: Color) = RowIcon(R.drawable.nk_code_file, if (r.code) "Back to the page" else "View code", ink, on = r.code) { r.code = !r.code }
+
+/** One of them; [on] while what it opened is there. */
+@Composable
+private fun RowIcon(icon: Int, label: String, ink: Color, on: Boolean = false, onClick: () -> Unit) = Box(
+    Modifier.size(44.dp).pressable(label = label, onClick = onClick).semantics { contentDescription = label; role = Role.Button; if (on) selected = true },
     contentAlignment = Alignment.Center,
-) { Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (black) OnPill else ink) }
+) {
+    if (on) Box(Modifier.size(36.dp).clip(CircleShape).background(ink))
+    Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (!on) ink else if (ink == Color.White) Color(0xFF15171A) else Color.White)
+}
 
 /** Under the code on the full screen: who made it, the post's other files, Subscribe, and what can be done with the post. */
 @Composable
@@ -549,8 +590,8 @@ internal fun CodeCover(host: CommunitiesHost, p: Publication, start: Int, onFile
         val high = remember(maxWidth) { maxHeight - top - low - ROW - FOOT }
         val pan by animateFloatAsState(r.pan, tween(180), label = "pan")
         Column(Modifier.fillMaxSize().padding(top = top).graphicsLayer { translationY = -pan }) {
-            PageRow(p, r.f, true, r.waiting, {}) { ink -> RowIcon(R.drawable.nk_close, "Close ${r.f.name}", true, ink) { close() } }
-            Box(Modifier.fillMaxWidth().height(high)) { Code(r, true) { r.pan += it } }
+            PageRow(p, r.f, true, r.waiting, {}) { ink -> PinButtons(ink) { CodeButton(r, ink); RowIcon(R.drawable.nk_close, "Close ${r.f.name}", ink) { close() } } }
+            Box(Modifier.fillMaxWidth().height(high)) { Code(r, !r.code) { r.pan += it } }
             CodeFoot(p, r.f, true, { route, arg -> close { host.open(route, arg) } }, { x -> if (runsCode(endingOf(x.mime))) r.change(x) else onFile(x) }, { PostDots(p, onReport) }) {
                 Row(Modifier.offset(x = (-9).dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     AwayActions(p, { talking = true }) { sharing = true }

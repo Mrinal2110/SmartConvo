@@ -834,6 +834,7 @@ private fun FeedCard(
                     }
                     // A person's face is round and a community's is square, and a community says so.
                     if (look.showSource && !p.personal) Text("Community", fontSize = 12.ds, lineHeight = 15.ds, color = ink.muted)
+                    else p.place?.let { Text(it, fontSize = 12.ds, lineHeight = 15.ds, color = ink.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
             if (tags != null) Box(Modifier.padding(start = 10.dp)) { tags() }
