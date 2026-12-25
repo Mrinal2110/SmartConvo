@@ -11,7 +11,7 @@ import threading
 import time
 
 from . import brand
-from .legal import BLANKS, PRIVACY, TERMS
+from .legal import BLANKS, PRIVACY, TERMS, current
 
 TTL_SECONDS = 60
 
@@ -44,6 +44,7 @@ DEFAULTS = {
     "switches": {
         "usage_paused": False,       # analytics intake: accept and drop
         "publishing_paused": False,  # no new communities or publications
+        "picture_check": False,      # nude or sexual pictures wait for staff (pictures.py); needs Google Cloud Vision switched on
         # The lock (22 Dec; it was "Free/Premium" on 20 Dec). Off = everything is open. On = Home opens once the
         # person gave their details, Community for people an admin allowed, and the cloud refuses the rest: access.py.
         "premium_gate": False,
@@ -263,7 +264,7 @@ def _merge(default: dict, stored: dict) -> dict:
         elif default is brand.DEFAULT:
             out[k] = s if brand.CHECKS[k](s) else v
         elif isinstance(v, str) and k in FREE_TEXT:
-            out[k] = s.strip()[:FREE_TEXT[k]] if isinstance(s, str) and s.strip() else v
+            out[k] = current(s.strip(), v)[:FREE_TEXT[k]] if isinstance(s, str) and s.strip() else v
         elif isinstance(v, str) and k in LISTS:
             picked = {x.strip() for x in s.split(",")} if isinstance(s, str) else None
             out[k] = v if picked is None else ",".join(x for x in LISTS[k] if x in picked)

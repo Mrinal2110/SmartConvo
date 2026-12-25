@@ -38,7 +38,7 @@ export const bytes = (n: number | null) =>
   n === null ? "–" : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(1)} GB`;
 /** 1,204 or 1.2 million. */
 export const big = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} million` : nf.format(Math.round(n)));
-/** What is left of the 48 hours: "20 h left", "Late". */
+/** What is left of the time to decide: "20 h left", "Late". */
 export const left = (iso: string) => { const h = (new Date(iso).getTime() - Date.now()) / 3600000; return h <= 0 ? "Late" : h < 1 ? "Under 1 h left" : `${Math.floor(h)} h left`; };
 /** How long ago, as short as a row allows: now, 5 h, 3 d. */
 export const ago = (iso: string | null | undefined) => {

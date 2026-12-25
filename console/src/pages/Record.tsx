@@ -28,7 +28,7 @@ export function Record() {
         <button className="b" disabled={!items.length} onClick={() => save(items)}>Save as a sheet</button>
       </Head>
       <Loaded q={q}>
-        {items.length ? <ul className="reg">{items.map((e) => <Line key={e.id} e={e} who={who(e.actor)} />)}</ul> : <Empty>Nothing here yet.</Empty>}
+        {items.length ? <ul className="reg">{items.map((e) => <Line key={e.id} e={e} who={e.role === "system" ? "By itself" : who(e.actor)} />)}</ul> : <Empty>Nothing here yet.</Empty>}
         {q.hasNextPage && <div className="more"><button className="b" disabled={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>Show older</button></div>}
       </Loaded>
     </>
@@ -83,7 +83,7 @@ export function changes(e: Pick<AuditEntry, "action" | "target_id" | "before" | 
   if (e.action === "staff.grant") return ROLE_NAME[e.after as Role] ?? "";
   return "";
 }
-const SWITCH: Record<string, string> = { premium_gate: "Lock", publishing_paused: "Pause posting", usage_paused: "Pause usage counts", community: "Community", ai: "AI button" };
+const SWITCH: Record<string, string> = { premium_gate: "Lock", publishing_paused: "Pause posting", picture_check: "Check pictures", usage_paused: "Pause usage counts", community: "Community", ai: "AI button" };
 const say = (key: string, v: unknown) => (Array.isArray(v) ? `${v.length} names` : value(key, v as Value).toLowerCase() || "nothing");
 
 function save(rows: AuditEntry[]) {

@@ -9,6 +9,7 @@ the moment it is read (brand.py). The other words in curly brackets are BLANKS: 
 panel, and both texts and the public pages use them. A blank nobody filled in shows as "[contact email]".
 """
 
+import hashlib
 import html
 import os
 
@@ -37,13 +38,14 @@ The hashtags you follow. They choose the posts on your Home, and they come back 
 The people you block. They are not told.
 What you report, and what you ask us to remove. The person you reported is not told that it was you.
 If you report an answer in a chat, that question and answer are sent to us so we can check it. Nothing else from your chats is sent.
-If you turn on sharing usage, we count which features you use, for up to a year. Your files, questions and answers are never part of it.
+If you turn on sharing usage, we count which features you use and which kinds of files you add. We keep these counts with your account for up to a year, so they are not anonymous. Google Analytics counts them for us too, with a random number for your copy of the app. Your files, their names, your questions and answers are never part of it. It is off until you turn it on, and you can turn it off in Settings.
 If the app stops by mistake, it asks whether to send a crash report. A report says where in the app it happened, your phone's model and Android version, the app's version, and random numbers that tell one installed copy of the app from another. It never holds your files, their names, your name or your email. You can let the app send reports without asking, in Settings. Google Firebase Crashlytics keeps them for 90 days.
 Our servers note the internet address of a phone or browser that calls them, to stop misuse.
 
 # What you post
 Files, articles, code and comments you post are stored on our servers and shown to other people with your name and username. A post also has a web page that anyone with its link can open. It shows your username, the post's title and picture, and the name of its first file.
 Our staff can open what you posted, to check it.
+When the picture check is on, a computer looks for nude or sexual pictures in what you post, in covers and in profile photos. Small copies of the pictures go to Google Cloud Vision for this, without your name. What it finds waits for our staff, and is taken down if nobody decides within 12 hours. Files in My Space are never checked.
 Some posted code needs public code libraries. Your phone fetches those from the sites that hold them, and those sites see your phone's internet address.
 
 # How we use it
@@ -52,7 +54,7 @@ To run the app, show you posts for your hashtags, answer you, and keep people sa
 # Who sees it
 People in {name} see your name, username, photo, profile and posts. Someone you subscribe to can see your name and that you subscribed. So can the owner of a community you subscribe to.
 A few people who run {name} can see your details when their work needs it. Opening a full email address is recorded.
-Google runs the sign-in, the servers, the notifications and the crash reports for us. Our servers are in the United States, so your details are kept there wherever you live.
+Google runs the sign-in, the servers, the notifications, the crash reports, the usage counts and the picture check for us. Our servers are in the United States, so your details are kept there wherever you live.
 We share details with the authorities when the law asks for it. When something harms a child, we report it to the National Center for Missing & Exploited Children.
 
 # How long we keep it
@@ -96,7 +98,7 @@ Anything against the law.
 
 # Reports and blocking
 You can report a post, a comment, a photo, a person or a community. When you report somebody, you stop seeing them until we have decided. You can block a person in Settings.
-We may hide or remove something, or close an account, when it breaks these terms. If you think we were wrong, write to {contact_email}.
+We may hide or remove something, or close an account, when it breaks these terms. Pictures that look nude or sexual can be held back or removed by a computer. A person looks again if you write to us. If you think we were wrong, write to {contact_email}.
 
 # Sexual pictures shown without agreement
 If a nude or sexual picture or video of you is in {name} and you didn't agree to that, tell us in the app or at {site}/remove-content. You don't need an account. We take it down within 48 hours of a proper request, with the copies we can find.
@@ -132,6 +134,19 @@ These terms follow the law of {law_state} and of the United States. The courts o
 
 # Contact
 Write to {company} at {contact_email}."""
+
+# Earlier texts written here. The panel saves the whole text with the blanks, so without this a new default would never be
+# read. A text somebody changed in the panel is not on this list and stays as it is.
+EARLIER = {
+    "08af9227489faeba0c8b7de2f55adfd0a32f40d6e18f5dedf61920195316f758",  # privacy, until 25 Dec
+    "cf1fdb926cdefe0ba9d6e0f421536f5ad90af7f81cf21725de2469ee89bfea1e",  # terms, until 25 Dec
+}
+
+
+def current(stored: str, default: str) -> str:
+    """The stored text, or today's default when it is only an earlier default."""
+    return default if hashlib.sha256(stored.encode()).hexdigest() in EARLIER else stored
+
 
 TITLES = {"privacy": "Privacy policy", "terms": "Terms"}
 

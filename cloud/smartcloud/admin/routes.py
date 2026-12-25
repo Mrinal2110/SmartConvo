@@ -15,7 +15,7 @@ from ..communities import access, audit, backend, backs, brand, config, erase, r
 from ..communities import ticks as tick_store
 from ..communities.api import ID, KIND_PATTERN, MAX_FILES, ModerateIn, apply_moderation, all_paths
 from ..communities.usage import GA4_ID, GA4_PLATFORMS, GA4_SECRET, PLATFORMS, RETENTION_DAYS
-from . import analytics, audience, backs as back_routes, capacity, demo, grants, official, safety, ticks, users
+from . import analytics, audience, backs as back_routes, capacity, demo, grants, official, overdue, safety, ticks, users
 from .auth import MODERATORS, Staff, admin_fresh, admin_only, any_staff, scheduler_job, signed_staff
 
 LIMIT = RateLimiter(per_minute=120, burst=40)  # per client address; staff are few, this only stops runaway loops
@@ -289,6 +289,8 @@ def decide_request(number: str, body: RequestDecisionIn, s: Staff = Depends(any_
         reason = {"child": "minor"}.get(d["kind"], d["kind"])
         apply_moderation(s.uid, s.role, ModerateIn(target="publication", id=pid, action="remove", strike=True,
                                                    reason=f"{reason}: request {number}"), via="console")
+    if body.decision == "refused" and d.get("urgent") and p:  # looked at and kept: another request doesn't take it down by itself
+        db.collection("publications").document(pid).update({"urgent_kept": True})
     audit.write(db, s.uid, s.role, f"request.{body.decision}", "request", number, body.note.strip(), extra={"kind": d["kind"]})
     return {"ok": True}
 
@@ -874,6 +876,12 @@ def rollup_job(days: int = Query(default=1, ge=1, le=90), _: None = Depends(sche
 def purge_job(_: None = Depends(scheduler_job)) -> dict:
     """Daily: delete the files of publications removed more than 30 days ago."""
     return {"purged": purge(), "unfinished": purge_unfinished()}
+
+
+@router.post("/internal/overdue")
+def overdue_job(_: None = Depends(scheduler_job)) -> dict:
+    """Every 15 minutes: take down what looks nude or sexual and nobody decided in time."""
+    return {"done": overdue.run()}
 
 
 UNFINISHED_DAYS = 7

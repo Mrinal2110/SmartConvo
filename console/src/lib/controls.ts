@@ -60,7 +60,7 @@ export const GROUPS: Group[] = [
     t("files.show_opened", "People opened", "How many people opened it."),
     t("files.show_keywords", "Keywords", "Words found in the file."),
   ] },
-  { page: "posts-rules", name: "Posts and comments", sub: "How much one person can post in a day.", limits: ["publication", "comment", "note"], switches: ["publishing_paused"], controls: [] },
+  { page: "posts-rules", name: "Posts and comments", sub: "How much one person can post in a day.", limits: ["publication", "comment", "note"], switches: ["publishing_paused", "picture_check"], controls: [] },
   { page: "communities", name: "Communities", sub: "What people can make.", controls: [
     n("moderation.communities_total", "Communities per person", "The most one person can make, 1 to 100. Ones that were removed count too. Yours have no limit.", { box: true }),
   ] },

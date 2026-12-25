@@ -1,19 +1,22 @@
 // Files folenzo couldn't understand, and posted code that tried to leave its box.
 import { File } from "../components/File";
 import { Drawer, KV } from "../components/ui";
+import { Hours } from "./Reports";
 import { useModeration, useRoom } from "../lib/desk";
 import { bytes, fileType, plural, when } from "../lib/format";
 import type { Alarm, WaitingFile } from "../lib/types";
 import { app } from "../lib/brand";
 
-const WHY = { cant_open: "Damaged, or locked with a password", unknown_type: `A type ${app()} doesn’t know` } as const;
+const WHY = { cant_open: "Damaged, or locked with a password", unknown_type: `A type ${app()} doesn’t know`, flagged: "Looks nude or sexual", not_checked: "Its pictures couldn’t be checked" } as const;
 
 export function FileDrawer({ f, onClose }: { f: WaitingFile; onClose: () => void }) {
   const { open } = useRoom();
   const m = useModeration();
-  const who = f.author_name || f.author;
+  const who = f.author_name || f.author, flagged = f.reason === "flagged";
   return (
     <Drawer title={f.title || "No title"} sub={`${WHY[f.reason]} · ${when(f.since)}`} onClose={onClose}>
+      {flagged && f.due_at && <Hours due={f.due_at}>Nobody but the person who posted it can see it. If nobody decides by then, it is taken down by itself, and you can put it back for 30 days.</Hours>}
+      {flagged && <p className="meta">The check can’t tell how old somebody is or whether they agreed. If this shows a child in a sexual way, take it down and report it to the CyberTipline of NCMEC (report.cybertip.org). Don’t download it or send it to anybody else.</p>}
       <div>
         <h3 style={{ marginBottom: 8 }}>What they wrote</h3>
         {f.description ? <p className="quote">{f.description}</p> : <p className="meta">No description.</p>}
@@ -25,7 +28,7 @@ export function FileDrawer({ f, onClose }: { f: WaitingFile; onClose: () => void
         ["Strikes", f.author_strikes],
         ["Now", <mark>Only they and staff can see it</mark>],
       ]} />
-      <div className="acts2"><button className="b stop" onClick={() => m.refuseFiles([f])}>Refuse</button><button className="b k" onClick={() => m.postFiles([f])}>Post it</button></div>
+      <div className="acts2"><button className="b stop" onClick={() => m.refuseFiles([f])}>{flagged ? "Take down" : "Refuse"}</button><button className="b k" onClick={() => m.postFiles([f])}>{flagged ? "It’s fine, post it" : "Post it"}</button></div>
     </Drawer>
   );
 }

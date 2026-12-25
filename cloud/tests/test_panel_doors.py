@@ -24,7 +24,7 @@ WRITER = {
     "PUT /official/publications/{pid}/content", "PUT /official/publications/{pid}/supplies", "POST /official/publications/{pid}/publish",
     "DELETE /official/publications/{pid}", "POST /official/hashtags", "POST /official/bring",
 }
-JOBS = {"POST /internal/rollup", "POST /internal/purge"}  # only Google's scheduler
+JOBS = {"POST /internal/rollup", "POST /internal/purge", "POST /internal/overdue"}  # only Google's scheduler
 
 
 def addresses() -> set[str]:

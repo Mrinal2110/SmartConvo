@@ -9,6 +9,8 @@ export const SWITCHES: { key: Key; name: string; about: string; on: string; off:
     on: "People without details see only the free posts. Everyone who gave them has the whole app.", off: "Home and Community open without details." },
   { key: "publishing_paused", name: "Pause posting", about: "No new posts or communities. Reading and subscribing carry on.",
     on: "Nobody can post or make a community until you turn this off.", off: "People can post and make communities again." },
+  { key: "picture_check", name: "Check pictures", about: "Google looks for nude or sexual pictures in new posts, covers and profile photos. Free for 1,000 pictures a month, then $1.50 for each 1,000.",
+    on: "What it finds waits under Waiting, and is taken down after 12 hours if nobody decides. Google Cloud Vision has to be switched on first, or every new post with a picture waits.", off: "New pictures go up without a check." },
   { key: "usage_paused", name: "Pause usage counts", about: "Counts sent by phones are thrown away. Numbers will show a gap.",
     on: "Nothing is counted until you turn this off. The gap can’t be filled later.", off: "Counting starts again." },
 ];

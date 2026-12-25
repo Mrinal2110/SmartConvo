@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Requ
 from pydantic import BaseModel, Field
 
 from ..auth import MAX_FILE_BODY, RateLimiter, require_app
-from . import audit, backend, backs, brand, config, pdfread, rules, safety
+from . import audit, backend, backs, brand, config, pdfread, pictures, rules, safety
 from . import hashtags as tagrules
 
 log = logging.getLogger("folenzo.communities")
@@ -974,6 +974,7 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
         if body.kind == "text":
             text = body.text.strip()
             data.update(text=text, size=len(text.encode()), sha256=hashlib.sha256(text.encode()).hexdigest())
+        data["marks"] = pictures.marks(data)  # finds the same file in other posts
         txn.set(pref, data)
         return _remember(txn, req, {"publication": publication_out(pid, data)})
 
@@ -1136,12 +1137,22 @@ def publish(pid: str, c: Caller = Depends(full_account), body: PublishIn | None 
     unread: list[str] = []  # the files that couldn't be opened
     extra_blocks: list = []
     file_facts: dict[str, dict] = {}
+    # What staff post is their own decision; a writer's post is looked at like anybody's.
+    check = pictures.on() and not (c.official and not c.held)
+    pics: list[bytes] = []
+    unseen = False  # some picture couldn't be opened
 
     def look_at(key: str, content: bytes, mime: str) -> None:
         try:
             file_facts[key] = rules.file_facts(content, mime)
         except Exception:  # noqa: BLE001 - a file it can't look into: its details leave these out
             log.info("no facts pid=%s %s", pid, key)
+        if check:
+            nonlocal unseen
+            try:
+                pics.extend(pictures.of(content, mime))
+            except pictures.NotChecked:
+                unseen = True
 
     per_file: dict[str, tuple[str, list]] = {}
     if p["kind"] == "file":
@@ -1205,6 +1216,16 @@ def publish(pid: str, c: Caller = Depends(full_account), body: PublishIn | None 
     read = {"outside": outside, "keywords": keywords, "hashtags": tags, "file_keywords": file_keywords, "file_words": file_words,
             "file_facts": file_facts}
     held = None if c.official and not c.held else safety.hold_reason(p, unread)
+    if pictures.blocked(db, p) or p.get("cover_flagged"):
+        held = "flagged"
+    elif check:
+        try:
+            if pictures.sexual(pics):
+                held = "flagged"
+            elif unseen:
+                held = held or "not_checked"
+        except pictures.NotChecked:
+            held = held or "not_checked"
 
     @fs.transactional
     def run(txn):
@@ -1219,6 +1240,8 @@ def publish(pid: str, c: Caller = Depends(full_account), body: PublishIn | None 
         return go_live(txn, db, pid, cur, d)
 
     out = run(db.transaction())
+    if held == "flagged" and out.get("status") == "waiting":
+        tell_staff(db, f"flagged_{pid}")
     drain_outbox(limit=5)
     return {"publication": publication_out(pid, out)}
 
@@ -1634,7 +1657,7 @@ def report(body: ReportIn, c: Caller = Depends(full_account)) -> dict:
     counts = _now() - me["created_at"] >= timedelta(days=REPORTER_DAYS)
     urgent = body.reason in URGENT
     fast = body.reason == "intimate" and (me.get("registration") or {}).get("country") == "India"
-    hours = URGENT_HOURS_INDIA if fast else URGENT_HOURS
+    hours = URGENT_HOURS_INDIA if fast else pictures.AUTO_HOURS  # by then it is decided, or taken down by itself (admin/overdue.py)
     limit = _limit_for(me, "report")
     counter = _counter_ref(db, c.uid, "report")
     rref = db.collection("reports").document(hashlib.sha256(f"{c.uid}:{body.target}:{target_id}".encode()).hexdigest()[:40])
@@ -1692,6 +1715,50 @@ def report(body: ReportIn, c: Caller = Depends(full_account)) -> dict:
     if urgent and not out.get("duplicate"):
         tell_staff(db, f"report_{rref.id[:20]}")
     return out
+
+
+def hide_item(db, target: str, target_id: str) -> bool:
+    """Hides a post, a comment or a photo until staff decide, as enough reports do. False when it wasn't up."""
+    fs = _fs()
+    if target == "photo":
+        ref = db.collection("users").document(target_id)
+        d = ref.get().to_dict() or {}
+        if not d.get("photo_at") or d.get("photo_hidden"):
+            return False
+        ref.update({"photo_hidden": "reports"})
+        return True
+    ref = db.collection({"publication": "publications", "comment": "discussions"}[target]).document(target_id)
+
+    @fs.transactional
+    def run(txn) -> bool:
+        cur = ref.get(transaction=txn).to_dict() or {}
+        if cur.get("status") not in ("ready", "visible"):
+            return False
+        kind = "other"
+        if target == "publication":
+            kind = (db.collection("communities").document(cur["community_id"]).get(transaction=txn).to_dict() or {}).get("kind", "other")
+        txn.update(ref, {"status": "hidden"})
+        if target == "comment":
+            from .social import comment_count
+            comment_count(db, cur, -1, txn)
+        elif cur.get("hashtags"):
+            from . import tagstore
+            tagstore.count(db, cur["hashtags"], kind, -1, batch=txn)
+        return True
+
+    return run(db.transaction())
+
+
+def flag(db, target: str, target_id: str, about: str) -> None:
+    """The picture check found something in a photo, or in a cover of a post that is up: hidden, and on the staff's list like
+    an urgent report. Nobody reported it, so there is no reporter."""
+    now = _now()
+    rid = hashlib.sha256(f"check:{target}:{target_id}".encode()).hexdigest()[:40]
+    db.collection("reports").document(rid).set({
+        "reporter_uid": None, "target": target, "target_id": target_id, "reason": "flagged", "detail": "", "status": "open",
+        "created_at": now, "about_uid": about, "urgent": True, "due_at": pictures.due(now)})
+    hide_item(db, target, target_id)
+    tell_staff(db, f"report_{rid[:20]}")
 
 
 class ModerateIn(BaseModel):
@@ -1788,7 +1855,7 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
         return _close_reports(db, actor_uid, role, body, "deleted", "deleted", via)
 
 
-def _decide(actor_uid: str, role: str, body: ModerateIn, via: str) -> dict:
+def _decide(actor_uid: str, role: str, body: ModerateIn, via: str, copies: bool = True) -> dict:
     """Takedown, restore, dismiss and the verified badge, shared by the app endpoint and admin panel.
 
     remove: hidden from everyone at once; a publication's file is kept REMOVED_HOLD_DAYS and then purged by
@@ -1830,6 +1897,11 @@ def _decide(actor_uid: str, role: str, body: ModerateIn, via: str) -> dict:
                 update["evidence"] = True
         ref.update(update)
         after = "removed"
+        if body.target == "publication" and body.reason.startswith(("intimate", "minor")):
+            pictures.block(db, cur, body.id)
+            # The law asks for the copies too. Their posters may not know, so it is no strike.
+            for other in pictures.copies(db, cur, body.id) if copies else []:
+                _decide(actor_uid, role, body.model_copy(update={"id": other, "strike": False}), via, copies=False)
     elif body.action == "restore":
         if cur.get("purged_at"):
             raise HTTPException(409, "the file was already deleted after the 30-day hold")
@@ -1837,7 +1909,9 @@ def _decide(actor_uid: str, role: str, body: ModerateIn, via: str) -> dict:
         if after in ("removed", "hidden"):
             after = live
         ref.update({"status": after, "purge_after": fs.DELETE_FIELD, "evidence": fs.DELETE_FIELD, "removal_strike": fs.DELETE_FIELD, "reports": 0,
-                    "reports_counted": 0})
+                    "reports_counted": 0, **({"waiting_since": _now()} if after == "waiting" else {})})  # its 12 hours start again
+        if body.target == "publication":
+            pictures.unblock(db, cur)
         owner = cur.get("owner_uid") or cur.get("author_uid")
         if before == "removed" and cur.get("removal_strike") and owner:  # taken down by mistake: the strike goes too
             oref = db.collection("users").document(owner)

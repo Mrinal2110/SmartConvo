@@ -17,7 +17,7 @@ from urllib.parse import parse_qs
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from . import backend, brand, legal
+from . import backend, brand, legal, pictures
 from .api import URGENT_HOURS, _fs, _now, tell_staff
 from .sharepage import SAFE, STYLE
 
@@ -137,7 +137,7 @@ def _save(said: dict) -> str:
     pid = found.group(1) if found and db.collection("publications").document(found.group(1)).get().exists else None
     db.collection("removal_requests").document(number).set({
         **{k: said.get(k, "") for k in LONGEST}, "owner": bool(said.get("owner")), "faith": True, "publication_id": pid,
-        "status": "open", "urgent": urgent, "created_at": _now(), "due_at": _now() + timedelta(hours=URGENT_HOURS) if urgent else None})
+        "status": "open", "urgent": urgent, "created_at": _now(), "due_at": pictures.due(_now()) if urgent else None})
     tell_staff(db, f"request_{number}")
     return number
 

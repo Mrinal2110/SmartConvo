@@ -31,7 +31,7 @@ echo "== Google services"
 gcloud services enable run.googleapis.com artifactregistry.googleapis.com iam.googleapis.com iamcredentials.googleapis.com \
   sts.googleapis.com cloudresourcemanager.googleapis.com firestore.googleapis.com storage.googleapis.com
 gcloud services enable cloudscheduler.googleapis.com fcm.googleapis.com firebaserules.googleapis.com bigquery.googleapis.com \
-  firebase.googleapis.com firebasehosting.googleapis.com firebaseappcheck.googleapis.com firebasecrashlytics.googleapis.com \
+  firebase.googleapis.com firebasehosting.googleapis.com vision.googleapis.com firebaseappcheck.googleapis.com firebasecrashlytics.googleapis.com \
   identitytoolkit.googleapis.com monitoring.googleapis.com logging.googleapis.com billingbudgets.googleapis.com
 
 echo "== Budget alerts (emails only: Google does not stop at the limit)"
@@ -146,9 +146,10 @@ gcloud iam workload-identity-pools providers "$WIF_DO" github --location global 
 use_account "$DEPLOY_SA" "principalSet://iam.googleapis.com/projects/$NUM/locations/global/workloadIdentityPools/github/attribute.repository_id/$REPO_ID" \
   roles/iam.workloadIdentityUser
 
-echo "== Nightly jobs"
+echo "== Nightly jobs, and every 15 minutes what nobody decided in time"
 if gcloud run services describe folenzo-admin-api --region "$REGION" >/dev/null 2>&1; then
-  for job in "rollup|30 0 * * *|/v1/admin/internal/rollup" "purge|15 1 * * *|/v1/admin/internal/purge"; do
+  for job in "rollup|30 0 * * *|/v1/admin/internal/rollup" "purge|15 1 * * *|/v1/admin/internal/purge" \
+             "overdue|*/15 * * * *|/v1/admin/internal/overdue"; do
     IFS='|' read -r name cron path <<<"$job"
     gcloud scheduler jobs describe "folenzo-$name" --location "$REGION" >/dev/null 2>&1 || \
       gcloud scheduler jobs create http "folenzo-$name" --location "$REGION" --schedule "$cron" --time-zone UTC \

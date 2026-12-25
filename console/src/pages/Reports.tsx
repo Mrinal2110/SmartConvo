@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { File } from "../components/File";
 import { Drawer, KV } from "../components/ui";
 import { canHide, reasonsLine, useModeration, useRoom } from "../lib/desk";
@@ -13,7 +14,7 @@ export function ReportDrawer({ r, onClose }: { r: ReportItem; onClose: () => voi
   const hidden = r.auto_hidden || r.status === "hidden";
   return (
     <Drawer title={r.target === "comment" ? "A comment" : r.title ?? "No title"} sub={`${KIND[r.target]} · ${plural(r.count, "report")} · ${when(r.first_at)}`} onClose={onClose}>
-      {r.urgent && r.due_at && <Hours due={r.due_at} />}
+      {r.urgent && r.due_at && <Hours due={r.due_at}>{r.target === "person" || r.target === "community" ? STAFF : r.reasons.intimate || r.reasons.flagged ? ALONE : CHILD}</Hours>}
       {r.target === "comment" && <div><h3 style={{ marginBottom: 8 }}>The comment</h3><p className="quote">“{r.text}”</p></div>}
       <div>
         <h3 style={{ marginBottom: 8 }}>What people said</h3>
@@ -38,10 +39,13 @@ export function ReportDrawer({ r, onClose }: { r: ReportItem; onClose: () => voi
   );
 }
 
-/** The law gives 48 hours for a nude or sexual picture shown without agreement, and 2 hours when somebody in India complains. */
-function Hours({ due }: { due: string }) {
-  return <p><mark>{left(due)}</mark> <span className="meta">Decide by {new Date(due).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. It must be down by then if the report is right.</span></p>;
+/** What happens by itself when nobody decides (cloud: admin/overdue.py). */
+export function Hours({ due, children }: { due: string; children: ReactNode }) {
+  return <p><mark>{left(due)}</mark> <span className="meta">Decide by {new Date(due).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. {children}</span></p>;
 }
+const ALONE = "If nobody decides by then, it is taken down by itself.";
+const CHILD = "If nobody decides by then, it is hidden and stays on this list. The law wants a person to look at it.";
+const STAFF = "Nothing happens by itself here: a person has to decide.";
 
 export const ASKED: Record<RemovalRequest["kind"], string> = {
   intimate: "Nude or sexual, shown without agreement", child: "Harms or sexualises a child", copyright: "A copy of their work", other: "Something else",
@@ -54,7 +58,7 @@ export function RequestDrawer({ r, onClose }: { r: RemovalRequest; onClose: () =
   const answer = `mailto:${encodeURIComponent(r.email)}?subject=${encodeURIComponent(`Your request ${r.id}`)}`;
   return (
     <Drawer title={ASKED[r.kind]} sub={`Request ${r.id} · ${when(r.created_at)}`} onClose={onClose}>
-      {r.due_at && <Hours due={r.due_at} />}
+      {r.due_at && <Hours due={r.due_at}>{!r.publication_id ? STAFF : r.kind === "child" ? CHILD : ALONE}</Hours>}
       <div><h3 style={{ marginBottom: 8 }}>What they wrote</h3><p className="quote">“{r.about}”</p></div>
       {r.publication_id && <File pid={r.publication_id} />}
       <KV rows={[

@@ -29,7 +29,7 @@ export type ReportItem = {
   details: string[]; first_at: string; last_at: string; title: string | null; community: string | null;
   community_id: string | null; status: string | null; verified: boolean; kind: string | null; mime: string | null;
   allow_saving: boolean;
-  /** A nude or sexual picture shown without agreement, or harm to a child: decided within 48 hours, by due_at. */
+  /** A nude or sexual picture shown without agreement, or harm to a child: decided by due_at (12 hours, 2 in India), or it happens by itself. */
   urgent?: boolean; due_at?: string | null;
   /** A comment's own words. title is then the post it stands under. */
   text?: string;
@@ -43,7 +43,9 @@ export type ReportItem = {
 
 /** A post folenzo couldn't understand. Nobody but its poster and staff can see it until staff decide. */
 export type WaitingFile = {
-  id: string; title: string; description: string; kind: string; reason: "cant_open" | "unknown_type"; since: string;
+  id: string; title: string; description: string; kind: string; reason: "cant_open" | "unknown_type" | "flagged" | "not_checked"; since: string;
+  /** A flagged one is taken down by itself then. */
+  due_at?: string | null;
   community_name: string | null; files: { index: number; name: string; mime: string | null; size: number | null }[];
   author: string; author_name: string; author_username?: string; author_strikes: number;
   /** Only sent to admins. */
@@ -206,7 +208,7 @@ export type Settings = {
     auto_hide_reports: number; new_account_days: number; strict_after_strikes: number; communities_total: number;
     limits_new: Record<string, number>; limits_old: Record<string, number>;
   };
-  switches: { usage_paused: boolean; publishing_paused: boolean; premium_gate: boolean };
+  switches: { usage_paused: boolean; publishing_paused: boolean; premium_gate: boolean; picture_check: boolean };
   home: Home;
   motion: Motion;
   files: Files;

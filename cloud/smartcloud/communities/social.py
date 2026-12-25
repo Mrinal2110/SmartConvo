@@ -12,9 +12,11 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from fastapi.concurrency import run_in_threadpool
+
 from ..auth import MAX_PICTURE_BODY, require_app
-from . import backend, blocks, numbers, rules
-from .api import (_community, _counter_ref, _fs, _is_admin, _iso, _limit_for, _now, _profile, _readable,
+from . import backend, blocks, numbers, pictures, rules
+from .api import (flag, _community, _counter_ref, _fs, _is_admin, _iso, _limit_for, _now, _profile, _readable,
                   _take, alert, tally, Caller, caller, community_out, drain_outbox, full_account, ID, KIND_PATTERN, KINDS,
                   publication_out,
                   shown_name, still_there, still_up, usernames)
@@ -236,8 +238,14 @@ async def put_cover(pid: str, request: Request, c: Caller = Depends(full_account
     if not (data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n" or data[8:12] == b"WEBP"):
         raise HTTPException(422, "that file isn't an image")
     path = f"communities/{p['community_id']}/publications/{pid}/cover"
+    try:
+        found = not (c.official and not c.held) and await run_in_threadpool(pictures.one, data)
+    except pictures.NotChecked:
+        raise HTTPException(503, "the cover can't be checked right now, try again in a minute")
     be.write_blob(path, data, mime)
-    pref.update({"cover_path": path, "cover_mime": mime})
+    pref.update({"cover_path": path, "cover_mime": mime, "cover_flagged": found})  # a draft then waits when it is posted
+    if found and p["status"] == "ready":
+        await run_in_threadpool(flag, db, "publication", pid, p["author_uid"])
     return {"ok": True}
 
 

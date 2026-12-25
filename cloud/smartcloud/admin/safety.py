@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from ..communities import audit, backend, tagstore
+from ..communities import audit, backend, pictures, tagstore
 from ..communities.api import ModerateIn, alert, apply_moderation, drain_outbox, files_out, go_live
 from . import users
 from .auth import Staff, admin_only, any_staff
@@ -33,7 +33,7 @@ def _people(db, uids) -> dict[str, dict]:
 
 @router.get("/waiting-files")
 def waiting_files(s: Staff = Depends(any_staff)) -> dict:
-    """Oldest first."""
+    """Oldest first. "due_at": a flagged one is taken down by itself then."""
     db = backend.get().db
     rows = [(x.id, x.to_dict() or {}) for x in db.collection("publications").where(
         filter=_fs().FieldFilter("status", "==", "waiting")).limit(MOST).stream()]
@@ -41,7 +41,8 @@ def waiting_files(s: Staff = Depends(any_staff)) -> dict:
     who = _people(db, [d.get("author_uid") for _, d in rows])
     return {"items": [{
         "id": i, "title": d.get("title"), "description": d.get("description", ""), "kind": d.get("kind"),
-        "reason": d.get("waiting_reason"), "since": _iso(d["waiting_since"]), "community_name": d.get("community_name"),
+        "reason": d.get("waiting_reason"), "since": _iso(d["waiting_since"]),
+        "due_at": _iso(pictures.due(d["waiting_since"])) if d.get("waiting_reason") == "flagged" else None, "community_name": d.get("community_name"),
         "files": [{k: f[k] for k in ("index", "name", "mime", "size")} for f in files_out(d)],
         "author": (d.get("author_uid") or "")[:8], "author_name": who.get(d.get("author_uid"), {}).get("name") or "",
         "author_username": who.get(d.get("author_uid"), {}).get("username") or "",
@@ -83,7 +84,8 @@ def decide_file(pid: str, body: FileDecisionIn, s: Staff = Depends(any_staff)) -
     else:
         if p["status"] != "waiting":
             raise HTTPException(409, "somebody already decided this one")
-        apply_moderation(s.uid, s.role, ModerateIn(target="publication", id=pid, action="remove", reason=f"other: {note}"),
+        apply_moderation(s.uid, s.role, ModerateIn(target="publication", id=pid, action="remove",
+                                                   reason=f"{'intimate' if p.get('waiting_reason') == 'flagged' else 'other'}: {note}"),
                          via="console")
     if p["author_uid"] != "folenzo-official":
         kind = "post_approved" if body.decision == "post" else "post_refused"

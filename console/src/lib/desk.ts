@@ -27,7 +27,7 @@ export const REASONS = [
   ["copyright", "Copyright"], ["impersonation", "Pretending to be someone"], ["spam", "Spam"], ["abuse", "Abuse or hate"],
   ["privacy", "Private information"], ["other", "Something else"],
 ] as const;
-const REASON = Object.fromEntries(REASONS) as Record<string, string>;
+const REASON: Record<string, string> = { ...Object.fromEntries(REASONS), flagged: "Found by the picture check" };
 export const reasonLabel = (code: string) => REASON[code] ?? code;
 /** The server keeps a removal's reason as "copyright: note". */
 export function reasonText(text: string | null | undefined): string {
@@ -121,8 +121,8 @@ export function useModeration() {
     }),
     postFiles: (L: WaitingFile[]) => after(act(() => each(L, (f) => post(`/waiting-files/${f.id}`, { decision: "post" })), L.length > 1 ? `Posted ${L.length} files` : `Posted ${L[0]!.title}`)),
     refuseFiles: (L: WaitingFile[]) => ask({
-      title: L.length > 1 ? `Refuse ${L.length} files?` : "Refuse this file?", body: "It never goes live. The person is told it wasn’t posted. You can put it back in this list for 30 days.",
-      note: "Why, for the record", noteNeeded: true, yes: "Refuse", stop: true,
+      title: L.length > 1 ? `Refuse ${L.length} files?` : L[0]!.reason === "flagged" ? "Take this down?" : "Refuse this file?", body: L[0]!.reason === "flagged" ? "It never goes live, and the same file is taken down wherever else it was posted. The person is told it wasn’t posted. You can put it back in this list for 30 days." : "It never goes live. The person is told it wasn’t posted. You can put it back in this list for 30 days.",
+      note: "Why, for the record", noteNeeded: true, yes: L[0]!.reason === "flagged" ? "Take down" : "Refuse", stop: true,
       run: async ({ note }) => { await each(L, (f) => post(`/waiting-files/${f.id}`, { decision: "refuse", note })); close(); say(L.length > 1 ? `Refused ${L.length} files` : `Refused ${L[0]!.title}`); },
     }),
     falseAlarm: (a: Alarm) => after(act(() => post(`/alarms/${a.id}`, { decision: "false_alarm" }),

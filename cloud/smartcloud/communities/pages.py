@@ -15,13 +15,14 @@ from datetime import timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from ..auth import MAX_PICTURE_BODY, require_app
-from . import backend, blocks, rules
+from . import backend, blocks, pictures, rules
 from .api import (ART_PATTERN, COLOUR_PATTERN, OFFICIAL_LIMIT, Caller, _community, _counter_ref, _fs, _is_admin, _iso, _limit_for,
                   _now, _profile, _take, caller,
-                  community_out, alert, drain_outbox, full_account, usernames)
+                  community_out, alert, drain_outbox, flag, full_account, usernames)
 from .people import seen_uid
 from .rules import image_size
 from .social import COVER_MAX, COVER_MIME, _person, file_no
@@ -61,6 +62,11 @@ async def put_poster(cid: str, request: Request, c: Caller = Depends(full_accoun
     size = image_size(data)
     if size is None:
         raise HTTPException(422, "that file isn't an image")
+    try:
+        if not c.official and await run_in_threadpool(pictures.one, data):
+            raise HTTPException(422, "this picture looks nude or sexual, so it can't be a poster")
+    except pictures.NotChecked:
+        raise HTTPException(503, "the poster can't be checked right now, try again in a minute")
     ratio = round(size[0] / size[1], 3)
     be.write_blob(poster_path(cid), data, mime)
     now = _now()
@@ -114,11 +120,17 @@ async def put_photo(request: Request, c: Caller = Depends(full_account)) -> dict
         raise HTTPException(422, "a photo is a JPEG, PNG or WebP image up to 1.5 MB")
     if image_size(data) is None:
         raise HTTPException(422, "that file isn't an image")
+    try:
+        found = await run_in_threadpool(pictures.one, data)
+    except pictures.NotChecked:
+        raise HTTPException(503, "your photo can't be checked right now, try again in a minute")
     # Makes the account's record first, with its real age, if this is its first call.
     hidden = _profile(be.db, c.uid).get("photo_hidden")
     be.write_blob(photo_path(c.uid), data, mime)
     be.db.collection("users").document(c.uid).set(
         {"photo_at": _now(), "urgent_kept": False, **({"photo_hidden": None} if hidden == "staff" else {})}, merge=True)
+    if found:
+        await run_in_threadpool(flag, be.db, "photo", c.uid, c.uid)
     # After staff took one down, a new photo is shown again. While reports wait for staff, a new one stays hidden too.
     return _photo(be, c.uid, c.uid)
 

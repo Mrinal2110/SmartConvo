@@ -146,12 +146,12 @@ const report = (x: Partial<ReportItem> & Pick<ReportItem, "target" | "id" | "cou
   details: [], first_at: iso(1), last_at: iso(0.3), community: null, community_id: null, status: "ready", verified: false, kind: "file", mime: PDF, allow_saving: false, auto_hidden: false, owner: null, owner_strikes: 0, ...x });
 let requests: RemovalRequest[] = [
   { id: "R261224-9F2C1A", kind: "intimate", link: "https://example.com/p/p2", about: "This is a private picture of me. I never agreed to it.", name: "Dana Whitfield", email: "dana@example.com", address: "", phone: "", work: "", signature: "Dana Whitfield",
-    owner: false, urgent: true, status: "open", created_at: iso(0.8), due_at: iso(-1.2), publication_id: "p2", post_title: "Sports day volunteer list", post_status: "ready" },
+    owner: false, urgent: true, status: "open", created_at: iso(0.2), due_at: iso(-0.3), publication_id: "p2", post_title: "Sports day volunteer list", post_status: "ready" },
   { id: "R261222-04BE77", kind: "copyright", link: "https://example.com/p/zzzzzzzz", about: "Two chapters of my book.", name: "Lee Okafor", email: "lee@example.com", address: "12 Elm Street, Austin, TX", phone: "512 555 0148", work: "Rivers of the South, 2021", signature: "Lee Okafor",
     owner: true, urgent: false, status: "open", created_at: iso(3), due_at: null, publication_id: null, post_title: null, post_status: null },
 ];
 let reports: ReportItem[] = [
-  report({ target: "comment", id: "d1", count: 1, reasons: { minor: 1 }, urgent: true, due_at: iso(-1.7), first_at: iso(0.3), title: "Class 10 maths guide, all chapters", text: "Send me your photos, I know which school you go to", status: "hidden", auto_hidden: true, owner_name: "Dev Patel", owner_username: "dev.patel", owner_uid: "u8dev00000" }),
+  report({ target: "comment", id: "d1", count: 1, reasons: { minor: 1 }, urgent: true, due_at: iso(-0.2), first_at: iso(0.3), title: "Class 10 maths guide, all chapters", text: "Send me your photos, I know which school you go to", status: "hidden", auto_hidden: true, owner_name: "Dev Patel", owner_username: "dev.patel", owner_uid: "u8dev00000" }),
   report({ target: "person", id: "u6joseph00", count: 2, reasons: { underage: 2 }, details: ["He is in my brother’s class, he is 15"], first_at: iso(1.2), title: "Joseph Pinto", status: "reported", owner_strikes: 1, owner_name: "Joseph Pinto", owner_username: "joseph.pinto", owner_uid: "u6joseph00" }),
   report({ target: "publication", id: "p4", count: 5, reasons: { copyright: 4, spam: 1 }, details: ["This is a scan of a paid textbook", "Copied from the publisher’s site"], first_at: iso(2), title: "Class 10 maths guide, all chapters", community: "Bright Minds Coaching", status: "hidden", auto_hidden: true, owner_strikes: 1, owner_name: "Joseph Pinto", owner_username: "joseph.pinto", owner_uid: "u6joseph00" }),
   report({ target: "photo", id: "u6joseph00", count: 2, reasons: { impersonation: 2 }, details: ["This is a photo of an actor"], title: "Joseph Pinto", owner_strikes: 1, owner_name: "Joseph Pinto", owner_username: "joseph.pinto", owner_uid: "u6joseph00", photo_url: null }),
@@ -160,6 +160,8 @@ let reports: ReportItem[] = [
 ];
 
 let waitingFiles: WaitingFile[] = [
+  { id: "w3", title: "Beach weekend", description: "Photos from Saturday.", kind: "file", reason: "flagged", since: iso(0.3), due_at: iso(-0.2), community_name: "Nora Kim",
+    files: [{ index: 0, name: "Beach weekend", mime: "image/jpeg", size: 1900000 }], author: "u7nora00", author_name: "Nora Kim", author_strikes: 0, author_uid: "u7nora0000" },
   { id: "w1", title: "Monsoon short stories", description: "Twelve stories I wrote during the rains.", kind: "file", reason: "cant_open", since: iso(0.4), community_name: "Asha Rao",
     files: [{ index: 0, name: "Monsoon short stories", mime: PDF, size: 2400000 }], author: "u5meera0", author_name: "Meera Nair", author_strikes: 0, author_uid: "u5meera000" },
   { id: "w2", title: "House plan", description: "", kind: "file", reason: "unknown_type", since: iso(0.1), community_name: "Kabir Sethi",
@@ -211,7 +213,7 @@ const BACKS: Settings["backgrounds"] = {
 const settings: Settings = {
   moderation: { auto_hide_reports: 5, new_account_days: 30, strict_after_strikes: 2, communities_total: 3,
     limits_new: { publication: 100, note: 10, comment: 20, report: 10 }, limits_old: { publication: 300, note: 30, comment: 60, report: 30 } },
-  switches: { usage_paused: false, publishing_paused: false, premium_gate: true },
+  switches: { usage_paused: false, publishing_paused: false, premium_gate: true, picture_check: true },
   home: {hashtag_filter: true, page_size: 20, pages: 3, preload: 4, pull_refresh: true, pull_dp: 60, hide_head: true, hide_after_dp: 60, show_again_dp: 4, keyword_chips: true, edge_dots: false, lit_by: "visible", led_colours: true, chip_sp: 9, chip_opacity: 42, chip_lit_scale: 108, side_dp: 32, gap_dp: 14, card_pad_dp: 18, corner_dp: 22, headline_sp: 23, desc_lines: 4, card_min_dp: 0, focus_border: true, show_source: true, show_date: true, show_verified: true, show_pinned: true, show_type_tag: true, show_file_size: true, show_reason: false, mark_keywords: false, show_bookmark: true, show_counts: true, show_char_count: false, show_end: true, post_box: "lines", show_useful: true, show_repost: true, fx_on: true, fx_particles: 14, fx_speed: 100, fx_tint: "ink", fx_hex: "#F5B83D", file_dots: true, icons_on: true, icons_every_ms: 1800, icons_colors: "color", icon_set: FIRST_ICONS, name_hold_s: 7},
   motion: { type_on: true, type_lps: 45, type_max_ms: 1800, plane_ms: 900, plane_close_ms: 900, hide_btn_ms: 2000, space_lines: true,
     row_delay_ms: 55, details_ms: 380, delete_hold_ms: 2000, tag_drift_s: 14 },

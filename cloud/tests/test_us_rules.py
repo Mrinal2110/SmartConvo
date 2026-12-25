@@ -141,7 +141,7 @@ def test_a_sexual_picture_is_hidden_at_once_and_staff_are_told(w):
     assert _doc(w, "publications", pid)["status"] == "hidden" and cat.get(f"/publications/{pid}").status_code == 404
     assert "staff_urgent" in [i["kind"] for i in mod.get("/me/inbox?every=true").json()["items"]]
     rows = [r.to_dict() for r in w["be"].db.collection("reports").stream() if r.to_dict()["target_id"] == pid]
-    assert all(timedelta(hours=47) < r["due_at"] - datetime.now(timezone.utc) <= timedelta(hours=48) for r in rows)
+    assert all(timedelta(hours=11) < r["due_at"] - datetime.now(timezone.utc) <= timedelta(hours=12) for r in rows)
     # Staff keep it: it is back, and the next such report waits for staff instead of hiding it again.
     api.apply_moderation("staff", "admin", api.ModerateIn(target="publication", id=pid, action="dismiss"), "test")
     assert _doc(w, "publications", pid)["status"] == "ready"
@@ -350,4 +350,4 @@ def test_a_complaint_from_india_about_a_nude_picture_has_two_hours(w):
         assert w[name].post("/reports", {"target": "person", "id": "ann_rivera", "reason": "intimate"}).status_code == 201
         r = next(x.to_dict() for x in db.collection("reports").where("reporter_uid", "==", w[name].uid).stream() if x.to_dict()["target"] == "person" and x.to_dict()["reason"] == "intimate")
         hours[country] = round((r["due_at"] - r["created_at"]).total_seconds() / 3600)
-    assert hours == {"United States": 48, "India": 2}
+    assert hours == {"United States": 12, "India": 2}

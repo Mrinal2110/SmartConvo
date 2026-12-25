@@ -1,5 +1,5 @@
 // Everything that waits for a yes or no, one line each: who, what they did, how long ago, and the actions beside it.
-import { ChevronRight, FileText, Flag, type LucideIcon, Mail, BadgeCheck, TriangleAlert } from "lucide-react";
+import { ChevronRight, FileText, Flag, type LucideIcon, Mail, BadgeCheck, EyeOff, TriangleAlert } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { Empty, Head, Loaded, Meter, Pager, Seg } from "../components/ui";
@@ -26,25 +26,26 @@ export const useTickRequests = () => useQuery({
   select: (p) => p.items.filter((c) => !c.verified && c.status === "active" && !!c.check?.proof),
 });
 
-type Kind = "alarm" | "request" | "file" | "report" | "tick";
-type Thing = { kind: "alarm"; x: Alarm } | { kind: "file"; x: WaitingFile } | { kind: "report"; x: ReportItem } | { kind: "request"; x: RemovalRequest } | { kind: "tick"; x: TickRow } | { kind: "tick"; community: true; x: Community };
+type Kind = "flag" | "alarm" | "request" | "file" | "report" | "tick";
+type Thing = { kind: "alarm"; x: Alarm } | { kind: "file"; x: WaitingFile } | { kind: "flag"; x: WaitingFile } | { kind: "report"; x: ReportItem } | { kind: "request"; x: RemovalRequest } | { kind: "tick"; x: TickRow } | { kind: "tick"; community: true; x: Community };
 export type Item = Thing & {
   id: string; reason: string; at: string; did: string; hidden?: boolean;
-  /** Must be decided by then: 48 hours. These come first of all. */
+  /** Must be decided by then, or it is taken down by itself. These come first of all. */
   due?: string | null;
   /** Whose doing it is. key groups one person's things together. */
   by: { key: string; name: string; username: string; strikes: number; uid?: string | null };
 };
-const KINDS: Record<Kind, [string, LucideIcon]> = { alarm: ["Alarms", TriangleAlert], request: ["Removal requests", Mail], file: ["Files to check", FileText], report: ["Reports", Flag], tick: ["Tick requests", BadgeCheck] };
-const ORDER: Kind[] = ["alarm", "request", "file", "report", "tick"];
-const NAMES: Record<string, string> = { alarm: "Break-out alarm", file: `${app()} can’t open it`, tick: "Applied for the tick", copyright: "Copied work", request: "Asked to remove something" };
+const KINDS: Record<Kind, [string, LucideIcon]> = { alarm: ["Alarms", TriangleAlert], flag: ["Flagged pictures", EyeOff], request: ["Removal requests", Mail], file: ["Files to check", FileText], report: ["Reports", Flag], tick: ["Tick requests", BadgeCheck] };
+const ORDER: Kind[] = ["alarm", "flag", "request", "file", "report", "tick"];
+const NAMES: Record<string, string> = { flag: "Looks nude or sexual", alarm: "Break-out alarm", file: `${app()} can’t open it`, tick: "Applied for the tick", copyright: "Copied work", request: "Asked to remove something" };
 const reasonName = (r: string) => NAMES[r] ?? reasonLabel(r);
-const SAID: Record<string, string> = { intimate: "nude or sexual, shown without agreement", minor: "harm to a child", underage: "under 18", copyright: "copied work", impersonation: "someone else’s identity", spam: "spam", abuse: "abuse or hate", privacy: "private information", other: "something else" };
+const SAID: Record<string, string> = { flagged: "it looks nude or sexual", intimate: "nude or sexual, shown without agreement", minor: "harm to a child", underage: "under 18", copyright: "copied work", impersonation: "someone else’s identity", spam: "spam", abuse: "abuse or hate", privacy: "private information", other: "something else" };
 const people = (n: number) => plural(n, "person", "people");
 
 function report(r: ReportItem): Item {
-  const reasons = Object.entries(r.reasons).sort((a, b) => b[1] - a[1]), top = reasons[0]?.[0] ?? "other";
-  const said = reasons.map(([k, n], i) => `${i ? n : people(n)} said ${SAID[k] ?? reasonLabel(k).toLowerCase()}`).join(", ");
+  const found = !!r.reasons.flagged;
+  const reasons = Object.entries(r.reasons).filter(([k]) => k !== "flagged").sort((a, b) => b[1] - a[1]), top = found ? "flagged" : reasons[0]?.[0] ?? "other";
+  const said = reasons.map(([k, n], i) => `${i ? n : people(n)} said ${SAID[k] ?? reasonLabel(k).toLowerCase()}`).join(", ") || SAID.flagged!.replace(/^it/, "The check says it");
   const uid = r.owner_uid ?? (r.target === "photo" || r.target === "person" ? r.id : undefined);
   const what = r.target === "photo" ? "has a profile photo" : r.target === "person" ? "was reported" : r.target === "comment" ? `wrote “${r.text}”` : `${r.target === "community" ? "runs" : "posted"} “${r.title || "No title"}”`;
   return {
@@ -60,7 +61,8 @@ const request = (r: RemovalRequest): Item => ({
   by: { key: r.email, name: r.name, username: "", strikes: 0 },
 });
 const file = (f: WaitingFile): Item => ({
-  kind: "file", x: f, id: `file:${f.id}`, reason: "file", at: f.since, did: `wants to post “${f.title || "No title"}”. ${f.reason === "cant_open" ? "It is damaged, or locked with a password" : `${app()} doesn’t know this type`}`,
+  kind: f.reason === "flagged" ? "flag" : "file", x: f, id: `file:${f.id}`, reason: f.reason === "flagged" ? "flag" : "file", at: f.since, due: f.due_at, hidden: f.reason === "flagged",
+  did: `wants to post “${f.title || "No title"}”. ${f.reason === "flagged" ? "It has a picture that looks nude or sexual" : f.reason === "not_checked" ? "Its pictures couldn’t be checked" : f.reason === "cant_open" ? "It is damaged, or locked with a password" : `${app()} doesn’t know this type`}`,
   by: { key: f.author_uid ?? f.author, name: f.author_name || f.author, username: f.author_username ?? "", strikes: f.author_strikes, uid: f.author_uid },
 });
 const alarm = (a: Alarm): Item => ({
@@ -89,9 +91,9 @@ export function useWaiting() {
   return { items, ready: used.every((x) => !!x.data), isLoading: used.some((x) => x.isLoading), error: used.find((x) => x.error)?.error ?? null, refetch: () => used.forEach((x) => void x.refetch()) };
 }
 
-const opened = (w: Item): Opened => w.kind === "tick" ? ("community" in w ? { kind: "community", item: w.x } : { kind: "person", uid: w.x.uid }) : { kind: w.kind, item: w.x } as Opened;
+const opened = (w: Item): Opened => w.kind === "tick" ? ("community" in w ? { kind: "community", item: w.x } : { kind: "person", uid: w.x.uid }) : { kind: w.kind === "flag" ? "file" : w.kind, item: w.x } as Opened;
 
-/** Alarms, removal requests and 48-hour reports are looked at one by one. */
+/** Alarms, flagged pictures, removal requests and urgent reports are looked at one by one. */
 const alone = (w: Item) => w.kind === "alarm" || w.kind === "request" || !!w.due;
 /** What can be done to all of these at once: only when they are of one kind. */
 function useBulk() {
@@ -113,7 +115,7 @@ export function Row({ w, on, onPick }: { w: Item; on?: boolean; onPick?: (on: bo
   const Icon = KINDS[w.kind][1], see = () => open(opened(w)), can = w.kind !== "tick" || "community" in w || admin;
   const { by } = w, pick = onPick && !alone(w);
   let acts: ReactNode;
-  if (w.kind === "alarm" || w.kind === "request" || w.due) acts = <button className="b k" onClick={see}>Look</button>; // no quick answer: a wrong "false alarm" puts a hostile file back on every phone
+  if (w.kind === "alarm" || w.kind === "request" || w.kind === "flag" || w.due) acts = <button className="b k" onClick={see}>Look</button>; // no quick answer: a wrong "false alarm" puts a hostile file back on every phone
   else if (w.kind === "file") acts = <><button className="b stop" onClick={() => m.refuseFiles([w.x])}>Refuse</button><button className="b" onClick={() => m.postFiles([w.x])}>Post it</button></>;
   else if (w.kind === "report") acts = <><button className="b" onClick={() => m.keep([w.x])}>Ignore</button>
     {canHide(w.x) && <button className="b opt" onClick={() => m.hide(w.x)}>Hide</button>}<button className="b stop" onClick={() => m.removeReported(w.x)}>{w.x.target === "person" ? "Strike" : "Remove"}</button></>;
@@ -145,14 +147,14 @@ export function Waiting({ picked, setPicked }: { picked: string[]; setPicked: (i
   const at = Math.min(page, Math.max(0, Math.ceil(list.length / SIZE) - 1)), here = list.slice(at * SIZE, at * SIZE + SIZE);
   const can = here.filter((w) => !alone(w)), soon = all.items.filter((w) => w.due).length, alarms = all.items.filter((w) => w.kind === "alarm").length;
   const chosen = all.items.filter((w) => picked.includes(w.id)), acts = chosen.length ? bulk(chosen) : null;
-  const paused = s ? [!s.switches.premium_gate && "The lock is off, so everyone has everything.", s.switches.publishing_paused && "Posting is paused.", s.switches.usage_paused && "Usage counts are paused."].filter(Boolean).join(" ") : "";
+  const paused = s ? [!s.switches.premium_gate && "The lock is off, so everyone has everything.", s.switches.publishing_paused && "Posting is paused.", !s.switches.picture_check && "New pictures are not checked.", s.switches.usage_paused && "Usage counts are paused."].filter(Boolean).join(" ") : "";
   // Something decided or gone is no longer chosen.
   useEffect(() => { if (all.ready && chosen.length !== picked.length) setPicked(chosen.map((w) => w.id)); });
   const turn = (f: () => void) => { f(); setPage(0); setPicked([]); };
   return (
     <>
       <Head title={!all.ready ? "Waiting" : n ? <><mark>{plural(n, "thing")}</mark> waiting for you</> : "Nothing is waiting"}
-        sub={<>{soon ? `Start with the ${soon > 1 ? `${soon} things` : "one thing"} at the top: decide ${soon > 1 ? "them" : "it"} before the time runs out.` : alarms ? `Start with the ${alarms > 1 ? `${alarms} alarms` : "alarm"}: posted code tried to leave its box.` : n ? "Oldest first in each kind. Tap a line to see more before you decide." : "New reports, files and requests show up here."}{paused && <> <mark>{paused}</mark></>}</>} />
+        sub={<>{soon ? `Start with the ${soon > 1 ? `${soon} things` : "one thing"} at the top: decide ${soon > 1 ? "them" : "it"} before the time runs out. After that, sexual pictures are taken down by themselves.` : alarms ? `Start with the ${alarms > 1 ? `${alarms} alarms` : "alarm"}: posted code tried to leave its box.` : n ? "Oldest first in each kind. Tap a line to see more before you decide." : "New reports, files and requests show up here."}{paused && <> <mark>{paused}</mark></>}</>} />
       {admin && <Strip />}
       <Loaded q={all}>
         {!n ? <Empty>You are up to date.</Empty> : <>

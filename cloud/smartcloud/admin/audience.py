@@ -2,7 +2,7 @@
 
 Accounts come from Firebase Auth (everyone who signed in). Questions per person come from the opt-in usage
 events (communities/usage.py) and are shown only as a spread: how many people asked 1-5, 6-20, 21-50 or more
-questions, never per named person, because the app promises "anonymous usage stats". Countries and time in
+questions, never per named person, because the app says it only counts. Countries and time in
 app come from Firebase Analytics, for people who opted in, read from its daily BigQuery export (Firebase >
 Project settings > Integrations > BigQuery) with the console's own Google Cloud permissions (BigQuery Data
 Viewer and Job User). SC_GA4_PROPERTY_ID switches to the Analytics Data API instead, which needs the service
