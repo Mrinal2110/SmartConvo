@@ -49,6 +49,7 @@ export function ManyPosts({ m, batch, over, place, as, by }: { m: Many; batch: B
   );
 }
 
+const clean = (raw: string) => raw.replace(/[^\p{L}\p{M}\p{N}_ ]/gu, "").trim().slice(0, 30);
 type Tab = "all" | "look" | "ready" | "failed" | Group;
 const GROUPS: [Group, string, string][] = [["works", "Work", "Start and show something, no errors"], ["errors", "Have errors", "Held back until you decide"], ["cannot", "Can’t run", "Need a server, or aren’t finished"], ["untried", "Not tested", "Python runs in the app only"]];
 const STATE = { going: "Posting", posted: "Posted", failed: "Failed", out: "Left out" };
@@ -58,6 +59,7 @@ function Look({ m, change, again: sorted, place, as, by }: { m: Many; change: Ch
   const client = useQueryClient();
   const [tab, setTab] = useState<Tab>("all");
   const [at, setAt] = useState(() => m.items.find((x) => !x.looking && wants(x))?.id ?? m.items[0]!.id);
+  const [forAll, setForAll] = useState("");
   const side = useRef<HTMLElement>(null), was = useRef(m.sending);
   useEffect(() => {
     if (was.current && !m.sending) for (const k of ["sent", "official"]) void client.invalidateQueries({ queryKey: [k] });
@@ -67,7 +69,7 @@ function Look({ m, change, again: sorted, place, as, by }: { m: Many; change: Ch
   const looks = (x: Item) => !x.state && !x.looking && !!wants(x);
   const go = m.items.filter(ready), look = m.items.filter(looks), posted = m.items.filter((x) => x.state === "posted"), failed = m.items.filter((x) => x.state === "failed"), waiting = m.items.filter((x) => x.looking && !x.state);
   const rows = tab === "look" ? look : tab === "ready" ? go : tab === "failed" ? failed : tab === "all" ? m.items : m.items.filter((y) => groupOf(y) === tab);
-  const x = m.items.find((y) => y.id === at) ?? m.items[0]!;
+  const x = m.items.find((y) => y.id === at) ?? m.items[0]!, bare = look.filter((y) => !y.tags.length);
   const put = (id: string, c: Partial<Item>) => change((v) => ({ ...v, items: v.items.map((y) => (y.id === id ? { ...y, ...c } : y)) }));
   const next = !posted.length && go.length > FIRST ? go.slice(0, FIRST) : go;
   const tags = filled(m.items), kinds = [m.items.filter((y) => y.kind === "article").length, m.items.filter((y) => y.kind === "pin").length] as const;
@@ -99,6 +101,8 @@ function Look({ m, change, again: sorted, place, as, by }: { m: Many; change: Ch
         <p>{tags.slice(0, 40).map(([t, n]) => <span key={t}>{hashtag(t)} <b>{n}</b></span>)}{tags.length > 40 && <span className="meta">and {tags.length - 40} more</span>}</p></div>}
       <div className="tabs" role="group" aria-label="Show">{([["all", "All", m.items.length], ["look", "Needs a look", look.length], ["ready", "Ready", go.length], ["failed", "Failed", failed.length]] as const).filter(([k, , n]) => k !== "failed" || n > 0)
         .map(([k, name, n]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>{name} <b>{n}</b></button>)}</div>
+      {bare.length > 1 && !m.sending && <form className="asrow" onSubmit={(e) => { e.preventDefault(); const t = clean(forAll); if (t.length > 1) { change((v) => ({ ...v, items: v.items.map((y) => (bare.some((z) => z.id === y.id) ? { ...y, tags: [t] } : y)) })); setForAll(""); } }}>
+        <label htmlFor="many-all">{bare.length} have no hashtag. Give them all</label><input className="f" id="many-all" maxLength={30} autoComplete="off" value={forAll} onChange={(e) => setForAll(e.target.value)} /><button className="b" disabled={clean(forAll).length < 2}>Add</button></form>}
       <div className="comp">
         <ul className="mrows">{rows.map((y) => {
           const w = y.state || y.looking ? null : wants(y);
@@ -132,7 +136,7 @@ function One({ x, by, quiet, put, again }: { x: Item; by: string; /** Test runs 
   const [wrong, setWrong] = useState("");
   const w = x.state || x.looking ? null : wants(x), shut = !!x.state;
   const add = (raw: string) => {
-    const t = raw.replace(/[^\p{L}\p{M}\p{N}_ ]/gu, "").trim().slice(0, 30);
+    const t = clean(raw);
     if (t && x.tags.length < MOST_TAGS && !x.tags.some((y) => same(y, t))) put({ tags: [...x.tags, t] });
     setTyped("");
   };

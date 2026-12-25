@@ -156,7 +156,8 @@ async function article(path: string, bytes: Uint8Array<ArrayBuffer>): Promise<Fo
   if (end === "doc" && !doc && !/<(?:html|body|p)\b/i.test(said)) throw new Error(OLD_WORD);
   const web = /^(?:html?|doc)$/.test(end) && !doc ? page(said) : null, raw = doc?.text ?? web?.text ?? said;
   const names = doc ? [] : web ? web.pictures : [...raw.matchAll(/!\[[^\]]*]\(\s*<?([^)>\s]+)/g)].map((m) => addressed(m[1]!));
-  return { kind: "article", path, ...take(raw, path, doc?.title ?? web?.title), names, pin: null, web: null, files: [], pictures: (doc?.pictures ?? []).filter((p) => PICTURES.includes(ending(p.path))) };
+  const words = take(raw, path, doc?.title ?? web?.title);
+  return { kind: "article", path, ...words, tags: words.tags.length || !web?.section ? words.tags : [asTag(web.section)], names, pin: null, web: null, files: [], pictures: (doc?.pictures ?? []).filter((p) => PICTURES.includes(ending(p.path))) };
 }
 
 /** A web page the other way: an article as a code pin, or a code pin as an article. */

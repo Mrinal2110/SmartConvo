@@ -11,15 +11,20 @@ const SILENT = /<(script|style|template|noscript|svg|nav|footer|aside|form|butto
 const TAG = /<(\/?)([a-z][a-z0-9]*)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi;
 const BREAKS = new Set("p div br li ul ol h1 h2 h3 h4 h5 h6 tr table section article header main blockquote pre figure figcaption dt dd hr body".split(" "));
 
-export function page(html: string): { title: string; text: string; pictures: string[] } {
+export function page(html: string): { title: string; text: string; pictures: string[]; /** "Food", where the page says "Food · 12 / 100". */ section: string } {
   const whole = html.replace(/<!--[\s\S]*?-->/g, "").replace(/<\?xml[\s\S]*?\?>|<o:p>[\s\S]*?<\/o:p>/gi, "");
   const named = flat(/<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(whole)?.[1] ?? "");
   let body = whole.replace(SILENT, " ");
   // What stands around the article on a saved page, menus and the like, isn't part of it.
   const own = [...body.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article\s*>/gi)];
   body = own.length === 1 ? own[0]![1]! : /<main\b[^>]*>([\s\S]*?)<\/main\s*>/i.exec(body)?.[1] ?? body;
-  // A header without a heading is the way back to the list.
-  body = body.replace(/<header\b[^>]*>([\s\S]*?)<\/header\s*>/gi, (all, x: string) => (/<h[1-6]\b/i.test(x) ? all : " "));
+  // A header without a heading is the way back to the list. It can name the section.
+  let section = "";
+  body = body.replace(/<header\b[^>]*>([\s\S]*?)<\/header\s*>/gi, (all, x: string) => {
+    if (/<h[1-6]\b/i.test(x)) return all;
+    section ||= /^(\p{L}[\p{L} &-]{1,28}?)\s*[·|/–—-]\s*\d+/u.exec(flat(x.replace(/<a\b[\s\S]*?<\/a\s*>/gi, " ")))?.[1] ?? "";
+    return " ";
+  });
   const heads = [...body.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/gi)], title = heads.length === 1 ? flat(heads[0]![1]!) : "";
   if (title) body = body.replace(heads[0]![0], "");
   const pictures: string[] = [], lines: string[] = [];
@@ -42,6 +47,6 @@ export function page(html: string): { title: string; text: string; pictures: str
   }
   line += body.slice(at);
   flush();
-  return { title: title || named, text: lines.join("\n\n"), pictures };
+  return { title: title || named, text: lines.join("\n\n"), pictures, section };
 }
 const picture = (src: string) => { const t = said(src).split(/[?#]/)[0]!; try { return decodeURIComponent(t); } catch { return t; } };

@@ -43,6 +43,7 @@ describe("a folder with many posts in it", () => {
       const r = await sort(all, pins);
       expect(r.found.map((x) => [x.kind, x.title, x.pictures.map((p) => p.path)])).toEqual(pages.map((_, i) => ["article", `Story ${i + 1}`, [`covers/${i + 1}.jpg`]]));
       expect(r.found[0]!.text).toMatch(/^Story 1 goes/);
+      expect(r.found[0]!.tags).toEqual(["food"]);
       expect(r.other.sort()).toEqual(["articles.json", "articles.txt", "index.html"]);
     }
   });

@@ -34,8 +34,8 @@ describe("reading articles", () => {
   it("reads a web page without its menus and scripts", () => {
     const p = page(`<!doctype html><html><head><title>Site | Tides</title><style>p{}</style></head><body><nav><a>Home</a></nav><article><h1>Tides &amp; time</h1><script>alert("<p>no</p>")</script>
       <p>Low <b>water</b>\n first&nbsp;&mdash; always.</p><h2>Moon</h2><ul><li>One</li><li><p>Two</p></li></ul><img alt="x > y" src="img/sea%20view.jpg?w=2"><p>a &lt;b&gt; c</p></article><footer>©</footer></body></html>`);
-    expect(p).toEqual({ title: "Tides & time", text: "Low water first — always.\n\n## Moon\n\n• One\n\n• Two\n\na <b> c", pictures: ["img/sea view.jpg"] });
-    expect(page("Just words")).toEqual({ title: "", text: "Just words", pictures: [] });
+    expect(p).toEqual({ title: "Tides & time", text: "Low water first — always.\n\n## Moon\n\n• One\n\n• Two\n\na <b> c", pictures: ["img/sea view.jpg"], section: "" });
+    expect(page("Just words")).toEqual({ title: "", text: "Just words", pictures: [], section: "" });
   });
   it("reads a Word file: title, headings, lists, and the picture in it", async () => {
     const doc = await word(new Blob([docx(P("Seed &amp; soil", '<w:pStyle w:val="Titre"/>') + P("Cold rooms", '<w:pStyle w:val="Titre1"/>') + P("Millions wait.") + P("Bold line", "", "<w:b/>") + P("one", '<w:numPr><w:numId w:val="2"/></w:numPr>')
