@@ -21,7 +21,7 @@ export const MENU: Section[] = [
     { id: "people-rules", name: "Access", admin: true, words: "limits lock details sign up strikes" }, { id: "codes", name: "QR code", admin: true, words: "install download share" }] },
   { group: "People", name: "Team", icon: UsersRound, pages: [{ id: "team", name: "Team", admin: true, words: "staff writers moderators admins add someone role" }] },
   { group: "The app", name: "App pages", icon: AppWindow, pages: [
-    { id: "home-look", name: "Home", admin: true, words: "loading refresh" }, { id: "myspace-look", name: "My Space", admin: true, words: "files animation" },
+    { id: "home-look", name: "Home", admin: true, words: "loading refresh filter" }, { id: "myspace-look", name: "My Space", admin: true, words: "files animation" },
     { id: "profile-look", name: "Profile", admin: true, words: "username" }] },
   { group: "The app", name: "Name and logo", icon: Sparkles, pages: [{ id: "brand", name: "Name and logo", admin: true, words: "brand rename icon" }] },
   { group: "The app", name: "Policies", icon: Scale, pages: [{ id: "policies", name: "Policies", admin: true, words: "privacy terms legal contact email" }] },

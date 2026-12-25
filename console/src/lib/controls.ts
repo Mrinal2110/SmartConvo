@@ -89,7 +89,8 @@ export const GROUPS: Group[] = [
   { page: "reports-rules", name: "Reports", sub: "When reports act by themselves, and how many one person can send in a day.", limits: ["report"], controls: [
     n("moderation.auto_hide_reports", "Hide after", "Different people who must report something before it is hidden for you to check.", { unit: " reports" }),
   ] },
-  { page: "home-look", name: "Home", sub: "Loading, pulling down and the top bar.", controls: [
+  { page: "home-look", name: "Home", sub: "The hashtag filter, loading, pulling down and the top bar.", controls: [
+    t("home.hashtag_filter", "Filter by hashtag", "On: a tap on a hashtag on Home can show only its posts. Off: a tap does nothing. Starts working with the next app version. Today’s app always filters."),
     t("home.pull_refresh", "Pull for new", "Pull the page down to get new posts."),
     t("home.hide_head", "Hide top bar", "It leaves on the way down and comes back on the way up."),
     n("home.page_size", "Posts per load", "How many arrive at a time."),

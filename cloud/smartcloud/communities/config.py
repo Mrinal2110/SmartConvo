@@ -112,6 +112,7 @@ DEFAULTS = {
         "show_date": True,       # card: "2h"
         "show_verified": True,   # card: VERIFIED / COMMUNITY badge
         "show_pinned": True,     # card: PINNED badge
+        "hashtag_filter": True,  # a tap on a hashtag can show only its posts
         "show_type_tag": True,   # card: the .PDF tile in the file box
         "show_file_size": True,  # card: "notes · 1.2 MB · 14 pages"
         "show_reason": False,    # card: "Following" / "Mentions #water"
