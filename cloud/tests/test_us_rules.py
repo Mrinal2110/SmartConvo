@@ -240,3 +240,17 @@ def test_a_deleted_account_leaves_nothing_behind(w):
     assert _doc(w, "publications", theirs)["saves"] == 0 and _doc(w, "publications", theirs)["discussions"] == 0
     assert erase.everything(p.uid)["publications"] == 0  # a second time finds nothing
     assert blocks.hidden(db, w["cat"].uid) == frozenset()
+
+
+def test_only_admins_and_moderators_are_rung(monkeypatch):
+    """Not staff who left, and not a role that may not open reports."""
+    from types import SimpleNamespace as Fake
+    from smartcloud.communities import api
+    staff = {"a": ("admin", True), "m": ("moderator", True), "w": ("writer", True), "gone": ("admin", False)}
+    rows = [Fake(id=k, to_dict=lambda v=v: {"role": v[0], "active": v[1]}) for k, v in staff.items()]
+    found = Fake(limit=lambda n: Fake(stream=lambda: iter(rows)))
+    rung = []
+    monkeypatch.setattr(api, "alert", lambda batch, db, uids, *rest: rung.extend(uids))
+    monkeypatch.setattr(api, "drain_outbox", lambda limit: None)
+    api.tell_staff(Fake(collection=lambda name: found, batch=lambda: Fake(commit=lambda: None)), "report_1")
+    assert rung == ["a", "m"]

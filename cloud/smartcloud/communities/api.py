@@ -1234,8 +1234,9 @@ def alert(txn, db, uids: list[str], item_id: str, kind: str, community_id: str, 
 
 
 def tell_staff(db, item_id: str) -> None:
-    """Rings the phones of everybody who works for folenzo: something waits in the panel that has to be decided within 48 hours."""
-    uids = [s.id for s in db.collection("staff").limit(200).stream() if (s.to_dict() or {}).get("active")][:20]
+    """Rings the phones of the admins and moderators: something waits in the panel that has to be decided within 48 hours."""
+    uids = [s.id for s in db.collection("staff").limit(200).stream()
+            if (d := s.to_dict() or {}).get("active") and d.get("role") in ("admin", "moderator")][:20]
     if uids:
         batch = db.batch()
         alert(batch, db, uids, item_id, "staff_urgent", "", "something reported")
