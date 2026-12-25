@@ -54,7 +54,6 @@ Not tested, so look here first if something is wrong:
 
 | Work | State |
 |---|---|
-| Automatic deletion of old removal requests | One line for Bru to paste in Cloud Shell: the `ttls update` line in `cloud/deploy/setup-gcp.sh`, for `removal_requests` |
 | Policies | Four blanks to fill in the admin panel under Policies |
 | folenzo.com | Waits for its DNS records. When it opens, set `PUBLIC_URL=https://folenzo.com` in `cloud/project.env`, apply the public paths for `/privacy`, `/terms`, `/delete-account`, `/remove-content` and `/child-safety`, and run all four workflows |
 | This repository | Private since 25 December. Nothing live needs it to be public: the app downloads from Google storage, and deploys trust its number. Every workflow run now uses GitHub's free minutes, so run them only for real releases. Not renamed to `folenzo` yet; that is safe to do |
