@@ -360,6 +360,10 @@ def _name_taken(db, name: str, holder: dict | None) -> bool:
     return any((s.to_dict() or {}).get("status") in ("active", "hidden") for s in same)
 
 
+def _name_free(db, name: str) -> bool:
+    return not _name_taken(db, name, _name_ref(db, name).get().to_dict())
+
+
 def _follows(db, uid: str, cid: str) -> bool:
     return db.collection("follows").document(f"{uid}_{cid}").get().exists
 
@@ -388,6 +392,27 @@ def _verified_names(db) -> list[str]:
         d = s.to_dict()
         names += [d["handle"], d["name"]]
     return names
+
+
+@router.get("/community-names")
+def community_name(name: str = Query(max_length=80), c: Caller = Depends(caller)) -> dict:
+    """While a community's name is typed: "free", "taken" (with one that is free, when there is one), "near" a verified one, or
+    "bad". The final say is still POST /communities."""
+    name = " ".join(name.split())
+    if len(name) < 2 or rules.abusive(name):
+        return {"name": name, "state": "bad"}
+    db = backend.get().db
+    near = [] if c.moderator else _verified_names(db)
+    if rules.imitates(name, near):
+        return {"name": name, "state": "near"}
+    if _name_free(db, name):
+        return {"name": name, "state": "free"}
+    place = (db.collection("users").document(c.uid).get().to_dict() or {}).get("place", "").split(",")[0].strip()
+    for end in (place, str(_now().year), *map(str, range(2, 6))):
+        other = f"{name} {end}"
+        if end and len(other) <= 80 and not rules.imitates(other, near) and _name_free(db, other):
+            return {"name": name, "state": "taken", "try": other}
+    return {"name": name, "state": "taken"}
 
 
 @router.post("/communities", status_code=201, dependencies=[Depends(publishing_open)])

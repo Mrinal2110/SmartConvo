@@ -172,7 +172,7 @@ _numbers_now = threading.Lock()
 
 def _add_up(db) -> dict:
     """For each hashtag a live post carries: how many posts, new ones on each of the last seven days (today last), how many
-    people posted with it in those days, and how many times the files were opened. Only sums are kept."""
+    in the seven before, how many people posted with it in those days, and how many times the files were opened. Only sums are kept."""
     fs = _fs()
     today = _now().date()
     tags: dict[str, dict] = {}
@@ -182,16 +182,18 @@ def _add_up(db) -> dict:
         n += 1
         p = s.to_dict() or {}
         at = p.get("published_at")
-        ago = (today - at.date()).days if at else WEEK
+        ago = (today - at.date()).days if at else 2 * WEEK
         opened = sum(max(0, v) for v in (p.get("file_views") or {}).values())
         for t in dict.fromkeys(hashtags.main_name(h) for h in p.get("hashtags") or []):
-            x = tags.setdefault(t, {"posts": 0, "week": [0] * WEEK, "by": set(), "reach": 0})
+            x = tags.setdefault(t, {"posts": 0, "week": [0] * WEEK, "before": 0, "by": set(), "reach": 0})
             x["posts"] += 1
             x["reach"] += opened
             if 0 <= ago < WEEK:
                 x["week"][WEEK - 1 - ago] += 1
                 x["by"].add(p.get("author_uid"))
-    return {"read": n, "tags": {t: {"posts": x["posts"], "week": x["week"], "people": len(x["by"]), "reach": x["reach"]} for t, x in tags.items()}}
+            elif WEEK <= ago < 2 * WEEK:
+                x["before"] += 1
+    return {"read": n, "tags": {t: {"posts": x["posts"], "week": x["week"], "before": x["before"], "people": len(x["by"]), "reach": x["reach"]} for t, x in tags.items()}}
 
 
 @router.get("/hashtags/numbers")

@@ -6,7 +6,6 @@ comics: comic strips, manga, graphic novels
 designs: typography, fonts, logos, posters, book covers, graphic design, web design, app design, icons, wireframes, branding, packaging, fashion design, interior design, product design, banners
 stories: short stories, novels, novellas, flash fiction, micro fiction, fan fiction, [Stories and genres]
 poems: haiku, shayari, ghazals, limericks, love poems, nature poems, childrens poems, free verse, sonnets
-articles: essays, opinions, reviews, book reviews, film reviews, interviews, case studies
 guides: manuals, tutorials, how to, tips, cheat sheets
 templates: checklists, planners, calendars, trackers, certificates, invitations
 printables: worksheets, flashcards, greeting cards, bookmarks, stickers

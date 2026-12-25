@@ -64,7 +64,7 @@ object Keywords {
         val want = typed.trim().lowercase().removePrefix("#").replace(" ", "")
         if (want.length < 2) return emptyList()
         return (listOfNotNull(Hashtags.typed(want)?.takeIf { it in Hashtags.all || it in added }) + (Hashtags.all + added.keys).filter { it.replace(" ", "").contains(want) }.sortedByDescending { it.replace(" ", "").startsWith(want) })
-            .distinct().filter(::offered)
+            .distinct().filter { offered(it) && it !in Hashtags.KINDS }
     }
 
     /** "study notes" -> "#StudyNotes". */
@@ -109,7 +109,7 @@ internal fun PostHashtags(suggested: List<String>, picked: List<String>, onChang
     if (all) {
         KitField(find, { find = it.take(40) }, "Find a hashtag", Modifier.padding(top = 12.dp))
         val want = find.trim().lowercase().removePrefix("#").replace(" ", "")
-        if (want.isEmpty()) Hashtags.groups.forEach { (group, list) -> Overline(group); Chips(list.filter(Keywords::offered)) }
+        if (want.isEmpty()) Hashtags.groups.forEach { (group, list) -> list.filter { Keywords.offered(it) && it !in Hashtags.KINDS }.let { if (it.isNotEmpty()) { Overline(group); Chips(it) } } }
         else {
             val found = (Keywords.listed(find) + cloud).distinct().take(30)
             Overline(if (found.isEmpty()) "No hashtag like that yet" else "Found")

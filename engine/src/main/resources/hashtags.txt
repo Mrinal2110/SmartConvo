@@ -1,6 +1,10 @@
 # folenzo's one shared list of hashtags. The words after the colon make folenzo suggest it.
 # "hashtag: words that suggest it". Words are lowercase and singular; a line in [brackets] starts a group.
 # The app has the same file (engine/src/main/resources/hashtags.txt); cloud/tests/test_hashtags.py keeps the two equal.
+# [Kinds of post]: the server puts these on by itself, on every code pin and every article. They are never suggested.
+[Kinds of post]
+code pin
+article
 [Kinds of work]
 stories: story, short story, fiction, novel, tale, once upon a time, fairy tale, princess, prince, witch, cried, replied, whispered
 poems: poem, poetry, verse, haiku, shayari
@@ -9,7 +13,6 @@ comics: comic, manga, comic strip, graphic novel
 art: artwork, artist, illustration, sketchbook, calligraphy
 drawings: drawing, sketch, doodle, line art
 paintings: painting, watercolour, watercolor, acrylic, canvas
-articles: article, essay, opinion, blog
 guides: guide, how to, tutorial, handbook, step by step
 study notes: study note, note, lecture note, revision, class note
 templates: template, planner, tracker, checklist, resume

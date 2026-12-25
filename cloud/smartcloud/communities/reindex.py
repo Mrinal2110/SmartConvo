@@ -1,5 +1,6 @@
 """Give older posts their search keywords and hashtags (posts published before these existed had none), and
-count the hashtags they get. Posts that carry a word for a hashtag ("tech") get the hashtag itself ("technology").
+count the hashtags they get. Posts that carry a word for a hashtag ("tech") get the hashtag itself ("technology"), and a code pin
+or an article gets #CodePin or #Article. Communities made before names were held get theirs held.
 
 The cloud runs it itself in the background (api._ensure_keywords, at most every 6 hours, with its own
 access); it can also be run by hand where the cloud's credentials are: python -m smartcloud.communities.reindex
@@ -10,7 +11,7 @@ import json
 
 from . import backend, hashtags, rules, tagstore
 
-RULES = 2  # one more whenever older posts need another look: the cloud then runs this at once
+RULES = 3  # one more whenever older posts need another look: the cloud then runs this at once
 
 
 def _old_pin(p: dict) -> bool:
@@ -35,6 +36,7 @@ def _main_names(db, ref, hidden: set[str] | frozenset[str]) -> bool:
         if _old_pin(p):
             now = list(dict.fromkeys([*now, *(t for t in hashtags.CODE_PIN if t not in hidden)]))
             txn.update(ref, {"content_tags": True})
+        now += [t for t in hashtags.kinds_of(p) if t not in now and t not in hidden]
         if now == have:
             return False
         group = db.collection("communities").document(p["community_id"]).get().to_dict() or {}
@@ -48,9 +50,26 @@ def _main_names(db, ref, hidden: set[str] | frozenset[str]) -> bool:
     return run(db.transaction())
 
 
+def _hold_names(db) -> None:
+    """The oldest community keeps a name two of them have; the other keeps its own name too, but nobody new can take it."""
+    from .api import _name_ref, _now
+    rows = [(s.id, s.to_dict() or {}) for s in db.collection("communities").where("status", "in", ["active", "hidden"]).limit(5000).stream()]
+    for cid, d in sorted(rows, key=lambda r: str(r[1].get("created_at") or "")):
+        if d.get("personal") or not d.get("name"):
+            continue
+        ref = _name_ref(db, d["name"])
+        held = ref.get().to_dict()
+        if held:
+            holder = db.collection("communities").document(held["community_id"]).get().to_dict() or {}
+            if holder.get("status") in ("active", "hidden"):
+                continue
+        ref.set({"community_id": cid, "created_at": _now()})
+
+
 def run(limit: int = 5000) -> dict:
     be = backend.get()
     db = be.db
+    _hold_names(db)
     done = skipped = renamed = 0
     hidden = tagstore.hidden(db)
     kinds: dict[str, str] = {}
@@ -58,7 +77,7 @@ def run(limit: int = 5000) -> dict:
         p = s.to_dict()
         if p.get("keywords") and "hashtags" in p:
             skipped += 1
-            if any(hashtags.main_name(t) != t for t in p["hashtags"]) or _old_pin(p):
+            if any(hashtags.main_name(t) != t for t in p["hashtags"]) or _old_pin(p) or any(t not in p["hashtags"] and t not in hidden for t in hashtags.kinds_of(p)):
                 renamed += _main_names(db, s.reference, hidden)
             continue
         raw = be.read_blob(f"communities/{p['community_id']}/publications/{s.id}/blocks.json", 50 * 1024 * 1024)

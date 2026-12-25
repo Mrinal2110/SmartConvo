@@ -139,7 +139,7 @@ def work_of(db, uid: str) -> dict:
 
     from . import numbers
     posts = [p for _, p in numbers.own_posts(db, uid)]
-    tags = Counter(t for p in posts for t in numbers.tags_of(p))
+    tags = Counter(t for p in posts for t in tagrules.topics(numbers.tags_of(p)))
     return {"posts": len(posts), "useful": sum(max(0, p.get("useful", 0)) for p in posts),
             "hashtags": [{"tag": t, "posts": n} for t, n in sorted(tags.items(), key=lambda x: (-x[1], x[0]))]}
 
@@ -189,8 +189,8 @@ def make_hashtag(body: HashtagIn, c: Caller = Depends(full_account)) -> dict:
     fs = _fs()
     tag = tagrules.fold(body.tag)
     problem = tagrules.problem(tag)
-    if problem:
-        raise HTTPException(422, problem)
+    if problem or tagrules.main_name(tag) in tagrules.KINDS:
+        raise HTTPException(422, problem or "this hashtag is put on by itself; choose a different one")
     # One record per person changes with every new hashtag, so two sent at once can't pass the limit together.
     ref, me = _ref(db, c.uid, tag), db.collection("users").document(c.uid)
 
@@ -208,49 +208,6 @@ def make_hashtag(body: HashtagIn, c: Caller = Depends(full_account)) -> dict:
 
     run(db.transaction())
     return {"items": hashtags_of(db, c.uid), "limit": OWN_HASHTAGS}
-
-
-@router.delete("/me/hashtags/{tag}")
-def delete_hashtag(tag: str, c: Caller = Depends(caller)) -> dict:
-    """The hashtag goes and my posts in it go from folenzo; their files stay mine, private, and can be posted again
-    (Mrinal, 23 Dec). Other people's posts under the same hashtag are theirs and stay."""
-    db = backend.get().db
-    fs = _fs()
-    tag = held(db, c.uid, tag, closing=True)
-    if tag is None:
-        raise HTTPException(404, "you have no such hashtag")
-    ref = _ref(db, c.uid, tag)
-    ref.update({"closing": True})  # first, so no new post goes in; asking again finishes one that was cut short
-    q = (db.collection("publications").where(filter=fs.FieldFilter("community_id", "==", page_id(c.uid)))
-         .where(filter=fs.FieldFilter("my_hashtag", "==", tag)))
-    for s in q.stream():
-        _keep_private(db, s.reference, tag)
-    ref.delete()
-    return {"items": hashtags_of(db, c.uid), "limit": OWN_HASHTAGS}
-
-
-def _keep_private(db, ref, tag: str) -> None:
-    """Takes one post down and keeps its files for its owner. One that staff hid or removed stays that way, and if staff
-    put it back it comes back private, never public."""
-    from . import tagstore
-    fs = _fs()
-
-    @fs.transactional
-    def run(txn) -> None:
-        p = ref.get(transaction=txn).to_dict() or {}
-        if p.get("my_hashtag") != tag:
-            return
-        patch = {"my_hashtag": None, "own_hashtags": [t for t in p.get("own_hashtags") or [] if t != tag]}
-        if p["status"] in ("ready", "waiting"):
-            patch.update(status="private", kept_private=True)
-        elif p["status"] in ("hidden", "removed"):
-            patch.update(kept_private=True, **({"status_before_removal": "private"} if p["status"] == "removed" else {}))
-        txn.update(ref, patch)
-        if p["status"] == "ready":
-            txn.update(db.collection("communities").document(p["community_id"]), {"publications": fs.Increment(-1)})
-            tagstore.count(db, p.get("hashtags") or [], KIND, -1, batch=txn)
-
-    run(db.transaction())
 
 
 class AgainIn(BaseModel):

@@ -10,7 +10,7 @@ class HashtagsTest {
         assertTrue(Hashtags.groups.sumOf { it.second.size } in 30..50)
         assertTrue(Hashtags.all.size in 950..1100, "${Hashtags.all.size}")
         assertEquals(Hashtags.all.distinct(), Hashtags.all)
-        assertEquals(listOf("Kinds of work", "Subjects", "Made with"), Hashtags.groups.map { it.first })
+        assertEquals(listOf("Kinds of post", "Kinds of work", "Subjects", "Made with"), Hashtags.groups.map { it.first })
     }
 
     @Test fun theNameAndTheDescriptionDecide() {
@@ -44,7 +44,7 @@ class HashtagsTest {
 
     @Test fun aPostGetsUpToSevenOfTheListAndNoFiller() {
         assertEquals(emptyList(), Hashtags.pick("Rain rules", "How our house keeps dry", "The bucket stands by the door. Empty the bucket.", listOf("docx")))
-        assertEquals(listOf("cricket", "sports", "articles"), Hashtags.pick("", "", "Cricket on Sunday\nWe played cricket by the lake until it was dark.", listOf("article")))
+        assertEquals(listOf("cricket", "sports"), Hashtags.pick("", "", "Cricket on Sunday\nWe played cricket by the lake until it was dark.", listOf("article")))
         assertEquals(listOf("technology", "code", "web pages"), Hashtags.pick("index", "", "", listOf("html", "css", "js")))
         assertEquals(listOf("technology", "code", "python"), Hashtags.pick("x", "", "", listOf("py")))
         assertEquals(emptyList(), Hashtags.pick("", "", "", listOf("zip")))
@@ -55,6 +55,13 @@ class HashtagsTest {
         assertEquals(listOf("sports"), Hashtags.pick("Cricket", "", "", listOf("docx"), { it != "cricket" }))
         assertEquals(listOf("bees", "farming"), Hashtags.pick("", "", "Bees at work\nThe bees came back in the evening, all of them.", listOf("pdf"), added = mapOf("bees" to "Farming and nature")))
         assertTrue("murder" !in Hashtags.pick("Murder", "murder", "murder murder", listOf("txt")))
+    }
+
+    /** The cloud puts these on a post by itself, so nothing here picks them. */
+    @Test fun whatAPostIsIsNeverPicked() {
+        assertEquals("article", Hashtags.typed("#Articles")); assertEquals("code pin", Hashtags.typed("#CodePin"))
+        assertTrue(Hashtags.KINDS.none { it in Hashtags.pick("Article", "An article and a code pin", "Article on articles\nThis article is an article about a code pin.", listOf("article")) })
+        assertTrue(Hashtags.KINDS.none { it in Hashtags.suggest("Article", "code pin", "article article article article article") })
     }
 
     @Test fun peopleTypeTheirOwn() {

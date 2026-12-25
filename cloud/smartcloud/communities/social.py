@@ -71,7 +71,7 @@ def my_profile(c: Caller = Depends(caller)) -> dict:
     from .pages import profile_numbers
     return {"name": d.get("name"), "username": d.get("username"), "bio": d.get("bio", ""), "place": d.get("place", ""),
             **profile_numbers(db, c, page + [o["id"] for o in owned]),
-            "keep_files": d.get("keep_files"), "setup_done": bool(d.get("username")),
+            "keep_files": d.get("keep_files"), "home_hashtags": d.get("home_hashtags") or [], "setup_done": bool(d.get("username")),
             "followers": sum(o["followers"] for o in owned), "following": following, "communities": owned,
             "followers_people": int(d.get("followers_people", 0)), "following_people": int(d.get("following_people", 0))}
 
@@ -95,6 +95,31 @@ def edit_profile(body: BioIn, c: Caller = Depends(caller)) -> dict:
         patch["keep_files"] = body.keep_files
     db.collection("users").document(c.uid).set(patch, merge=True)
     return patch
+
+
+HOME_LEAST, HOME_MOST = 7, 21  # the same in the app (Keywords.LEAST, Keywords.MAX)
+
+
+class HomeHashtagsIn(BaseModel):
+    hashtags: list[str] = Field(max_length=60)
+
+
+@router.put("/me/home-hashtags")
+def home_hashtags(body: HomeHashtagsIn, c: Caller = Depends(caller)) -> dict:
+    """The hashtags I follow: Home shows posts with them, and a new phone gets them back (GET /me/profile). Nobody else sees
+    which they are. Never fewer than HOME_LEAST (Bru, 25 Dec)."""
+    from . import hashtags, tagstore
+    db = backend.get().db
+    added = tagstore.added(db)
+    out: list[str] = []
+    for raw in body.hashtags:
+        t = hashtags.known(raw[:60], added) or hashtags.fold(raw[:60])
+        if t not in out and not hashtags.problem(t):
+            out.append(t)
+    if len(out) < HOME_LEAST:
+        raise HTTPException(422, f"Home needs at least {HOME_LEAST} hashtags")
+    db.collection("users").document(c.uid).set({"home_hashtags": out[:HOME_MOST], "home_hashtags_at": _now()}, merge=True)
+    return {"hashtags": out[:HOME_MOST]}
 
 
 @router.get("/usernames/{username}")

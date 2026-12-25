@@ -242,7 +242,7 @@ def my_numbers(c: Caller = Depends(caller)) -> dict:
     had = set()  # hashtags with a post from before this week
     for p in posts:
         sums = _totals(p, 0)
-        for t in tags_of(p):
+        for t in hashtags.topics(tags_of(p)):
             r = row(t)
             r["posts"] += 1
             if p.get("published_at") and f"{p['published_at']:%Y%m%d}" < this[-1]:
@@ -251,7 +251,7 @@ def my_numbers(c: Caller = Depends(caller)) -> dict:
                 r[k] += sums[k]
                 for i, week in enumerate((this, last)):
                     r["weeks"][k][i] += max(0, sum(((p.get("days") or {}).get(d) or {}).get(k, 0) for d in week))
-    for t in brought:  # its posts may be gone; the people it brought are still here
+    for t in hashtags.topics(brought):  # its posts may be gone; the people it brought are still here
         row(t)
     for r in rows.values():
         if not whole or not (r["tag"] in had or any(b for _, b in r["weeks"].values())):

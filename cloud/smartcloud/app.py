@@ -16,9 +16,9 @@ app = FastAPI(title="folenzo", version="0.9.4", docs_url=None, redoc_url=None, o
 light = limiter(RateLimiter(per_minute=30, burst=10))
 
 if os.environ.get("SC_COMMUNITIES") == "1":  # folenzo Communities (Firebase); off until the project exists
-    from .communities import access, agree, alarms, api, blocks, config, legal, numbers, ownpage, pages, people, sharepage, social, tagstore, takedown, ticks
+    from .communities import access, agree, alarms, api, blocks, circle, config, legal, numbers, ownpage, pages, people, sharepage, social, tagstore, takedown, ticks
     app.include_router(api.jobs)
-    for part in (api, agree, blocks, alarms, access, social, people, pages, ownpage, tagstore, ticks, numbers):
+    for part in (api, agree, blocks, alarms, access, social, people, pages, ownpage, tagstore, ticks, numbers, circle):
         app.include_router(part.router, dependencies=[Depends(access.check)])
 
     app.include_router(sharepage.router, dependencies=[Depends(light)])  # a shared post in a browser: no sign-in

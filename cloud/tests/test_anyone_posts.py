@@ -385,7 +385,7 @@ def test_deleting_the_account_takes_the_page_and_its_files(crowd):
 
 
 @emulated
-def test_own_hashtags_up_to_five_post_in_them_and_delete(crowd):
+def test_own_hashtags_up_to_five_and_posting_in_them(crowd):
     who, reader, stranger = Account(crowd["client"], "maker5", old=True), crowd["reader"], crowd["stranger"]
     who.put("/me/profile", {"name": "Tara", "username": "tara_makes"})
     make = lambda t: who.post("/me/hashtags", {"tag": t})  # noqa: E731
@@ -411,10 +411,10 @@ def test_own_hashtags_up_to_five_post_in_them_and_delete(crowd):
     assert ids(reader, "/people/tara_makes/publications?hashtag=TaraComics") == [second, first] == ids(who, "/me/publications?hashtag=tara comics")
     assert ids(reader, "/people/tara_makes/publications") == [other, second, first]
     assert reader.get("/people/tara_makes").json()["hashtags"][0] == {"tag": "tara comics", "posts": 2}
-    # Deleting it takes my posts down, leaves other people's alone and makes room for a new one.
-    assert who.delete("/me/hashtags/tara comics").status_code == 200 and who.delete("/me/hashtags/tara comics").status_code == 404
-    assert found() == {theirs} and ids(reader, "/people/tara_makes/publications") == [other]
-    assert make("sixth").status_code == 201
+    # A hashtag can't be deleted, so nothing takes its posts down in one go (Bru, 25 Dec).
+    assert who.delete("/me/hashtags/tara comics").status_code in (404, 405) and found() == {first, second, theirs}
+    # What a post is comes by itself: nobody makes one of these their own.
+    assert make("CodePin").status_code == 422 and make("articles").status_code == 422
     assert who.delete("/me").status_code == 200
     from google.cloud.firestore import FieldFilter
     assert not list(crowd["be"].db.collection("own_hashtags").where(filter=FieldFilter("uid", "==", who.uid)).stream())
@@ -438,7 +438,6 @@ def test_words_and_hashtags_are_settled_after_the_upload(crowd):
     assert meena.post(f"/publications/{pid}/publish", {"my_hashtag": "NotMine"}).status_code == 422
     p = meena.post(f"/publications/{pid}/publish", {"hashtags": ["MeenaLamps", "art"], "my_hashtag": "MeenaLamps"}).json()["publication"]
     assert p["my_hashtag"] == "meena lamps" and p["hashtags"] == ["meena lamps", "art"]
-    assert meena.client.delete("/v1/c/me/hashtags/meena lamps", headers=meena.h()).status_code == 200
 
 
 @emulated
@@ -467,7 +466,7 @@ def test_the_poster_picks_the_main_file(crowd):
 
 
 @emulated
-def test_posts_of_a_deleted_hashtag_stay_private_and_can_be_posted_again(crowd):
+def test_posts_an_earlier_version_made_private_can_be_posted_again(crowd):
     from smartcloud.admin.routes import purge_unfinished
     from smartcloud.communities.api import ModerateIn, apply_moderation
     be, reader, stranger = crowd["be"], crowd["reader"], crowd["stranger"]
@@ -480,8 +479,14 @@ def test_posts_of_a_deleted_hashtag_stay_private_and_can_be_posted_again(crowd):
     act(taken, "remove")
     be.db.collection("publications").document(hidden).update({"status": "hidden"})
     assert uses() == 2
-    assert who.delete("/me/hashtags/lamp art").status_code == 200
-    assert uses() == 1  # the hidden one was set by hand above, without its count
+    # Until 0.9.96 deleting a hashtag did this to the posts in it.
+    for x in (pid, taken, hidden):
+        ref = be.db.collection("publications").document(x)
+        now = ref.get().to_dict()["status"]
+        ref.update({"my_hashtag": None, "own_hashtags": [], "kept_private": True,
+                    **({"status": "private"} if now == "ready" else {"status_before_removal": "private"} if now == "removed" else {})})
+    be.db.collection("own_hashtags").document(f"{who.uid}_lamp-art").delete()
+    be.db.collection("hashtags").document("lamp-art").update({"uses": 1})
     # Gone for everyone else, also for someone who saved it; the owner still opens and downloads it.
     for path in ("", "/download", "/cover"):
         assert reader.get(f"/publications/{pid}{path}").status_code == 404

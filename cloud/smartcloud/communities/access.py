@@ -176,7 +176,7 @@ OPEN = {
     "DELETE /communities/{cid}/follow", "DELETE /people/{username}/follow", "DELETE /people/{username}/friend",
     "DELETE /publications/{pid}", "DELETE /publications/{pid}/files/{file}", "DELETE /questions/{qid}", "DELETE /discussions/{did}", "DELETE /publications/{pid}/useful",
     "DELETE /publications/{pid}/repost", "DELETE /communities/{cid}/poster",
-    "POST /reports", "POST /blocked", "GET /me/publications", "GET /me/hashtags", "DELETE /me/hashtags/{tag}",
+    "POST /reports", "POST /blocked", "GET /me/publications", "GET /me/hashtags", "PUT /me/home-hashtags",
     # Staff only, checked on their own.
     "POST /moderation", "GET /moderation/reports", "GET /usage/summary",
 }
@@ -205,7 +205,7 @@ COMMUNITY = {
     "PUT /communities/{cid}/follow", "POST /communities/{cid}/settings", "PUT /communities/{cid}/poster",
     "GET /communities/{cid}/poster", "POST /communities/{cid}/admins", "DELETE /communities/{cid}/admins/{uid}",
     "POST /communities/{cid}/publications", "GET /communities/{cid}/notes",
-    "POST /notes/{nid}/reply", "GET /me/doubts", "GET /people",
+    "POST /notes/{nid}/reply", "GET /me/doubts", "GET /people", "GET /me/circle", "GET /community-names",
 }
 
 

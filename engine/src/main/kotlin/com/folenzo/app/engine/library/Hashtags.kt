@@ -14,6 +14,11 @@ object Hashtags {
     /** The most folenzo picks for a post (Mrinal, 23 Dec). The person keeps them, takes some out, or adds their own. */
     const val PICKED = 7
     const val SUGGESTED = 3
+    /**
+     * What a post is, not what it is about (Bru, 25 Dec): the cloud puts "code pin" on every post with code in it and "article" on
+     * every article, beside the [MAX_ON_POST]. They are followed like any hashtag, and never picked, typed or taken off for a post.
+     */
+    val KINDS = listOf("code pin", "article")
     /** The dark side: off until the owner decides on a light and dark feed. */
     private const val DARK = false
 
@@ -72,7 +77,7 @@ object Hashtags {
         body.forEachIndexed { i, w -> at.getOrPut(w) { mutableListOf() } += i }
         val byType = when (extension.lowercase()) { "html", "htm" -> setOf("web pages"); "py" -> setOf("python", "code"); else -> emptySet() }
         val score = LinkedHashMap<String, Double>()
-        sections.flatMap { it.second }.forEach { t ->
+        sections.flatMap { it.second }.filter { it.name !in KINDS }.forEach { t ->
             score[t.name] = 3.0 * t.words.count { count(head, it) > 0 } + about(body, at, t.words) + (if (t.name in byType) 4 else 0)
         }
         more.forEach { t -> score[t.name] = (if (count(head, t.words.first()) > 0) 3.0 else 0.0) + about(body, at, t.words) }
@@ -207,7 +212,7 @@ object Hashtags {
         fun file(name: String) = lines(name).filter { ':' in it }.flatMap { line -> line.substringAfter(':').split(',').map { line.substringBefore(':').trim() to words(it) } }.groupBy({ it.first }, { it.second })
         val same = file("hashtags-same.txt")
         val cues = file("hashtags-cues.txt")
-        (sections.flatMap { it.second } + more).distinctBy { it.name }.map { t ->
+        (sections.flatMap { it.second } + more).distinctBy { it.name }.filter { it.name !in KINDS }.map { t ->
             val names = listOf(words(t.name)) + same[t.name].orEmpty()
             Signs(t.name, clean(names), clean(t.words + cues[t.name].orEmpty(), names))
         }
@@ -251,7 +256,7 @@ object Hashtags {
     private val JSX = Regex(">\\s*([A-Z][A-Za-z ,.!?']{3,120})\\s*</")
 
     /** The kind of post it is, where it isn't the subject: one place is kept for it, after what fits the content. */
-    private val KIND = mapOf("article" to "articles", "html" to "web pages", "htm" to "web pages", "pptx" to "presentations", "ppsx" to "presentations")
+    private val KIND = mapOf("html" to "web pages", "htm" to "web pages", "pptx" to "presentations", "ppsx" to "presentations")
     /** Words that say nothing about what a post is about: everyday words, and those of buttons and code. */
     private val PLAIN: Set<String> by lazy { lines("hashtags-plain.txt").flatMap { it.split(' ') }.toSet() }
     /** Every hashtag by its folded words, and the other words for some of them (hashtags-same.txt): "tech" is "technology". */

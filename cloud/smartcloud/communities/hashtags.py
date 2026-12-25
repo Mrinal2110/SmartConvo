@@ -24,6 +24,11 @@ SUGGESTED = 3
 PICKED = 7        # what is picked for a new post, for the person to take out or add to; and the most a new post carries
 DARK = False   # the dark side (hashtags-dark.txt): off until the owner decides on a light and dark feed
 
+# What a post is, not what it is about (Bru, 25 Dec): the server puts "code pin" on every post that has code in it and
+# "article" on every article. Nobody adds or takes them off, and they are beside the PICKED a post carries. A person follows
+# them like any other hashtag.
+KINDS = ("code pin", "article")
+
 _WORD = re.compile(r"[a-z0-9]+")
 
 
@@ -191,7 +196,7 @@ def known(raw: str, added: Mapping[str, str] = {}) -> str | None:
 
 
 def own(raw: list[str], hidden: frozenset[str] | set[str] = frozenset(), added: Mapping[str, str] = {}) -> list[str]:
-    """The hashtags the person posting confirmed or typed: the list's own spelling when it has one, none an admin hid, at
+    """The hashtags the person posting confirmed or typed: the list's own spelling when it has one, none an admin hid, none of [KINDS], at
     most MAX_ON_POST. "#StudyNotes", "study-notes" and "study notes" are the same; one that can't be used is left out."""
     out: list[str] = []
     for r in raw:
@@ -200,9 +205,21 @@ def own(raw: list[str], hidden: frozenset[str] | set[str] = frozenset(), added: 
         if not t:
             typed = fold(str(r))
             t = None if problem(typed) else typed
-        if t and t not in hidden and t not in out:
+        if t and t not in hidden and t not in out and t not in KINDS:
             out.append(t)
     return out[:MAX_ON_POST]
+
+
+def topics(tags: Iterable[str]) -> list[str]:
+    """The hashtags that say what a post is about, without the ones that say what it is ([KINDS])."""
+    return [t for t in tags if t not in KINDS]
+
+
+def kinds_of(p: dict) -> list[str]:
+    """What a post is: "article" for a text written here, "code pin" when one of its files is code."""
+    if p.get("kind") == "text":
+        return ["article"]
+    return ["code pin"] if any(m in CODE_MIME for m in [p.get("mime"), *(f.get("mime") for f in p.get("files") or [])]) else []
 
 
 def _count(words: list[str], want: list[str]) -> int:
@@ -239,6 +256,8 @@ def pick(title: str, description: str, blocks: list[dict], hidden: frozenset[str
     score: dict[str, float] = {}
     for _, tags in _list():
         for tag, hints in tags.items():
+            if tag in KINDS:
+                continue
             cues = list({tuple(h): h for h in hints if h}.values())
             score[tag] = 3 * sum(_count(head, h) > 0 for h in cues) + _about(body, at, cues)
     for _, tags in more():
@@ -253,12 +272,12 @@ def pick(title: str, description: str, blocks: list[dict], hidden: frozenset[str
 
 def of_post(p: dict, blocks: list[dict], hidden: frozenset[str] | set[str] = frozenset()) -> list[str]:
     """A post's hashtags: the person's own one first ("my_hashtag", already folded and checked when it was made), then
-    the ones they confirmed or typed, or folenzo's own picks from it when none were."""
+    the ones they confirmed or typed, or folenzo's own picks from it when none were. What the post is comes last ([KINDS])."""
     mine = p.get("my_hashtag")
     listed = own([t for t in p.get("own_hashtags") or [] if t != mine], hidden) or pick(p.get("title", ""), p.get("description", ""), blocks, hidden)
     # Their own #tech stays theirs, and the post is found under #technology as well.
     first = [t for t in (mine, main_name(mine)) if t not in hidden] if mine else []
-    return list(dict.fromkeys(first + listed))[:MAX_ON_POST]
+    return topics(dict.fromkeys(first + listed))[:MAX_ON_POST] + [t for t in kinds_of(p) if t not in hidden]
 
 
 def search_words(words: list[str], tags: list[str]) -> list[str]:
@@ -328,7 +347,7 @@ CODE = ("html", "py", "js")
 CODE_MIME = {m for m, kind in rules.MIME.items() if kind in CODE}
 _FIRST = {"html": CODE_PIN, "js": CODE_PIN, "py": (*CODE_PIN, "python")}
 # The kind of post it is, where it isn't the subject: one place is kept for it, after what fits the content.
-_KIND = {"article": "articles", "html": "web pages", "pptx": "presentations", "ppsx": "presentations"}
+_KIND = {"html": "web pages", "pptx": "presentations", "ppsx": "presentations"}
 _FEW, _HINT = 400, 2  # words of a short text; what the title or description adds
 
 
@@ -363,13 +382,14 @@ def _signs() -> list[tuple[str, list[list[str]], list[list[str]]]]:
         no = {tuple(c) for c in but}
         return [list(c) for c in dict.fromkeys(map(tuple, raw)) if c and c not in no and not (len(c) == 1 and c[0] in _plain())]
 
-    names = {t: [_words(t)] for _, tags in [*groups(), *more()] for t in tags}
+    names = {t: [_words(t)] for _, tags in [*groups(), *more()] for t in tags if t not in KINDS}
     for other, t in same().items():
         names[t].append(_words(other))
     point: dict[str, list[list[str]]] = {t: [] for t in names}
     for _, tags in _list():
         for t, hints in tags.items():
-            point[t] += hints
+            if t in point:
+                point[t] += hints
     for line in Path(__file__).with_name("hashtags-cues.txt").read_text(encoding="utf-8").splitlines():
         if ":" in line and not line.startswith("#"):
             t, _, words = line.partition(":")

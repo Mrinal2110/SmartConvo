@@ -693,7 +693,7 @@ def test_hashtags_are_picked_from_the_content(w):
     text = b"Mangroves protect the coast. Fish hide in the mangrove roots. When a storm comes, mangroves slow the waves."
     text += b" In the monsoon the forests shelter them."
     got = _said(w, w["boss"], text, "text/plain", title="Page one", article=True).json()["items"]
-    assert {"forests", "nature"} <= set(got) and got[-1] == "articles" and "mangroves" not in got
+    assert {"forests", "nature"} <= set(got) and "article" not in got and "mangroves" not in got
     assert "chess" in _said(w, w["boss"], b"", "image/png", title="Chess for beginners").json()["items"]
     assert _said(w, w["boss"], b"%PDF-1.4 broken", "application/pdf", title="Chess").json()["items"][0] == "chess"
     assert _said(w, w["mod"], b"", "text/plain").status_code == 403
