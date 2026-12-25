@@ -69,6 +69,26 @@ def test_every_address_of_the_panel_refuses_whoever_may_not_use_it(w):  # noqa: 
             assert ask(w["boss"], a).status_code == 403, a
 
 
+def test_only_an_admin_changes_the_filter_and_the_community_limit(w):  # noqa: F811
+    """With the very request that works for an admin: refused for everyone else, and nothing changes."""
+    pen = Person(w["api"], w["app"], "settings_pen")
+    _make_staff(w["be"], pen, "writer")
+    now = w["boss"].get("/settings").json()
+    want = {"home": {**now["home"], "hashtag_filter": False}, "moderation": {**now["moderation"], "communities_total": 7}, "reason": "test"}
+    put = lambda p, body=want: p.api.put("/v1/admin/settings", headers=p.h(), json=body).status_code  # noqa: E731
+    seen = lambda: (w["boss"].get("/settings").json()["home"]["hashtag_filter"],  # noqa: E731
+                    w["boss"].get("/settings").json()["moderation"]["communities_total"])
+    before = seen()
+    assert before[0] is True
+    for p in (w["user"], w["owner"], w["mod"], pen):
+        assert put(p) == 403
+        for path in ("/v1/c/settings", "/v1/c/app/look", "/v1/admin/settings"):  # the app's own server has no way in
+            assert w["app"].put(path, headers=p.h(), json=want).status_code in (404, 405)
+    assert seen() == before
+    assert put(w["boss"]) == 200 and seen() == (False, 7)
+    assert put(w["boss"], {"home": now["home"], "moderation": now["moderation"], "reason": "back"}) == 200 and seen() == before
+
+
 def test_the_two_servers_dont_serve_each_other(w):  # noqa: F811
     assert w["app"].get("/v1/admin/me", headers=w["boss"].h()).status_code == 404
     assert w["api"].get("/v1/c/me/profile", headers=w["boss"].h()).status_code == 404
