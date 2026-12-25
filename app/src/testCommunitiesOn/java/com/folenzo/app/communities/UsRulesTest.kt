@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.folenzo.app.ui.AppViewModel
 import com.folenzo.app.ui.Bg
@@ -113,7 +114,7 @@ class UsRulesTest {
         rule.onNode(hasLabel("Choose Month")).performClick(); settle(); rule.onNodeWithText("March").performClick(); settle(); type("Day", "31"); type("Year", "91")
         rule.onNodeWithText("Continue").performClick(); settle()
         rule.onNodeWithText("Check this date. Write the year with four numbers.").assertExists()
-        type("Year", ""); picture("us-1-age")
+        rule.onNodeWithContentDescription("Year").performTextReplacement("1991"); picture("us-1-age")
         Agreed.answered(true); settle()
         rule.onNodeWithText("Continue with Google").performClick(); settle() // the box is still empty
         rule.onNodeWithText("Tick the box to go on.").assertExists()
