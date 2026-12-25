@@ -500,7 +500,7 @@ object Api {
     private fun lookOf(o: JSONObject): HomeLook {
         val files = o.optJSONObject("files")
         return lookFrom(o.optJSONObject("home"), o.optJSONObject("plan")).copy(
-            motion = motionOf(o.optJSONObject("motion")), back = BackLook.of(o.optJSONObject("backgrounds")),
+            motion = motionOf(o.optJSONObject("motion")), back = BackLook.of(o.optJSONObject("backgrounds"), o.optJSONObject("pictures")),
             showOpened = files?.optBoolean("show_opened", true) ?: true, showFileKeywords = files?.optBoolean("show_keywords", true) ?: true,
         )
     }
@@ -728,6 +728,8 @@ object Api {
         try { call("GET", if (username == null) "/me/photo" else "/people/${enc(username)}/photo").let { Photo(it.getString("url"), it.str("photo_at").orEmpty()) } }
         catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
     suspend fun picture(url: String): ByteArray = get(url)
+    /** A background an admin uploaded, the same for everybody. */
+    suspend fun background(id: String, night: Boolean): ByteArray = get(call("GET", "/app/backgrounds/$id/${if (night) "dark" else "light"}").getString("url"))
     suspend fun putPhoto(jpeg: ByteArray) = putThroughApi("/me/photo", "image/jpeg", jpeg)
     /** Back to no photo. */
     suspend fun dropPhoto() { call("DELETE", "/me/photo") }

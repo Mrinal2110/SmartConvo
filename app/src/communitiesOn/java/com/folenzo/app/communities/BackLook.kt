@@ -20,18 +20,31 @@ data class GlobeLook(
     val spin: Float = 1f, val beams: Int = 3, val speed: Float = 1f, val hex: Int? = null,
 )
 
-data class BackLook(val you: WaterLook = WaterLook(), val globe: GlobeLook = GlobeLook()) {
+/** [youPic] and [globePic] stand in for the originals once an admin uploaded something. My Space has no original, so [space] is null until then. */
+data class BackLook(
+    val you: WaterLook = WaterLook(), val globe: GlobeLook = GlobeLook(),
+    val youPic: PicLook? = null, val globePic: PicLook? = null, val space: PicLook? = null,
+) {
     companion object {
         /** The settings in use: what the cloud said last, also after a restart. */
         fun now() = HomeCache.look?.back ?: BackLook()
 
-        fun of(o: JSONObject?): BackLook {
+        fun of(o: JSONObject?, pictures: JSONObject? = null): BackLook {
             if (o == null) return BackLook()
             val y = WaterLook(); val g = GlobeLook()
             fun i(k: String, v: Int, lo: Int, hi: Int) = o.optInt(k, v).coerceIn(lo, hi)
             fun part(k: String, lo: Int, hi: Int) = i(k, 100, lo, hi) / 100f
             fun ink(of: String): Int? = o.optString("${of}_hex").takeIf { o.optString("${of}_tint") == "colour" && Regex("^#[0-9A-Fa-f]{6}$").matches(it) }?.let { it.drop(1).toInt(16) or (0xFF shl 24) }
             val names = o.optString("you_icons").split(",")
+            val sha = Regex("^[0-9a-f]{64}$")
+            fun pic(at: String): PicLook? {
+                val id = o.optString("${at}_pic").takeIf { Regex("^[0-9a-f]{20}$").matches(it) && o.optBoolean("${at}_on") } ?: return null
+                val p = pictures?.optJSONObject(id) ?: return null
+                val light = p.optJSONObject("light")?.optString("sha256").orEmpty(); val dark = p.optJSONObject("dark")?.optString("sha256").orEmpty()
+                val kind = p.optString("kind")
+                if (!sha.matches(light) || !sha.matches(dark) || kind != "still" && kind != "moving") return null
+                return PicLook(Uploaded(id, kind == "moving", light, dark), o.optBoolean("${at}_moves", true), i("${at}_fade", 25, 5, 40) / 100f)
+            }
             return BackLook(
                 WaterLook(
                     o.optBoolean("you_on", y.on), o.optBoolean("you_moves", y.moves), i("you_count", y.count, 20, 200), i("you_size", y.size, 12, 32), i("you_ink", y.ink, 8, 35),
@@ -41,6 +54,7 @@ data class BackLook(val you: WaterLook = WaterLook(), val globe: GlobeLook = Glo
                     o.optBoolean("globe_on", g.on), o.optBoolean("globe_moves", g.moves), i("globe_size", g.size, 25, 48), i("globe_dots", g.dots, 1500, 5000), i("globe_stars", g.stars, 0, 500),
                     i("globe_ink", g.ink, 30, 85), part("globe_spin", 0, 300), i("globe_beams", g.beams, 0, 6), part("globe_speed", 40, 200), ink("globe"),
                 ),
+                pic("you"), pic("globe"), pic("space"),
             )
         }
     }

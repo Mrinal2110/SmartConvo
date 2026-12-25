@@ -15,11 +15,11 @@ import uuid
 import zipfile
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field
 
 from ..auth import MAX_FILE_BODY, RateLimiter, require_app
-from . import audit, backend, brand, config, pdfread, rules, safety
+from . import audit, backend, backs, brand, config, pdfread, rules, safety
 from . import hashtags as tagrules
 
 log = logging.getLogger("folenzo.communities")
@@ -1995,7 +1995,16 @@ def app_look(c: Caller = Depends(caller)) -> dict:
     admin = _folenzo_admin(db, c)
     return {"home": config.get("home"), "plan": access.plan(me, admin),
             "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat"),
-            "backgrounds": config.get("backgrounds"), "brand": brand.now()}
+            "backgrounds": config.get("backgrounds"), "pictures": backs.for_phones(), "brand": brand.now()}
+
+
+@router.get("/app/backgrounds/{bid}/{theme}")
+def app_background(bid: str = Path(pattern="^[0-9a-f]{20}$"), theme: str = Path(pattern="^(light|dark)$"), c: Caller = Depends(caller)) -> dict:
+    """A short link to a background in use, the same for everybody. Others an admin uploaded are not found."""
+    d = backs.in_use().get(bid)
+    if not d:
+        raise HTTPException(404, "not found")
+    return {"url": backend.get().download_url(d[theme]["path"]), "sha256": d[theme]["sha256"]}
 
 
 def _folenzo_admin(db, c: Caller) -> bool:

@@ -79,7 +79,7 @@ const ACTION_LABELS: Record<string, string> = {
   "request.removed": "Took down what a request asked for", "request.refused": "Refused a removal request",
   "user.disable": "Disabled an account", "user.enable": "Enabled an account", "user.strikes_reset": "Cleared strikes",
   "user.delete": "Erased an account", "staff.grant": "Gave a staff role", "staff.revoke": "Took away a staff role",
-  "settings.update": "Changed the app", "demo.link": "Loaded demo data", "demo.people": "Loaded demo data", "demo.load": "Loaded demo data", "demo.remove": "Removed demo data",
+  "settings.update": "Changed the app", "background.upload": "Uploaded a background", "demo.link": "Loaded demo data", "demo.people": "Loaded demo data", "demo.load": "Loaded demo data", "demo.remove": "Removed demo data",
   "job.rollup": "Nightly count", "job.purge": "Deleted removed files", "job.purge_unfinished": "Deleted unfinished uploads", "official.community_create": `Created a ${app()} community`,
   "official.publication_create": `Started a ${app()} post`, "official.publish": `Posted from ${app()}`,
   "access.apply": "Gave or took away access", "access.undo": "Undid an access change", "access.group": "Changed a group",

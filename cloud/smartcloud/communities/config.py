@@ -108,6 +108,16 @@ DEFAULTS = {
         "globe_speed": 100,      # their speed, 100 = as designed
         "globe_tint": "ink",
         "globe_hex": "#F5B83D",
+        # Uploaded ones (backs.py). A place's _pic is the id of the one it shows; "" = the original drawn by the app.
+        # My Space has no original, so it stays plain until one is uploaded. _fade: how strong an upload is, percent.
+        "you_pic": "",
+        "you_fade": 25,
+        "globe_pic": "",
+        "globe_fade": 25,
+        "space_on": False,
+        "space_moves": True,
+        "space_pic": "",
+        "space_fade": 25,
     },
     # Home (Bru 18 Dec: his "ARCHIVE" monochrome file feed replaces the 3D deck, which is deleted). A plain scroll:
     # the top bar hides after a short scroll down and comes back on a small scroll up; no row under it; the reader's
@@ -220,6 +230,9 @@ BOUNDS = {
     "globe_spin": (0, 300),
     "globe_beams": (0, 6),
     "globe_speed": (40, 200),
+    "you_fade": (5, 40),
+    "globe_fade": (5, 40),
+    "space_fade": (5, 40),
 }
 
 # Settings that are one word from a fixed list.
@@ -230,6 +243,7 @@ LISTS = {"icon_set": POST_ICONS, "you_icons": BACK_ICONS}
 # Free text settings and their longest length.
 FREE_TEXT = {"privacy": 40_000, "terms": 40_000, **{k: 120 for k in BLANKS}}
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
+_PIC = re.compile(r"^([0-9a-f]{20})?$")
 
 _lock = threading.Lock()
 _cache: dict[str, tuple[float, dict]] = {}
@@ -252,6 +266,8 @@ def _merge(default: dict, stored: dict) -> dict:
         elif isinstance(v, str) and k in LISTS:
             picked = {x.strip() for x in s.split(",")} if isinstance(s, str) else None
             out[k] = v if picked is None else ",".join(x for x in LISTS[k] if x in picked)
+        elif isinstance(v, str) and k.endswith("_pic"):
+            out[k] = s if isinstance(s, str) and _PIC.fullmatch(s) else v
         elif isinstance(v, str):
             ok = isinstance(s, str) and (bool(_HEX.match(s)) if k.endswith("_hex") else s in CHOICES.get(k, (v,)))
             out[k] = s.upper() if ok and k.endswith("_hex") else (s if ok else v)
@@ -311,6 +327,8 @@ def validate(name: str, value: dict) -> dict:
                     raise ValueError(f"{group}.{kind} must be between {lo} and {hi}")
     if name == "backgrounds" and not merged["you_icons"]:
         raise ValueError("choose at least one icon, or switch the icons off")
+    if name == "backgrounds" and merged["space_on"] and not merged["space_pic"]:
+        raise ValueError("My Space has no background yet, upload one first")
     if name in ("home", "motion", "files", "chat", "access", "backgrounds"):
         for key, v in DEFAULTS[name].items():
             if isinstance(v, int) and not isinstance(v, bool):

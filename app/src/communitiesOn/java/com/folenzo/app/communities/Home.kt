@@ -128,14 +128,17 @@ internal fun CommunityHome(host: CommunitiesHost) {
     Column(Modifier.fillMaxSize().background(Bg)) {
         CommunityBar(host, fade, place == 0, searching, query, { query = it.take(60) }, { searching = true }, ::endSearch)
         Box(
-            Modifier.fillMaxSize().callsBeam(if (place == 0) water.takeIf { behind.you.on && behind.you.moves } else globe.takeIf { behind.globe.on && behind.globe.moves }, if (place == 0) you else subs, if (place == 0) 36f else 42f) { awake(place) }.pointerInput(searching, query.isBlank()) {
+            Modifier.fillMaxSize().callsBeam(if (place == 0) water.takeIf { behind.you.on && behind.you.moves && behind.youPic == null } else globe.takeIf { behind.globe.on && behind.globe.moves && behind.globePic == null }, if (place == 0) you else subs, if (place == 0) 36f else 42f) { awake(place) }.pointerInput(searching, query.isBlank()) {
                 // A touch on the page puts an empty search box away.
                 if (searching && query.isBlank()) awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial); endSearch() }
             },
         ) {
             val back by animateFloatAsState(place.toFloat(), tween(if (reduce) 0 else 220), label = "behind")
-            if (back < 1f && behind.you.on) WaterBehind(water, you, overYou, { awake(0) }, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - back })
-            if (back > 0f && behind.globe.on) GlobeBehind(globe, subs, overSubs, { awake(1) }, Modifier.fillMaxSize().graphicsLayer { alpha = back })
+            if (back < 1f && behind.you.on) YouBehind(behind, water, you, overYou, { awake(0) }, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - back })
+            if (back > 0f && behind.globe.on) {
+                val here = Modifier.fillMaxSize().graphicsLayer { alpha = back }
+                behind.globePic?.let { PictureBehind(it, subs, overSubs, { awake(1) }, here) } ?: GlobeBehind(globe, subs, overSubs, { awake(1) }, here)
+            }
             PullToRefreshBox(pulled, { pulled = true; refresh++ }, Modifier.fillMaxSize()) {
                 val step = with(LocalDensity.current) { 36.dp.roundToPx() }
                 AnimatedContent(

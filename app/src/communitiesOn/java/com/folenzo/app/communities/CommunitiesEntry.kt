@@ -213,6 +213,12 @@ object CommunitiesEntry {
     @Composable
     fun Home(host: CommunitiesHost) = HomeFeed(host)
 
+    /** What an admin put behind My Space, the same for everybody. It knows nothing of what is in it. */
+    @Composable
+    fun SpaceBehind(modifier: androidx.compose.ui.Modifier) {
+        BackLook.now().space?.let { p -> PictureBehind(p, null, null, { com.folenzo.app.ui.DockFilter.place == com.folenzo.app.ui.TAB_SPACE && com.folenzo.app.ui.nothingOver() }, modifier) }
+    }
+
     private val COMMUNITY_PAGES = setOf("community", "create")
     private val FEED_PAGES = setOf("publication", "read", "activity", "publish", "article", "person")
 
