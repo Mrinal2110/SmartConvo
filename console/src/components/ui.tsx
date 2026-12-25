@@ -60,7 +60,7 @@ export function Loaded({ q, children }: { q: { isLoading: boolean; error: unknow
 export function Pager({ page, size, shown, total, more, busy, onPage }: { page: number; size: number; shown: number; total?: number | null; more: boolean; busy?: boolean; onPage: (p: number) => void }) {
   if (!page && !more) return null;
   return (
-    <div className="pg"><span className="meta num">{page * size + 1} to {page * size + shown}{total !== null && total !== undefined && ` of ${total.toLocaleString("en-IN")}`}</span>
+    <div className="pg"><span className="meta num">{page * size + 1} to {page * size + shown}{total !== null && total !== undefined && ` of ${total.toLocaleString("en-US")}`}</span>
       <button className="b" disabled={!page} onClick={() => onPage(page - 1)}>Previous</button><button className="b" disabled={!more || busy} onClick={() => onPage(page + 1)}>Next</button></div>
   );
 }

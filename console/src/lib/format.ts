@@ -1,8 +1,12 @@
 import { app } from "./brand";
-export const nf = new Intl.NumberFormat("en-IN");
-export const pf = new Intl.NumberFormat("en-IN", { style: "percent", maximumFractionDigits: 1 });
+export const nf = new Intl.NumberFormat("en-US");
+export const pf = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
 
 export const num = (n: number | null | undefined) => (n === null || n === undefined ? "–" : nf.format(n));
+const compact = (digits: number) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: digits });
+const kf = compact(1), mf = compact(2);
+/** 84,212 in full, then 308.2K and 1.28M. The full number goes in the title. */
+export const short = (n: number | null | undefined) => (n === null || n === undefined ? "–" : n < 100_000 ? nf.format(n) : (n < 999_950 ? kf : mf).format(n));
 export const pct = (n: number | null | undefined) => (n === null || n === undefined ? "–" : pf.format(n));
 /** People counts under the server's small-number floor arrive as -1. */
 export const people = (n: number, small = 5) => (n < 0 ? `fewer than ${small}` : nf.format(n));
@@ -46,6 +50,10 @@ export const ago = (iso: string | null | undefined) => {
   const h = (Date.now() - new Date(iso).getTime()) / 3600000;
   return h < 1 ? "now" : h < 24 ? `${Math.floor(h)} h` : `${Math.round(h / 24)} d`;
 };
+
+/** The kinds of post the server counts (cloud/smartcloud/admin/stats.py), each with its own colour everywhere. */
+export const POST_TYPES = { article: ["Articles", 1], code: ["Code pins", 2], pdf: ["PDFs", 3], picture: ["Pictures", 4], word: ["Word files", 5], slides: ["Slides", 6], text: ["Text files", 7], other: ["Other files", 0] } as const;
+export type PostType = keyof typeof POST_TYPES;
 
 const TYPES: Record<string, string> = {
   "application/pdf": "PDF", "text/plain": "Text", "text/markdown": "Text", "text/html": "Code pin", "text/x-python": "Code pin", "text/javascript": "Code pin", "application/javascript": "Code pin", "image/webp": "Picture", "image/gif": "Picture", "image/jpeg": "Picture", "image/png": "Picture",

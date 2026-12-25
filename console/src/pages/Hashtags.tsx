@@ -1,46 +1,52 @@
 import { Hash } from "lucide-react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Card, Rows, Tile, Tiles, Tree } from "../components/charts";
 import { Empty, Find, Head, Loaded, Pager, Seg, useDesk, useSettled } from "../components/ui";
 import { get, put, qs } from "../lib/api";
-import { ago, hashtag, num, plural } from "../lib/format";
+import { ago, hashtag, num, plural, when } from "../lib/format";
+import { postsAt, useTagStats } from "../lib/stats";
 import { COMMUNITY_KINDS, type Hashtag, type HashtagGroup, type Word } from "../lib/types";
 import { app } from "../lib/brand";
 
-type Show = "all" | "pinned" | "hidden" | "words";
-const PAGE = 25, ROWS = 10;
+type Show = "charts" | "pinned" | "hidden" | "words";
+const ROWS = 10;
 
-export function Hashtags() {
+/** Groups as boxes, then the hashtags of one group, then their posts. */
+export function Hashtags({ query }: { query: URLSearchParams }) {
   const { act } = useDesk();
-  const [show, setShow] = useState<Show>("all");
-  const [kind, setKind] = useState("all");
-  const [text, setText] = useState("");
-  const [cap, setCap] = useState(PAGE);
-  const q = useSettled(text.replace("#", "").trim());
+  const [show, setShow] = useState<Show>("charts");
+  const [group, setGroup] = useState(query.get("group") ?? "");
+  const [text, setText] = useState(query.get("q") ?? "");
+  const [page, setPage] = useState(0);
+  const q = useSettled(text.replace("#", "").trim()), stats = useTagStats(), s = stats.data;
+  const table = show === "pinned" || show === "hidden" || (show === "charts" && !!q);
   const list = useQuery({
-    queryKey: ["hashtags", kind, show, q], placeholderData: keepPreviousData, enabled: show !== "words",
-    queryFn: () => get<{ items: Hashtag[]; total: number; editable: boolean }>(`/hashtags${qs({ kind, show, q })}`),
+    queryKey: ["hashtags", show, q], placeholderData: keepPreviousData, enabled: table,
+    queryFn: () => get<{ items: Hashtag[]; total: number; editable: boolean }>(`/hashtags${qs({ kind: "all", show: show === "charts" ? "all" : show, q })}`),
   });
-  const items = [...(list.data?.items ?? [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.uses - a.uses);
-  const change = (t: Hashtag, body: { pinned?: boolean; hidden?: boolean }, done: string) =>
+  const items = list.data?.items ?? [], at = Math.min(page, Math.max(0, Math.ceil(items.length / ROWS) - 1)), rows = items.slice(at * ROWS, at * ROWS + ROWS);
+  const change = (t: Pick<Hashtag, "id" | "tag" | "pinned" | "hidden">, body: { pinned?: boolean; hidden?: boolean }, done: string) =>
     act(() => put(`/hashtags/${encodeURIComponent(t.id)}`, body), `${done} ${hashtag(t.tag)}`,
       () => put(`/hashtags/${encodeURIComponent(t.id)}`, { pinned: t.pinned, hidden: t.hidden }));
+  const turn = (x: Show) => { setShow(show === x ? "charts" : x); setPage(0); setText(""); };
+  const g = s?.groups.find((x) => x.name === group) ?? s?.groups[0];
   return (
     <>
-      <Head title="Hashtags" sub="People see a hashtag while at least one live post has it. Pinned ones come first. Hidden ones never reach a phone."><Find label="Find a hashtag" value={text} onChange={setText} /></Head>
-      <div className="bulk">
-        <Seg label="Show" value={show} onChange={setShow} options={[["all", "All"], ["pinned", "Pinned"], ["hidden", "Hidden"], ["words", "Backlog"]]} />
-        {show !== "words" && <select className="f" aria-label="Kind of community" style={{ width: 180 }} value={kind} onChange={(e) => setKind(e.target.value)}>
-          <option value="all">Every kind</option>{Object.entries(COMMUNITY_KINDS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
-        </select>}
-      </div>
-      {show === "words" ? <Words find={q} /> : <Loaded q={list}>
+      <Head title="Hashtags" sub={s ? `Click a group to see its hashtags, and a hashtag to see its posts. Counted ${when(s.at)}.` : "Counting"}><Find label="Find a hashtag" value={text} onChange={(v) => { setText(v); setPage(0); if (show !== "words") setShow("charts"); }} /></Head>
+      <Loaded q={stats}>{s && <Tiles>
+        <Tile name="In use" value={s.used} sub={`in ${plural(s.groups.length, "group")}`} on={show === "charts"} onClick={() => { setShow("charts"); setText(""); }} />
+        <Tile name="Pinned" value={s.pinned} sub="Come first in the app" on={show === "pinned"} onClick={() => turn("pinned")} />
+        <Tile name="Hidden" value={s.hidden} sub="Never reach a phone" on={show === "hidden"} onClick={() => turn("hidden")} />
+        <Tile name="Words to decide" value={s.words} hot sub="Not in the list yet" on={show === "words"} onClick={() => turn("words")} />
+      </Tiles>}</Loaded>
+      {show === "words" ? <Words find={q} /> : table ? <Loaded q={list}>
         {items.length ? (
           <table className="stack">
-            <thead><tr><th>Hashtag</th><th>Kind</th><th className="n">Files</th><th className="n" /></tr></thead>
-            <tbody>{items.slice(0, cap).map((t) => (
+            <thead><tr><th>Hashtag</th><th>Used most in</th><th className="n">Posts</th><th className="n" /></tr></thead>
+            <tbody>{rows.map((t) => (
               <tr key={t.id} className={t.hidden ? "off" : ""}>
-                <td><b style={{ fontWeight: 600 }}>{hashtag(t.tag)}</b> <span className="meta">{t.pinned ? "Pinned" : t.hidden ? "Hidden" : ""}</span></td>
+                <td><a className="link" href={`#${postsAt({ hashtag: t.tag })}`}>{hashtag(t.tag)}</a> <span className="meta">{t.pinned ? "Pinned" : t.hidden ? "Hidden" : ""}</span></td>
                 <td className="hide">{COMMUNITY_KINDS[t.kind]}</td><td className="n num">{num(t.uses)}</td>
                 <td className="n wide">{list.data!.editable && <>
                   {!t.hidden && <button className="b q" onClick={() => change(t, { pinned: !t.pinned }, t.pinned ? "Unpinned" : "Pinned")}>{t.pinned ? "Unpin" : "Pin"}</button>}
@@ -49,9 +55,15 @@ export function Hashtags() {
               </tr>
             ))}</tbody>
           </table>
-        ) : <Empty>{q || show !== "all" || kind !== "all" ? "No hashtags match." : "No hashtags yet. They appear as soon as something is uploaded."}</Empty>}
-        {items.length > cap && <div className="more"><button className="b" onClick={() => setCap(cap + PAGE * 2)}>Show more</button></div>}
-      </Loaded>}
+        ) : <Empty>{q ? "No hashtags match." : `No ${show} hashtags.`}</Empty>}
+        <Pager page={at} size={ROWS} shown={rows.length} total={items.length} more={(at + 1) * ROWS < items.length} onPage={setPage} />
+      </Loaded> : s && <div className="cards">
+        <Card title="Groups" note={s.read < s.used ? `The ${num(s.read)} most used of ${num(s.used)}` : "A bigger box has more posts"} wide>
+          <Tree parts={s.groups.map((x) => ({ key: x.name, name: x.name, value: x.uses }))} unit="posts" picked={g?.name} onPick={setGroup} high={430} /></Card>
+        {g && <Card title={g.name} note={`${plural(g.count, "hashtag")}, ${num(g.uses)} posts`}>
+          <Rows parts={g.tags.slice(0, 10).map((t) => ({ key: t.tag, name: hashtag(t.tag), value: t.uses }))} onPick={(k) => { location.hash = postsAt({ hashtag: k }); }} />
+          {g.count > 10 && <p className="meta" style={{ marginTop: 10 }}>The 10 most used. Find any other by name above.</p>}</Card>}
+      </div>}
     </>
   );
 }

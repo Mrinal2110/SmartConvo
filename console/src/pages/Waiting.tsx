@@ -26,7 +26,7 @@ export const useTickRequests = () => useQuery({
   select: (p) => p.items.filter((c) => !c.verified && c.status === "active" && !!c.check?.proof),
 });
 
-type Kind = "alarm" | "request" | "file" | "report" | "tick";
+export type Kind = "alarm" | "request" | "file" | "report" | "tick";
 type Thing = { kind: "alarm"; x: Alarm } | { kind: "file"; x: WaitingFile } | { kind: "report"; x: ReportItem } | { kind: "request"; x: RemovalRequest } | { kind: "tick"; x: TickRow } | { kind: "tick"; community: true; x: Community };
 export type Item = Thing & {
   id: string; reason: string; at: string; did: string; hidden?: boolean;
@@ -35,10 +35,10 @@ export type Item = Thing & {
   /** Whose doing it is. key groups one person's things together. */
   by: { key: string; name: string; username: string; strikes: number; uid?: string | null };
 };
-const KINDS: Record<Kind, [string, LucideIcon]> = { alarm: ["Alarms", TriangleAlert], request: ["Removal requests", Mail], file: ["Files to check", FileText], report: ["Reports", Flag], tick: ["Tick requests", BadgeCheck] };
-const ORDER: Kind[] = ["alarm", "request", "file", "report", "tick"];
+export const KINDS: Record<Kind, [string, LucideIcon]> = { alarm: ["Alarms", TriangleAlert], request: ["Removal requests", Mail], file: ["Files to check", FileText], report: ["Reports", Flag], tick: ["Tick requests", BadgeCheck] };
+export const ORDER: Kind[] = ["alarm", "request", "file", "report", "tick"];
 const NAMES: Record<string, string> = { alarm: "Break-out alarm", file: `${app()} can’t open it`, tick: "Applied for the tick", copyright: "Copied work", request: "Asked to remove something" };
-const reasonName = (r: string) => NAMES[r] ?? reasonLabel(r);
+export const reasonName = (r: string) => NAMES[r] ?? reasonLabel(r);
 const SAID: Record<string, string> = { intimate: "nude or sexual, shown without agreement", minor: "harm to a child", underage: "under 18", copyright: "copied work", impersonation: "someone else’s identity", spam: "spam", abuse: "abuse or hate", privacy: "private information", other: "something else" };
 const people = (n: number) => plural(n, "person", "people");
 
@@ -133,10 +133,10 @@ export function Row({ w, on, onPick }: { w: Item; on?: boolean; onPick?: (on: bo
 const SIZE = 10;
 type By = "one" | "who" | "why";
 
-export function Waiting({ picked, setPicked }: { picked: string[]; setPicked: (ids: string[]) => void }) {
+export function Waiting({ start, picked, setPicked }: { start?: string; picked: string[]; setPicked: (ids: string[]) => void }) {
   const { admin } = useRoom();
   const all = useWaiting(), bulk = useBulk(), s = useSettings().data;
-  const [kind, setKind] = useState<Kind | "all">("all");
+  const [kind, setKind] = useState<Kind | "all">((start as Kind) || "all");
   const [by, setBy] = useState<By>("one");
   const [page, setPage] = useState(0);
   const n = all.items.length, kinds = ORDER.filter((k) => all.items.some((w) => w.kind === k));

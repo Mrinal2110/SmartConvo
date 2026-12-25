@@ -1,3 +1,4 @@
+import type { PostType } from "./format";
 /** A writer only posts, in the app's own communities. */
 export type Role = "admin" | "moderator" | "writer";
 export type Me = { uid: string; email: string; name: string; role: Role; brand?: Brand };
@@ -271,3 +272,17 @@ export type Speed = {
   connected: boolean; days: number; usual: number | null; slow: number | null;
   steps: { at: string; usual: number | null; slow: number | null; calls: number }[];
 };
+
+/** What the charts show (cloud/smartcloud/admin/stats.py). [at]: when it was counted. */
+export type PostState = "ready" | "waiting" | "hidden" | "removed";
+export type PostStats = {
+  at: string; total: number; before: number; states: Record<PostState, number>; types: { type: PostType; count: number }[];
+  days: { first: string; last: string; count: number }[]; hashtags: { tag: string; count: number }[];
+};
+export type TagGroup = { name: string; uses: number; count: number; tags: { id: string; tag: string; uses: number; pinned: boolean; hidden: boolean }[] };
+export type TagStats = { at: string; used: number; pinned: number; hidden: number; words: number; read: number; groups: TagGroup[] };
+export type CommunityStats = {
+  at: string; total: number; kinds: { kind: CommunityKind; count: number }[]; verified: number; hidden: number; removed: number; follows: number;
+  top: { id: string; name: string; handle: string; followers: number; publications: number }[];
+};
+export type PeopleStats = { at: string; total: number; strikes: number; read: number; details: number; came_by_code: number; places: { place: string; count: number }[] };

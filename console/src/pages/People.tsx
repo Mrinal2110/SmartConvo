@@ -1,39 +1,62 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { X } from "lucide-react";
 import { useState } from "react";
-import { Drawer, Empty, Find, Head, KV, Loaded, Pager, Seg, Tick, useDesk, usePages, useSettled } from "../components/ui";
+import { Card, Days, Rows, Tile, Tiles } from "../components/charts";
+import { Drawer, Empty, Find, Head, KV, Loaded, Pager, Tick, useDesk, usePages, useSettled } from "../components/ui";
 import { del, get, post, qs } from "../lib/api";
 import { useModeration, useRoom } from "../lib/desk";
+import { usePeopleStats } from "../lib/stats";
 import { num, plural, PLATFORM_LABEL, when, ROLE_NAME } from "../lib/format";
-import type { Page, Platform, UserRow } from "../lib/types";
+import type { Audience, Page, Platform, UserRow } from "../lib/types";
 
 export function FindPerson({ find }: { find: string }) {
-  return <><Head title="Find a person" sub="Open one to see details, strikes and actions." /><Directory start={find} /></>;
+  return <Directory start={find} />;
 }
 const whoIs = (p: { name?: string; username?: string | null; uid: string }) => p.name || (p.username ? `@${p.username}` : `Account ${p.uid.slice(0, 6)}`);
 
 // ------------------------------------------------------------------ looking someone up
 
-type Show = "all" | "nodetails" | "off";
+type Show = "all" | "nodetails" | "off" | "strikes";
+const NOWHERE = "Not given";
 const ROWS = 10;
 
 function Directory({ start }: { start: string }) {
   const { open } = useRoom();
   const [show, setShow] = useState<Show>("all");
   const [text, setText] = useState(start);
+  const [place, setPlace] = useState("");
+  const stats = usePeopleStats(true), s = stats.data;
+  const joined = useQuery({ queryKey: ["audience", 30], queryFn: () => get<Audience>("/audience?days=30") }).data?.accounts;
   const q = useSettled(text.trim());
+  const listed = show !== "all" || !!place || !!q || (!!s && s.total <= ROWS);
   const list = useInfiniteQuery({
-    queryKey: ["users", show, q],
-    queryFn: ({ pageParam }) => get<Page<UserRow>>(`/users${qs({ q, show: show === "all" ? "" : show, cursor: pageParam })}`),
-    initialPageParam: "", getNextPageParam: (p) => p.next ?? undefined, enabled: q.length !== 1,
+    queryKey: ["users", show, place, q],
+    queryFn: ({ pageParam }) => get<Page<UserRow>>(`/users${qs({ q, show: show === "all" ? "" : show, place, cursor: pageParam })}`),
+    initialPageParam: "", getNextPageParam: (p) => p.next ?? undefined, enabled: listed && q.length !== 1,
   });
   const got = list.data?.pages.flatMap((p) => p.items) ?? [];
   const total = list.data?.pages[0]?.total ?? null;
   const { page, rows, more, setPage } = usePages(list, got, ROWS);
+  const turn = (x: Show) => { setShow(show === x ? "all" : x); setPlace(""); setText(""); setPage(0); };
   return (
     <>
-      <div className="bulk"><Find label="Name, username or email" value={text} onChange={(v) => { setText(v); setPage(0); }} />
-        <Seg label="Show" value={show} onChange={(v) => { setShow(v); setPage(0); }} options={[["all", "Everyone"], ["nodetails", "No details"], ["off", "Disabled"]]} /></div>
-      <Loaded q={list}>
+      <Head title="People" sub={s ? `Click a number or a country to see its people. Counted ${when(s.at)}.` : "Counting"}><Find label="Name, username or email" value={text} onChange={(v) => { setText(v); setPage(0); }} /></Head>
+      <Loaded q={stats}>{s && <>
+        <Tiles>
+          <Tile name="Accounts" value={joined?.total ?? s.total} sub={joined && `${num(joined.new_in_range)} new in 30 days`} on={show === "all"} onClick={() => { setShow("all"); setPlace(""); setText(""); setPage(0); }} />
+          <Tile name="With strikes" value={s.strikes} sub="Something was removed" on={show === "strikes"} onClick={() => turn("strikes")} />
+          <Tile name="Disabled" value={joined?.disabled} sub="Can’t sign in" on={show === "off"} onClick={() => turn("off")} />
+          <Tile name="No details yet" value={s.read - s.details} sub="Signed in, not finished" on={show === "nodetails"} onClick={() => turn("nodetails")} />
+          <Tile name="Came by QR code" value={s.came_by_code} sub="See the QR code page" to="codes" />
+        </Tiles>
+        <div className="cards">
+          <Card title="New accounts" note={joined && `${num(joined.new_in_range)} in 30 days`} wide><Days unit="accounts" steps={(joined?.signups ?? []).map((d) => ({ first: d.day, last: d.day, count: d.count }))} /></Card>
+          <Card title="Countries" note={s.read < s.total ? `Of the first ${num(s.read)}` : undefined}><Rows parts={s.places.slice(0, 7).map((p) => ({ key: p.place || NOWHERE, name: p.place || NOWHERE, value: p.count }))} picked={place}
+            onPick={(k) => { if (k === NOWHERE) return turn("nodetails"); setShow("all"); setText(""); setPage(0); setPlace(place === k ? "" : k); }} /></Card>
+        </div>
+      </>}</Loaded>
+      {place && <div className="chosen"><span className="meta">Showing</span><button className="b" onClick={() => setPlace("")} aria-label={`Clear ${place}`}>{place}<X className="i" aria-hidden /></button></div>}
+      {!listed ? <p className="hint">Choose a number or a country above, or search, to see people here.</p> : <Loaded q={list}>
         {rows.length ? <>
           <table className="stack">
             <thead><tr><th>Name</th><th>Country</th><th>Joined</th><th className="n">Files</th></tr></thead>
@@ -48,7 +71,7 @@ function Directory({ start }: { start: string }) {
           </table>
           <Pager page={page} size={ROWS} shown={rows.length} total={total} more={more} busy={list.isFetchingNextPage} onPage={setPage} />
         </> : <Empty>{q ? `Nobody matches “${q}”.` : "Nobody here."}</Empty>}
-      </Loaded>
+      </Loaded>}
     </>
   );
 }

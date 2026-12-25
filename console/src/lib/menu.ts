@@ -1,5 +1,5 @@
 // The menu, and the search over it. A page's settings sit in tabs beside it, so a topic is one place.
-import { AppWindow, ChartColumn, FileText, Gauge, Hash, History, Inbox, type LucideIcon, Plus, Scale, Sparkles, UserRound, Users, UsersRound, Wallpaper } from "lucide-react";
+import { LayoutDashboard, AppWindow, ChartColumn, FileText, Gauge, Hash, History, Inbox, type LucideIcon, Plus, Scale, Sparkles, UserRound, Users, UsersRound, Wallpaper } from "lucide-react";
 import { SWITCHES } from "../pages/Switches";
 import { BY_KEY, GROUPS } from "./controls";
 
@@ -7,17 +7,18 @@ import { BY_KEY, GROUPS } from "./controls";
 export type Entry = { id: string; name: string; admin?: true; words?: string };
 export type Section = { group: string; name: string; icon: LucideIcon; pages: Entry[] };
 export const MENU: Section[] = [
+  { group: "", name: "Overview", icon: LayoutDashboard, pages: [{ id: "overview", name: "Overview", words: "home dashboard numbers totals charts graphs" }] },
   { group: "", name: "Post", icon: Plus, pages: [{ id: "post", name: "Post", admin: true, words: "write new article file code pin upload publish many bulk batch zip folder drop" }] },
   { group: "", name: "Waiting", icon: Inbox, pages: [
     { id: "waiting", name: "Waiting", words: "reports reported alarms files to check approve" }, { id: "reports-rules", name: "Report rules", admin: true, words: "hide automatically" }] },
   { group: "Content", name: "Posts", icon: FileText, pages: [
-    { id: "posts", name: "All posts", words: "find remove put back articles files" }, { id: "posts-look", name: "How they look", admin: true, words: "design style card buttons" },
+    { id: "posts", name: "Numbers and posts", words: "find remove put back articles files" }, { id: "posts-look", name: "How they look", admin: true, words: "design style card buttons" },
     { id: "posts-rules", name: "Limits", admin: true, words: "daily pause posting" }] },
   { group: "Content", name: "Communities", icon: Users, pages: [{ id: "communities", name: "Communities", words: "groups new create limit" }] },
   { group: "Content", name: "Hashtags", icon: Hash, pages: [
-    { id: "hashtags", name: "All hashtags", words: "tags pin hide words" }, { id: "hashtags-look", name: "How they look", admin: true, words: "tags lights colors" }] },
+    { id: "hashtags", name: "Numbers and hashtags", words: "tags pin hide words" }, { id: "hashtags-look", name: "How they look", admin: true, words: "tags lights colors" }] },
   { group: "People", name: "People", icon: UserRound, pages: [
-    { id: "find", name: "Find a person", admin: true, words: "accounts users members" }, { id: "ticks", name: "Ticks", words: "verified verify badge" },
+    { id: "find", name: "Everyone", admin: true, words: "accounts users members" }, { id: "ticks", name: "Ticks", words: "verified verify badge" },
     { id: "people-rules", name: "Access", admin: true, words: "limits lock details sign up strikes" }, { id: "codes", name: "QR code", admin: true, words: "install download share" }] },
   { group: "People", name: "Team", icon: UsersRound, pages: [{ id: "team", name: "Team", admin: true, words: "staff writers moderators admins add someone role" }] },
   { group: "The app", name: "App pages", icon: AppWindow, pages: [

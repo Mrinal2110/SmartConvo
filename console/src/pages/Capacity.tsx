@@ -90,7 +90,7 @@ export function Crowd() {
       <div className="crowd">
         <div>
           {slide("people", `People using ${app()} each day`, 100, 500, Math.round(Math.log10(g.people) * 100), num(g.people), (v) => { const n = 10 ** (v / 100), step = 10 ** Math.max(0, Math.floor(v / 100) - 1); return Math.round(n / step) * step; })}
-          <div className="pre">{[100, 1000, 10000, 100000].map((n) => <button key={n} onClick={() => setG({ ...g, people: n })}>{n.toLocaleString("en-IN")}</button>)}</div>
+          <div className="pre">{[100, 1000, 10000, 100000].map((n) => <button key={n} onClick={() => setG({ ...g, people: n })}>{n.toLocaleString("en-US")}</button>)}</div>
           {slide("opens", "Files each one opens", 1, 40, g.opens, num(g.opens), (v) => v)}
           {slide("mb", "Size of a file", 1, 25, g.mb, `${g.mb} MB`, (v) => v)}
           {slide("posts", "New posts for every 100 people", 1, 50, g.posts, num(g.posts), (v) => v)}

@@ -1,7 +1,8 @@
 import { FIRST_ICONS } from "./postIcons";
 import { BACK_ICONS } from "./backIcons";
 import { FIRST as BRAND } from "./brand";
-import type { Alarm, AuditEntry, Capacity, Community, Group, Installs, Match, OfficialPost, Person, Publication, RemovalRequest, ReportItem, Settings, Speed, TickRow, Uploaded, UserRow, WaitingFile } from "./types";
+import type { PostType } from "./format";
+import type { Alarm, AuditEntry, Capacity, Community, Group, Installs, Match, OfficialPost, Person, PostState, PostStats, Publication, RemovalRequest, ReportItem, Settings, Speed, TickRow, Uploaded, UserRow, WaitingFile } from "./types";
 
 // A made-up server in the browser, for working on the panel without a real one (npm run dev with VITE_DEMO=1).
 // It remembers changes until the page is reloaded. ?as=moderator and ?as=writer show what they see.
@@ -305,6 +306,76 @@ function moderate(b: { target: string; id: string; action: string; reason_code: 
   return { status: "ok", reports_closed: closed };
 }
 
+// ------------------------------------------------------------------ the charts, for a folenzo with a million posts (?size=small: a new one)
+const small = () => new URLSearchParams(location.search).get("size") === "small";
+const TYPE_SHARE = { article: 0.24, code: 0.2, pdf: 0.22, picture: 0.19, word: 0.06, slides: 0.05, text: 0.035, other: 0.005 } as const;
+const STATE_SHARE = { ready: 1, waiting: 0.000007, hidden: 0.0011, removed: 0.0128 } as const;
+const TAG_GROUPS: [string, number, string[]][] = [
+  ["Subjects", 412_000, ["science", "maths", "technology", "code", "history", "nature", "health", "languages", "geography", "economics", "law", "music"]],
+  ["Kinds of post", 318_000, ["article", "code pin"]], ["Kinds of work", 287_000, ["study notes", "stories", "art", "games", "poems", "comics", "books", "recipes", "photos", "songs"]],
+  ["Studying and teaching", 176_000, ["class notes", "homework", "exam papers", "syllabus", "lecture notes", "lesson plans", "flashcards", "study guides"]],
+  ["Code and computers", 148_000, ["javascript", "python", "web pages", "algorithms", "databases", "android", "css", "kotlin"]], ["Art and drawing", 97_000, ["sketches", "portraits", "doodles", "digital art", "watercolour"]],
+  ["Science", 91_000, ["physics", "biology", "chemistry", "astronomy", "botany"]], ["Food", 64_000, ["cooking", "baking", "cakes", "bread"]], ["Stories and genres", 58_000, ["fiction", "fantasy", "mystery", "science fiction"]],
+  ["Business and work", 44_000, ["startups", "small business", "freelancing"]], ["Health and wellbeing", 39_000, ["fitness", "exercise", "yoga"]], ["Travel and places", 31_000, ["travel guides", "road trips", "itineraries"]],
+  ["Sports and games", 27_000, ["cricket", "football", "chess"]], ["History and society", 22_000, ["world history", "ancient history"]], ["Culture and belief", 17_000, ["festivals", "diwali"]],
+  ["People’s own", 36_000, ["monsoon diaries", "block 12", "tara comics", "blue hour"]], ["Money", 12_000, ["budgeting", "investing"]], ["Everyday life", 9_000, ["cleaning", "gardening"]]];
+const part = (i: number, n: number) => (n - i) ** 1.6 / Array.from({ length: n }, (_, k) => (k + 1) ** 1.6).reduce((t, x) => t + x, 0);
+const tagGroups = () => TAG_GROUPS.slice(0, small() ? 4 : 99).map(([name, uses, tags]) => {
+  const n = small() ? Math.round(uses / 40_000) : uses;
+  const L = tags.map((tag, i) => ({ id: tag.replaceAll(" ", "-"), tag, uses: Math.round(n * part(i, tags.length)), pinned: name === "Subjects" && i < 2, hidden: false })).filter((t) => t.uses);
+  return { name, uses: n, count: small() ? L.length : L.length * 6 + (L.length % 5), tags: L };
+});
+/** The share of all posts that fall in these days, more of them lately. 0 is today. */
+const within = (from: number, to: number) => { let t = 0; for (let d = from; d <= to; d++) t += small() ? (d < 12 ? 1 / 12 : 0) : 0.0042 * Math.exp(-d / 238) * (1 + 0.22 * Math.sin(d * 0.9) + 0.1 * Math.sin(d * 2.3)); return t; };
+const agoOf = (d: string) => Math.round((Date.parse(`${iso(0).slice(0, 10)}T00:00Z`) - Date.parse(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}T00:00Z`)) / 86400000);
+const lean = (type: string, tag: string) => (tag === "article" ? Number(type === "article") : tag === "code pin" ? Number(type === "code") : 0.6 + (([...type + tag].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 97, 7)) / 97) * 0.8);
+function postStats(q: URLSearchParams): PostStats {
+  const all = small() ? 40 : 1_284_310, g = (k: string) => q.get(k) ?? "", n = Number(q.get("days") ?? 30), types = Object.keys(TYPE_SHARE) as PostType[], tags = tagGroups().flatMap((x) => x.tags);
+  const count = (type: string, tag: string, state: string, from = 0, to = 9999, whole = !g("first") && from === 0 && to === 9999): number => {
+    const uses = tag ? (tags.find((t) => t.tag === tag)?.uses ?? 40) / (small() ? 40 : 1_284_310) : 1, norm = tag ? types.reduce((t, x) => t + TYPE_SHARE[x] * lean(x, tag), 0) : 1;
+    const mix = type ? TYPE_SHARE[type as "pdf"] * (tag ? lean(type, tag) / norm : 1) : 1;
+    return Math.round(all * uses * mix * (small() && state !== "ready" ? 0.03 : STATE_SHARE[state as "ready"]) * (whole ? 1 : within(from, to)));
+  };
+  const a = g("first") ? agoOf(g("last")) : 0, b = g("first") ? agoOf(g("first")) : 9999, state = (g("status") || "ready") as PostState, at = (t: string, h: string, s: string) => count(t, h, s, a, b);
+  const width = n > 31 ? 7 : 1, steps = Math.ceil(n / width), at0 = (d: number) => iso(d).slice(0, 10).replaceAll("-", "");
+  return {
+    at: iso(0), total: at(g("type"), g("hashtag"), state), before: count(g("type"), g("hashtag"), state, steps * width, 2 * steps * width - 1, false),
+    states: { ready: at(g("type"), g("hashtag"), "ready"), waiting: at(g("type"), g("hashtag"), "waiting"), hidden: at(g("type"), g("hashtag"), "hidden"), removed: at(g("type"), g("hashtag"), "removed") },
+    types: types.map((type) => ({ type, count: at(type, g("hashtag"), state) })),
+    days: Array.from({ length: steps }, (_, i) => { const end = (steps - 1 - i) * width; return { first: at0(end + width - 1), last: at0(end), count: count(g("type"), g("hashtag"), state, end, end + width - 1, false) }; }),
+    hashtags: tags.map((t) => ({ tag: t.tag, count: at(g("type"), t.tag, state) })).filter((t) => t.count).sort((x, y) => y.count - x.count).slice(0, 12),
+  };
+}
+const TITLES: Record<string, string[]> = {
+  article: ["Why the river turned east", "A year without a car", "How bees find home", "Notes from a night market"], code: ["Tide clock", "Colour mixer", "Orbit of the moons", "Sorting, step by step"],
+  pdf: ["Trigonometry in ten pages", "Field guide to local birds", "Reading a balance sheet", "Lab manual, second term"], picture: ["Fog over the harbour", "Study of hands", "Old tram depot"],
+  word: ["Lesson plan, week 6", "Short stories, draft 2"], slides: ["The water cycle", "Photosynthesis for class 8"], text: ["Packing list", "Lyrics, first version"] };
+const MIME: Record<string, string> = { article: "text/plain", code: "text/html", pdf: PDF, picture: "image/webp", word: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", slides: "application/vnd.openxmlformats-officedocument.presentationml.presentation", text: "text/markdown" };
+/** Made-up posts for a choice, as many as the chart says, 50 at a time. */
+function sample(q: URLSearchParams) {
+  const from = Number(q.get("cursor") ?? 0), total = postStats(q).total, one = q.get("type"), kinds = one ? [one] : Object.keys(TITLES), start = q.get("first") ? agoOf(q.get("last")!) : 0;
+  const items = Array.from({ length: Math.min(50, total - from) }, (_, k) => {
+    const i = from + k, t = kinds[i % kinds.length]!, names = TITLES[t]!, u = users[20 + (i * 7) % 120]!;
+    return publication(`s${i}`, names[Math.floor(i / kinds.length) % names.length]!, ["o1", "c2", "c3", "c9"][i % 4]!, start + 0.02 + i * 0.013, {
+      kind: t === "article" ? "text" : "file", mime: MIME[t]!, status: q.get("status") || "ready", author: u.uid.slice(0, 8), author_uid: u.uid, author_name: u.name, opened: (i * 37) % 420, useful: (i * 11) % 60, reports: i % 9 === 4 ? 1 : 0 });
+  });
+  return { items, next: from + 50 < total ? String(from + 50) : null };
+}
+/** Each made-up person stands for this many in the numbers. */
+const crowd = () => (small() ? 1 : 523);
+const peopleStats = () => {
+  const by = (f: (u: U) => boolean) => users.filter(f).length * crowd(), places = [...new Set(users.map((u) => u.place ?? ""))];
+  return { at: iso(0), total: users.length * crowd(), read: users.length * crowd(), strikes: by((u) => u.strikes > 0), details: by((u) => !!u.details_given), came_by_code: by((u) => !!u.came_by),
+    places: places.map((place) => ({ place, count: by((u) => (u.place ?? "") === place) })).sort((x, y) => y.count - x.count) };
+};
+const KIND_COUNT = { school: 3120, coaching: 1840, books: 1410, club: 1265, society: 890, residents: 612, company: 540, government: 118, other: 455 } as const;
+function communityStats() {
+  const up = communities.filter((c) => c.status === "active"), of = (k: string) => (small() ? up.filter((c) => c.kind === k).length : KIND_COUNT[k as "school"]);
+  const kinds = (Object.keys(KIND_COUNT) as (keyof typeof KIND_COUNT)[]).map((kind) => ({ kind, count: of(kind) }));
+  return { at: iso(0), total: kinds.reduce((t, k) => t + k.count, 0), kinds, verified: small() ? up.filter((c) => c.verified).length : 384, hidden: small() ? 0 : 12, removed: small() ? 1 : 207, follows: small() ? 566 : 418_220,
+    top: [...up].sort((x, y) => y.followers - x.followers).map(({ id, name, handle, followers, publications: p }) => ({ id, name, handle, followers, publications: p })) };
+}
+
 export async function demoFetch(method: string, path: string, body?: unknown): Promise<Response> {
   await new Promise((r) => setTimeout(r, 80));
   const [p = "", query] = path.split("?");
@@ -318,9 +389,16 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
   if (method === "GET") switch (at[0]) {
     case "me": return json(pen ? { uid: "77c0de1a22", email: "writer@example.com", name: "Demo Writer", role: "writer" } : mod ? { uid: "9e1f22aa33", email: "moderator@example.com", name: "Demo Moderator", role: "moderator" } : { uid: "d00e5a11b2c3", email: "owner@example.com", name: "Demo Admin", role: "admin" });
     case "overview": return json(overview(q));
-    case "audience": return json({ days: Number(q.get("days")), small: 5, accounts: { total: users.length, disabled: 1, new_in_range: users.filter((u) => u.day < Number(q.get("days"))).length, signups: [] },
+    case "audience": return json({ days: Number(q.get("days")), small: 5, accounts: { total: users.length * crowd(), disabled: users.filter((u) => u.disabled).length * crowd(), new_in_range: users.filter((u) => u.day < Number(q.get("days"))).length * crowd(), signups: days(Number(q.get("days"))).map((day, i, L) => ({ day, count: users.filter((u) => u.day === L.length - 1 - i).length * crowd() })) },
       questions_per_person: { people: 61, buckets: [{ label: "1 to 5", people: 31 }, { label: "6 to 20", people: 22 }, { label: "Over 20", people: 8 }], median: 5, average: 9 },
       ga4: { connected: true, people: 140, sessions: 900, countries: [{ country: "India", people: 131 }, { country: "Other", people: 9 }], minutes_per_person: 34, minutes_per_session: 5 } });
+    case "stats": {
+      if (at[1] === "posts") return json(postStats(q));
+      if (at[1] === "communities") return json(communityStats());
+      if (at[1] === "people") return mod ? json({ detail: "Only admins can do this." }, 403) : json(peopleStats());
+      const groups = tagGroups().sort((x, y) => y.uses - x.uses), used = groups.reduce((t, x) => t + x.count, 0);
+      return json({ at: iso(0), used, read: used, pinned: 2, hidden: 1, words: words.filter((w) => w.state === "open").length, groups });
+    }
     case "content": return json({ totals: { communities: 3, publications: 59, follows: 566, saves: 41, reactions: 96, space: users.reduce((t, u) => { for (const k of Object.keys(t) as (keyof typeof t)[]) t[k] += u.space![k]; return t; }, { files: 0, pages: 0, words: 0, pictures: 0, tables: 0, topics: 0 }) } });
     case "reports": return json({ items: reports });
     case "removal-requests": return json({ items: requests });
@@ -345,17 +423,18 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     }
     case "library": {
       const status = q.get("status"), tick = q.get("tick");
+      if (at[1] === "publications" && (q.get("type") || q.get("hashtag") || q.get("first") || (status && !text))) return json(sample(q));
       if (at[1] === "publications") return page(publications.filter((x) => (!status || x.status === status) && `${x.title} ${x.community_name}`.toLowerCase().includes(text)));
-      return page(communities.filter((c) => (!q.get("ours") || c.owner === "folenzo-") && (!status || c.status === status) && `${c.name} ${c.handle}`.toLowerCase().includes(text)
+      return page(communities.filter((c) => (!q.get("ours") || c.owner === "folenzo-") && (!status || c.status === status) && (!q.get("kind") || (c.kind === q.get("kind") && c.status === "active")) && `${c.name} ${c.handle}`.toLowerCase().includes(text)
         && (!tick || (tick === "verified" ? c.verified : !c.verified && c.status === "active" && !!c.check?.proof && !later.has(c.id)))));
     }
     case "users": {
       if (at[1]) { const u = users.find((x) => x.uid === at[1]); return u ? json({ ...full(u), tick: { on: ticked.some((x) => x.uid === u.uid), asked: asking.filter((x) => x.uid === u.uid).map((x) => ({ say: x.say, proof: x.proof, at: x.at!, later: false }))[0] ?? null } }) : json({ detail: "This account no longer exists." }, 404); }
       const show = q.get("show"), size = 50, from = Number(q.get("cursor") ?? 0);
       const L = users.map(full).filter((u) => `${u.name} ${u.username} ${u.username}@example.com`.toLowerCase().includes(text)
-        && (!show || (show === "community" ? u.community : show === "none" ? !u.community && !u.disabled : show === "off" ? u.disabled : !u.details_given)));
+        && (!show || (show === "community" ? u.community : show === "none" ? !u.community && !u.disabled : show === "off" ? u.disabled : show === "strikes" ? u.strikes > 0 : !u.details_given)) && (!q.get("place") || u.place === q.get("place")));
       L.sort((x, y) => y.created_at!.localeCompare(x.created_at!));
-      return json({ items: L.slice(from, from + size), next: L.length > from + size ? String(from + size) : null, total: L.length });
+      return json({ items: L.slice(from, from + size), next: L.length > from + size ? String(from + size) : null, total: L.length * (text ? 1 : crowd()) });
     }
     case "access":
       if (at[1] === "options") return json({ places: [...new Set(users.map((u) => u.place!).filter(Boolean))].sort(), accounts: usable().length, in_community: usable().filter((u) => has(u)).length });

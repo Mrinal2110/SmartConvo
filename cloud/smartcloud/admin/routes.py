@@ -7,7 +7,7 @@ Errors follow the Communities pattern: 401 sign in (again), 403 not allowed, 404
 import os
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from ..auth import RateLimiter, limiter, require_app
@@ -15,11 +15,20 @@ from ..communities import access, audit, backend, backs, brand, config, erase, r
 from ..communities import ticks as tick_store
 from ..communities.api import ID, KIND_PATTERN, MAX_FILES, ModerateIn, apply_moderation, all_paths
 from ..communities.usage import GA4_ID, GA4_PLATFORMS, GA4_SECRET, PLATFORMS, RETENTION_DAYS
-from . import analytics, audience, backs as back_routes, capacity, demo, grants, official, safety, ticks, users
+from . import analytics, audience, backs as back_routes, capacity, demo, grants, official, safety, stats, ticks, users
 from .auth import MODERATORS, Staff, admin_fresh, admin_only, any_staff, scheduler_job, signed_staff
 
 LIMIT = RateLimiter(per_minute=120, burst=40)  # per client address; staff are few, this only stops runaway loops
-router = APIRouter(prefix="/v1/admin", dependencies=[Depends(require_app), Depends(limiter(LIMIT))])
+
+
+def _count_again(request: Request):
+    """After any change, the charts count again."""
+    yield
+    if request.method != "GET":
+        stats.forget()
+
+
+router = APIRouter(prefix="/v1/admin", dependencies=[Depends(require_app), Depends(limiter(LIMIT)), Depends(_count_again)])
 router.include_router(official.router)
 router.include_router(demo.router)
 router.include_router(grants.router)
@@ -27,6 +36,7 @@ router.include_router(safety.router)
 router.include_router(ticks.router)
 router.include_router(capacity.router)
 router.include_router(back_routes.router)
+router.include_router(stats.router)
 PAGE = 50
 
 
@@ -309,6 +319,7 @@ def library_communities(status: str | None = Query(default=None, pattern="^(acti
                         tick: str | None = Query(default=None, pattern="^(asked|verified)$"),
                         cursor: str | None = Query(default=None, max_length=40),
                         ours: bool = Query(default=False),
+                        kind: str | None = Query(default=None, pattern=KIND_PATTERN),
                         s: Staff = Depends(any_staff)) -> dict:
     """ours: only folenzo's own, made in the panel. tick=asked: the owner said who they are and nobody has decided yet. q: the start of any word of the name, or the handle."""
     db = backend.get().db
@@ -316,6 +327,9 @@ def library_communities(status: str | None = Query(default=None, pattern="^(acti
     query = db.collection("communities")
     if status:
         query = query.where(filter=fs.FieldFilter("status", "==", status))
+    if kind:  # only the ones that are up, like the chart (stats.py)
+        query = query.where(filter=fs.FieldFilter("kind", "==", kind))
+        query = query if status else query.where(filter=fs.FieldFilter("status", "==", "active"))
     query = query.order_by("created_at", direction=fs.Query.DESCENDING)
     asked = {}
     if tick == "asked":
@@ -378,16 +392,23 @@ def tick_later(cid: str, s: Staff = Depends(any_staff)) -> dict:
 def library_publications(status: str | None = Query(default=None, pattern="^(draft|waiting|private|ready|hidden|removed|withdrawn|failed)$"),
                          q: str | None = Query(default=None, max_length=60),
                          community_id: str | None = Query(default=None, max_length=40),
+                         type: str | None = Query(default=None, pattern=stats.TYPE_PATTERN),
+                         hashtag: str | None = Query(default=None, max_length=60),
+                         first: str | None = Query(default=None, pattern=stats.DAY_PATTERN),
+                         last: str | None = Query(default=None, pattern=stats.DAY_PATTERN),
                          cursor: str | None = Query(default=None, max_length=40),
                          s: Staff = Depends(any_staff)) -> dict:
+    """Newest first. type, hashtag, first and last (days, UTC): the same choices as the charts (stats.py); they need a status."""
+    if (type or hashtag) and (community_id or status not in stats.STATES):
+        raise HTTPException(422, "choose a state, and no community")
     db = backend.get().db
     fs = _fs()
     query = db.collection("publications")
     if community_id:
         query = query.where(filter=fs.FieldFilter("community_id", "==", community_id))
-    if status:
-        query = query.where(filter=fs.FieldFilter("status", "==", status))
-    rows, more = _page(query.order_by("created_at", direction=fs.Query.DESCENDING), "publications", cursor,
+    until = stats._day(last)
+    query = stats.narrow(query, type, hashtag, status, stats._day(first), until + timedelta(days=1) if until else None)
+    rows, more = _page(query, "publications", cursor,
                        (lambda _, d: _starts(q, d.get("title"), d.get("community_name"))) if q else None)
     authors = _names(db, [d.get("author_uid") for _, d in rows])
     items = [{"id": i, **{k: _iso(d.get(k)) for k in _PUBLICATION_FIELDS}, "author": _short(d.get("author_uid")),
@@ -425,17 +446,23 @@ def preview(pid: str, file: int = Query(default=0, ge=0, le=MAX_FILES - 1), s: S
 
 @router.get("/users")
 def list_users(q: str | None = Query(default=None, min_length=1, max_length=200),
-               show: str = Query(default="all", pattern="^(all|community|none|nodetails|off)$"),
+               show: str = Query(default="all", pattern="^(all|community|none|nodetails|off|strikes)$"),
+               place: str | None = Query(default=None, max_length=60),
                cursor: str | None = Query(default=None, max_length=128),
                s: Staff = Depends(admin_only)) -> dict:
     """Newest first. q: the start of a name or username, or an exact email or account id (never part of an email).
-    show: with Community, without it, details not given, or switched off."""
+    show: with Community, without it, details not given, switched off, or with strikes. place: the country they gave."""
     db = backend.get().db
     known, staff = access.groups(db, fresh=True), grants.admins(db)
     rows = grants.everyone(db)
     if q:
         rec = users.find(q.strip()) if "@" in q.strip()[1:] or len(q.strip()) > 20 else None
         rows = [(rec.uid, dict(rows).get(rec.uid, {}))] if rec else [r for r in rows if grants.named(r[1], q)]
+    if place:
+        rows = [(u, d) for u, d in rows if (d.get("registration") or {}).get("country") == place]
+    if show == "strikes":
+        struck = {x.id for x in db.collection("users").where(filter=_fs().FieldFilter("strikes", ">", 0)).select([]).stream()}
+        rows = [(u, d) for u, d in rows if u in struck]
     if show in ("community", "none"):
         rows = [(u, d) for u, d in rows if (u in staff or access.allowed(d, "community", known)) == (show == "community")]
     elif show == "nodetails":

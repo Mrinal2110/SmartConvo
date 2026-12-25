@@ -17,6 +17,7 @@ MODERATOR = {
     "GET /library/communities", "POST /library/communities/{cid}/tick-later", "GET /library/publications",
     "GET /publications/{pid}/preview", "GET /settings", "GET /hashtags", "GET /hashtags/list", "GET /hashtags/backlog", "GET /audit",
     "GET /official", "GET /official/publications", "GET /demo", "GET /waiting-files", "POST /waiting-files/{pid}", "GET /removal-requests", "POST /removal-requests/{number}", "GET /ticks", "POST /ticks/{uid}",
+    "GET /stats/posts", "GET /stats/hashtags", "GET /stats/communities",
 }
 # What a writer may call: posting in folenzo's communities, and their own posts. Nothing else, and never a new address by accident.
 WRITER = {

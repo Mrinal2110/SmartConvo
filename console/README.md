@@ -4,6 +4,7 @@ The staff-only web app for folenzo: people and access, reports, posts, app setti
 
 | Menu | Pages in it | Who |
 | --- | --- | --- |
+| Overview | The first page: how much there is of everything. Every number and chart opens what it counts | admin, moderator |
 | Post | An article, a file or a code pin, in one of folenzo's communities or as yourself. Many at once: drop a folder or zip of articles, code pins and pictures; each code pin is run once and broken ones are held back | admin; a writer sees only this page |
 | Waiting | Waiting (files to check, reports, tick requests; alarms are for admins), Report rules* | admin, moderator |
 | Posts | All posts, How they look*, Limits* | admin, moderator |
@@ -22,6 +23,10 @@ search ("Find anything", Ctrl K) are in `src/lib/menu.ts`. A new setting needs a
 
 Every read and write goes through `/v1/admin` on the console API (`cloud/smartcloud/admin`), which checks
 the staff role on every call. The browser never talks to Firestore directly.
+
+Overview, Posts, Hashtags, Communities and People show counts and charts first (`src/components/charts.tsx`, `src/lib/stats.ts`), and a
+list only after a choice or a search. The counts come from `cloud/smartcloud/admin/stats.py`. Its indexes (`firestore.indexes.json`) go
+live with **Deploy backend**, so start that workflow first, wait until Google has built them, and then start **Deploy admin panel**.
 
 ## Stack
 

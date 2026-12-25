@@ -15,6 +15,7 @@ import { type Look, savedLook, setLook } from "./lib/theme";
 import type { Me } from "./lib/types";
 import { CapDrawer, Caps, Crowd, Speed } from "./pages/Capacity";
 import { type BackDraft, BackgroundsPage } from "./pages/Backgrounds";
+import { Overview } from "./pages/Overview";
 import { type BrandDraft, BrandPage } from "./pages/Brand";
 import { Codes } from "./pages/Codes";
 import { Communities, CommunityDrawer } from "./pages/Communities";
@@ -48,11 +49,14 @@ const SETTINGS: globalThis.Record<string, { title: string; sub?: string }> = {
   counting: { title: "Counting" },
 };
 
+/** Pages of charts use the whole width. */
+const CHARTS = new Set(["overview", "posts", "hashtags", "communities", "find"]);
+
 /** The page is in the address: #find?q=asha. */
 function useAddress() {
   const read = () => {
     const [id, query] = location.hash.replace(/^#\/?/, "").split("?");
-    return { id: MOVED[id!] ?? (id || "waiting"), query: new URLSearchParams(query), key: location.hash };
+    return { id: MOVED[id!] ?? (id || "overview"), query: new URLSearchParams(query), key: location.hash };
   };
   const [at, setAt] = useState(read);
   useEffect(() => {
@@ -186,7 +190,7 @@ function Shell({ me, admin, writing, setWriting, write }: { me: Me; admin: boole
   const at = useAddress();
   const { name: called } = useBrand();
   const sections = useMemo(() => menuFor(admin), [admin]);
-  const section = sections.find((s) => s.pages.some((p) => p.id === at.id)) ?? sections.find((s) => s.name === "Waiting")!;
+  const section = sections.find((s) => s.pages.some((p) => p.id === at.id)) ?? sections.find((s) => s.name === "Overview")!;
   const page = section.pages.find((p) => p.id === at.id) ?? section.pages[0]!;
   const mark = at.query.get("at") ?? "";
   const [menu, setMenu] = useState(false);
@@ -242,16 +246,17 @@ function Shell({ me, admin, writing, setWriting, write }: { me: Me; admin: boole
           })}</nav>
           <Who me={me} />
         </div>
-        <main id="main" key={at.key}><TabsContext value={section.pages.length > 1 ? <nav className="tabs" aria-label={section.name}>{section.pages.map((p) => (
+        <main id="main" key={at.key} className={CHARTS.has(page.id) ? "dash" : undefined}><TabsContext value={section.pages.length > 1 ? <nav className="tabs" aria-label={section.name}>{section.pages.map((p) => (
           <a key={p.id} href={`#${p.id}`} aria-current={p === page ? "page" : undefined}>{p.name}{!!count[p.id] && <mark>{count[p.id]}</mark>}</a>
         ))}</nav> : null}><PageGuard>
           {page.id === "post" && <Post w={writing} setW={setWriting} />}
-          {page.id === "waiting" && <Waiting picked={picked} setPicked={setPicked} />}
+          {page.id === "overview" && <Overview />}
+          {page.id === "waiting" && <Waiting start={at.query.get("kind") ?? ""} picked={picked} setPicked={setPicked} />}
           {page.id === "find" && <FindPerson find={at.query.get("q") ?? ""} />}
           {page.id === "codes" && <Codes />}
-          {page.id === "posts" && <Posts find={at.query.get("q") ?? ""} />}
-          {page.id === "communities" && <Communities find={at.query.get("q") ?? ""} at={mark} draft={draft} setDraft={setDraft} write={write} />}
-          {page.id === "hashtags" && <Hashtags />}
+          {page.id === "posts" && <Posts query={at.query} />}
+          {page.id === "communities" && <Communities find={at.query.get("q") ?? ""} start={at.query.get("kind") ?? ""} at={mark} draft={draft} setDraft={setDraft} write={write} />}
+          {page.id === "hashtags" && <Hashtags query={at.query} />}
           {page.id === "ticks" && <Ticks />}
           {page.id === "caps" && <Caps />}
           {page.id === "crowd" && <Crowd />}
