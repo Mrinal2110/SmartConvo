@@ -55,17 +55,10 @@ import app.smartconvo.ui.PanelTitle
 import app.smartconvo.ui.Red
 import app.smartconvo.ui.Sans
 import app.smartconvo.ui.TextHi
-import app.smartconvo.ui.UNDO_MS
 import app.smartconvo.ui.UndoNote
 import app.smartconvo.ui.ds
 import app.smartconvo.ui.edged
 import app.smartconvo.ui.pressable
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /*
  * What a post's row opens on Home (round 4, 23 Dec): its comments, and behind the three dots Report for someone else's
@@ -78,8 +71,6 @@ internal const val LONGEST_COMMENT = 500
 
 /** What this person did to posts that isn't in the posts themselves yet: comments added, posts reported and posts deleted. */
 internal object PostActs {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
     /** How many comments a post has, where this phone knows it better than the post it was given. */
     val comments = mutableStateMapOf<String, Int>()
     fun commentsOn(p: Publication): Int = comments[p.id] ?: p.discussions
@@ -90,27 +81,11 @@ internal object PostActs {
     fun delete(p: Publication) {
         if (p.id in deleted) return
         deleted += p.id
-        val job = scope.launch {
-            delay(UNDO_MS)
-            try { Api.withdraw(p.id) } catch (e: CancellationException) { throw e }
-            catch (e: Exception) {
-                if (e is ApiError && e.code == 404) return@launch // it is gone already
-                deleted -= p.id
-                UndoNote.show((e as? ApiError)?.message ?: "Couldn't delete the post. Try again")
-            }
-        }
-        UndoNote.show("Post deleted") { job.cancel(); deleted -= p.id }
+        Removals.start(Removals.Kind.POST, p.id, "Post deleted") { deleted -= p.id }
     }
 
-    /** Sends [act] when Undo is over, unless [undo] was tapped first. */
-    fun later(text: String, undo: () -> Unit, failed: (String) -> Unit, act: suspend () -> Unit) {
-        val job = scope.launch {
-            delay(UNDO_MS)
-            try { act() } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { if (!(e is ApiError && e.code == 404)) failed((e as? ApiError)?.message ?: "Can't reach dore right now. Try again.") }
-        }
-        UndoNote.show(text) { job.cancel(); undo() }
-    }
+    /** Deletes a comment when Undo is over. [back] puts it in its place again: Undo was tapped, or the server refused. */
+    fun deleteComment(id: String, back: () -> Unit) = Removals.start(Removals.Kind.COMMENT, id, "Comment deleted", back)
 
     private fun prefs(context: Context) = HomeCache.prefs(context)
     var reported by mutableStateOf<Set<String>?>(null)
@@ -240,7 +215,7 @@ internal fun CommentsPanel(p: Publication, onClose: () -> Unit) {
                             if (d.canDelete) Box(
                                 Modifier.heightIn(min = 32.dp).pressable(label = if (d.mine) "Delete your comment" else "Delete the comment of ${d.name}") {
                                     gone = gone + d.id; counted()
-                                    PostActs.later("Comment deleted", undo = { gone = gone - d.id; counted() }, failed = { gone = gone - d.id; counted(); UndoNote.show(it) }) { Api.deleteDiscussion(d.id) }
+                                    PostActs.deleteComment(d.id) { gone = gone - d.id; counted() }
                                 }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center,
                             ) { Text("Delete", fontSize = 12.ds, color = Muted) }
                         }

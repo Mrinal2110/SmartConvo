@@ -77,6 +77,8 @@ val communitiesManifest: File = layout.buildDirectory.file("generated/communitie
                 "        <meta-data android:name=\"google_analytics_default_allow_ad_personalization_signals\" android:value=\"false\" />\n" +
             // Draws other people's PDFs in a process with no rights of its own.
             "        <service android:name=\"app.smartconvo.communities.PdfDrawing\" android:exported=\"false\" android:isolatedProcess=\"true\" android:process=\":pdf\" />\n" +
+            // Deletes what the person deleted, also with the app closed. Only Android itself may start it.
+            "        <service android:name=\"app.smartconvo.communities.RemovalJob\" android:exported=\"false\" android:permission=\"android.permission.BIND_JOB_SERVICE\" />\n" +
             "        <service android:name=\"app.smartconvo.communities.PushService\" android:exported=\"false\">\n" +
                 "            <intent-filter><action android:name=\"com.google.firebase.MESSAGING_EVENT\" /></intent-filter>\n" +
                 "        </service>\n    </application>",

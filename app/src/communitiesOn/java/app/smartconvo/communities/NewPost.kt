@@ -51,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -110,10 +111,11 @@ import app.smartconvo.ui.ds
 import app.smartconvo.ui.faced
 import app.smartconvo.ui.pressable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /**
- * New post (round 2, 23 Dec): files, a description, one button that uploads them, then the hashtags found in them and the
- * same button posts. It goes on the person's own page; no community is needed. [arg] is a community's id to post there
+ * New post (round 2, 23 Dec): files, a description, one button that reads them on the phone, then the hashtags found in them and the
+ * same button posts. Nothing is sent before that. It goes on the person's own page; no community is needed. [arg] is a community's id to post there
  * instead, optionally followed by "|doc=<id>" or "|space=<id>" for a My Space file, "|tag=<hashtag>", or "|draft=<id>" to
  * finish an upload that stopped. "|you" is the + beside the name on You: Files, Article and
  * Code pin stand on top there, as that + has no menu. Notices, text updates and My Space files whose original isn't kept still use the older
@@ -137,7 +139,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
     var taken by rememberSaveable { mutableStateOf(false) } // what [arg] brought is in; coming back doesn't add it again
     var mine by remember { mutableStateOf<List<Community>>(emptyList()) } // the ones they post for
     val post = NewPost
-    val busy = post.step == PostStep.SENDING || post.step == PostStep.SENT
+    val busy = post.step == PostStep.READING || post.step == PostStep.READ
     val scroll = rememberScrollState()
 
     LaunchedEffect(arg) {
@@ -189,6 +191,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
             Words(post.description, { post.description = it.take(600) }, asks(post.lead?.file?.ending))
             if (post.askRights) Box(Modifier.padding(top = 14.dp)) { Promise(post.rights) { post.rights = it } }
             if (post.step == PostStep.READY) TagsSection(post.tags, still, "files", post::cutTag, post::addTag)
+            else Text("Nothing leaves your phone until you tap Post.", fontSize = 13.ds, lineHeight = 18.ds, color = Muted, modifier = Modifier.padding(top = 16.dp))
             Box(Modifier.height(18.dp))
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -199,10 +202,10 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
                         if (missing == null) { if (PushTokens.enable()) askNotices(); UndoNote.clear(); host.vm.pendingPlace = TAB_HOME } else if (missing.isNotEmpty()) UndoNote.show(missing)
                     }
                     post.items.isEmpty() -> UndoNote.show("Add a file first")
-                    else -> { UndoNote.clear(); post.upload(host.vm.getApplication()) }
+                    else -> { UndoNote.clear(); post.read(host.vm.getApplication()) }
                 }
             }
-            if (post.step == PostStep.SENDING) Box(
+            if (post.step == PostStep.READING) Box(
                 Modifier.height(44.dp).faced(false).pressable(label = "Cancel") { post.reset() }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center,
             ) { Text("Cancel", fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi) }
         }
@@ -458,24 +461,24 @@ private fun Rise(at: Int, still: Boolean, content: @Composable () -> Unit) {
 @Composable
 private fun RowScope.GoButton(still: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val post = NewPost
-    val sending = post.step == PostStep.SENDING
-    val says = when (post.step) { PostStep.SENDING -> post.says; PostStep.SENT -> "Uploaded"; PostStep.READY -> "Post"; PostStep.FILES -> "Upload" }
-    val fill by animateFloatAsState(post.progress, if (still || post.progress == 0f) snap() else tween(150, easing = LinearEasing), label = "sent")
+    val reading = post.step == PostStep.READING
+    val says = when (post.step) { PostStep.READING -> post.says; PostStep.READ -> "Ready"; PostStep.READY -> "Post"; PostStep.FILES -> "Next" }
+    val fill by animateFloatAsState(post.progress, if (still || post.progress == 0f) snap() else tween(150, easing = LinearEasing), label = "read")
     @Composable fun face(on: Color) = Row(Modifier.fillMaxSize(), Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-        if (post.step == PostStep.SENT) Icon(painterResource(R.drawable.nk_check), null, Modifier.size(19.dp), tint = on)
+        if (post.step == PostStep.READ) Icon(painterResource(R.drawable.nk_check), null, Modifier.size(19.dp), tint = on)
         Text(says, fontSize = 14.ds, fontWeight = FontWeight.Medium, color = on, maxLines = 1, style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
     }
     Box(
-        Modifier.weight(1f).height(44.dp).graphicsLayer { alpha = if (enabled) 1f else 0.4f }.clip(RoundedCornerShape(8.dp)).background(if (sending) TextHi.copy(alpha = 0.13f).compositeOver(Bg) else Pill)
-            .then(if (sending || post.step == PostStep.SENT || !enabled) Modifier else Modifier.pressable(label = says, onClick = onClick))
+        Modifier.weight(1f).height(44.dp).graphicsLayer { alpha = if (enabled) 1f else 0.4f }.clip(RoundedCornerShape(8.dp)).background(if (reading) TextHi.copy(alpha = 0.13f).compositeOver(Bg) else Pill)
+            .then(if (reading || post.step == PostStep.READ || !enabled) Modifier else Modifier.pressable(label = says, onClick = onClick))
             .semantics(mergeDescendants = true) { role = Role.Button; liveRegion = LiveRegionMode.Polite },
     ) {
-        face(if (sending) TextHi else OnPill)
-        if (sending) Box(Modifier.fillMaxSize().clearAndSetSemantics {}.drawWithContent { clipRect(right = size.width * fill) { this@drawWithContent.drawContent() } }.background(Pill)) { face(OnPill) }
+        face(if (reading) TextHi else OnPill)
+        if (reading) Box(Modifier.fillMaxSize().clearAndSetSemantics {}.drawWithContent { clipRect(right = size.width * fill) { this@drawWithContent.drawContent() } }.background(Pill)) { face(OnPill) }
     }
 }
 
-/** Home's slim line while a post is on its way: what it is, and a thin line filling under it. */
+/** Home's slim line while a post is on its way: what it is, and a thin line under it that fills as its files go up. */
 @Composable
 internal fun PostingLine(left: Posting.Left, still: Boolean, onAgain: () -> Unit) {
     val fill = remember(left) { Animatable(0f) }
@@ -483,7 +486,10 @@ internal fun PostingLine(left: Posting.Left, still: Boolean, onAgain: () -> Unit
         when {
             Posting.state == Posting.State.DONE -> if (still) fill.snapTo(1f) else fill.animateTo(1f, tween(200))
             still -> fill.snapTo(0.5f)
-            Posting.state == Posting.State.GOING -> { fill.animateTo(0.8f, tween(1_500, easing = Settle)); fill.animateTo(0.97f, tween(12_000, easing = LinearEasing)) }
+            Posting.state == Posting.State.GOING -> snapshotFlow { Posting.progress }.collectLatest { up ->
+                fill.animateTo((0.08f + 0.72f * up).coerceAtLeast(fill.value), tween(if (up < 1f) 400 else 900, easing = Settle))
+                if (up >= 1f) fill.animateTo(0.97f, tween(12_000, easing = LinearEasing)) // up; the server is reading them
+            }
         }
     }
     val failed = Posting.state == Posting.State.FAILED

@@ -303,7 +303,7 @@ class CommunityShotTest {
     }
     @Test fun n04NewPost() {
         shot("n04-new-post", dark = false) { NewPostPage(host, "c1") }
-        tap("Upload"); org.junit.Assert.assertEquals("Add a file first", app.smartconvo.ui.UndoNote.now?.text)
+        tap("Next"); org.junit.Assert.assertEquals("Add a file first", app.smartconvo.ui.UndoNote.now?.text)
         org.junit.Assert.assertEquals("term 2-timetable", titleOf("term_2-timetable.pdf"))
     }
     /** dore suggests hashtags from the shared list; a tap confirms one, and the rest of the list is one tap away. */

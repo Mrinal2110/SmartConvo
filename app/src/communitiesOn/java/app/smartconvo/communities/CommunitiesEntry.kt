@@ -67,7 +67,9 @@ object CommunitiesEntry {
         Posted.init(app)
         SealedPdf.sweep(app)
         PushTokens.init(app)
+        Removals.init(app)
         Dore.init(app)
+        Removals.use(Dore.uid)
         Usage.init(app)
         PostViews.init(app)
         analytics = app.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE).getBoolean("analytics", false)
@@ -285,6 +287,7 @@ object CommunitiesEntry {
             Posted.use(uid)
             NewPost.use(uid)
             NewArticle.use(uid)
+            Removals.use(uid)
             if (uid == null) Posting.forget()
             if (uid != null && !Dore.setupDone.value) {
                 val p = kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { Api.myProfile() }.getOrNull() }
@@ -321,9 +324,14 @@ object CommunitiesEntry {
     val accountEmail: String? get() = if (Dore.configured) Dore.email else null
     val accountKind: String get() = if (Dore.isGoogle) "Google account" else "Email account"
     val usageShared: Boolean get() = analytics
-    suspend fun signOut(context: android.content.Context) = Dore.signOut(context)
+    suspend fun signOut(context: android.content.Context) {
+        // What was just deleted goes first: once signed out, this phone may not delete it any more.
+        kotlinx.coroutines.withTimeoutOrNull(8_000) { Removals.sendAll(now = true) }
+        app.smartconvo.ui.UndoNote.clear()
+        Dore.signOut(context)
+    }
     /** Deletes the account on the server, then [wipe] clears this account's data on the phone, then signs out. */
-    suspend fun deleteAccount(context: android.content.Context, wipe: () -> Unit = {}) = Dore.deleteAccount(context) { Saves.erase(); SpaceFiles.erase(); Posted.erase(); NewPost.clear(); NewArticle.clear(); Suppliers.erase(context); wipe() }
+    suspend fun deleteAccount(context: android.content.Context, wipe: () -> Unit = {}) = Dore.deleteAccount(context) { Saves.erase(); SpaceFiles.erase(); Posted.erase(); Removals.erase(); NewPost.clear(); NewArticle.clear(); Suppliers.erase(context); wipe() }
 
     /**
      * Settings row for DoRe staff only: opens DoRe Console in the browser, where the person signs in with

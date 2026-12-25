@@ -65,7 +65,6 @@ import app.smartconvo.ui.Panel
 import app.smartconvo.ui.PanelTitle
 import app.smartconvo.ui.Sans
 import app.smartconvo.ui.TextHi
-import app.smartconvo.ui.UndoNote
 import app.smartconvo.ui.ds
 import app.smartconvo.ui.edged
 import app.smartconvo.ui.pressable
@@ -159,8 +158,7 @@ internal fun ParagraphTalk(p: Publication, passage: String, words: String, onCou
         gone = gone + d.id
         if (to?.id == d.id) to = null
         changed(-1)
-        fun back() { gone = gone - d.id; changed(1) }
-        PostActs.later("Comment deleted", undo = ::back, failed = { back(); UndoNote.show(it) }) { Api.deleteDiscussion(d.id) }
+        PostActs.deleteComment(d.id) { gone = gone - d.id; changed(1) }
     }
 
     Panel(onDismissRequest = onClose) {

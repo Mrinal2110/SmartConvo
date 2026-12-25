@@ -44,7 +44,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
-/** New post: its files, the upload, the hashtags dore picks, and the post appearing on Home. */
+/** New post: its files, the hashtags dore picks, the upload at Post, and the post appearing on Home. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w390dp-h844dp-xxhdpi", application = Application::class)
@@ -86,6 +86,7 @@ class NewPostTest {
                         .put("uploads", JSONArray((0 until (body.optJSONArray("files")?.length() ?: 0)).map { JSONObject().put("file", it + 1).put("url", "https://x/${it + 1}").put("headers", JSONObject()) }))
                 }
                 path.endsWith("/publish") -> { refuse?.let { throw it }; JSONObject().put("publication", made(started!!, "ready").put("description", body!!.getString("description")).put("hashtags", body.getJSONArray("hashtags"))) }
+                method == "GET" && path == "/me/publications" -> JSONObject().put("items", JSONArray().apply { if (!firstPost) put(made(JSONObject().put("title", "An older one"), "ready").put("id", "o1")) })
                 path == "/me/hashtags" -> JSONObject().put("items", JSONArray().put(JSONObject().put("tag", "tara turns five").put("posts", 1)))
                 path.startsWith("/posts") -> JSONObject().put("items", JSONArray())
                 else -> JSONObject()
@@ -114,12 +115,12 @@ class NewPostTest {
     }
     private fun later(ms: Long) { ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS); wait(8) }
     private fun page() { rule.onNodeWithContentDescription("Community").performClick(); wait(20); rule.onNodeWithContentDescription("New post").performClick(); wait() }
-    private fun upload() { tap("Upload"); wait(20); later(800) }
+    private fun read() { tap("Next"); wait(20); later(800) }
 
     @Test fun anEmptyPageSaysWhatFits() {
         show(); page(); shot("empty")
         tap("Which files can I add?"); rule.onNodeWithText("We look at these before they go up").assertExists(); shot("info")
-        tap("Upload"); rule.onNodeWithText("Add a file first").assertExists()
+        tap("Next"); rule.onNodeWithText("Add a file first").assertExists()
         assertTrue(asked.none { it.first != "GET" && it.second.endsWith("publications") })
     }
 
@@ -141,16 +142,9 @@ class NewPostTest {
         wait(15); shot("files")
         // Nobody is asked which file is the main one.
         rule.onNodeWithText("Tap the main file first").assertDoesNotExist()
-        hold = java.util.concurrent.CountDownLatch(1)
-        tap("Upload"); shot("uploading"); rule.onNodeWithText("Cancel").assertExists()
-        hold!!.countDown(); hold = null; wait(20); shot("uploaded"); later(800)
+        tap("Next"); wait(20); shot("read"); later(800)
         val found = NewPost.tags.size; assertTrue("${NewPost.tags}", found in 2..7 && "web pages" in NewPost.tags); shot("ready")
-        // The style and the script travel inside the page, so two files go up: the page and the notes.
-        assertEquals(2, sent.size)
-        val (page, own) = OwnFiles.split(sent[0])
-        assertEquals(invite.decodeToString(), page.decodeToString())
-        assertEquals("h1 { color: red }", own.answer("style.css")?.bytes?.decodeToString()); assertEquals("let n = 0", own.answer("game.js")?.bytes?.decodeToString())
-        assertEquals(true, asked.first { it.first == "POST" && it.second == "/me/publications" }.third!!.let { it.getString("title") == "Birthday invite" && it.getJSONArray("files").length() == 1 })
+        assertTrue("nothing goes up before Post", sent.isEmpty())
         tap("Post"); rule.onNodeWithText("Say something about it first").assertExists()
         NewPost.description = "An invite you can open and change."; wait(2)
         val first = NewPost.tags.first()
@@ -160,12 +154,20 @@ class NewPostTest {
         rule.onNodeWithContentDescription("Add your own hashtag").performImeAction(); wait(3)
         rule.onNodeWithContentDescription("Add your own hashtag").performTextInput("Garden party"); rule.onNodeWithContentDescription("Add your own hashtag").performImeAction(); wait(3)
         assertEquals("their own come on top", found + 1, NewPost.tags.size); shot("own-hashtags")
+        hold = java.util.concurrent.CountDownLatch(1)
         tap("Post"); wait(8); shot("posting")
         rule.onNodeWithText("Posting").assertExists()
+        hold!!.countDown(); hold = null; wait(10)
         later(1600); later(700); shot("posted")
         rule.onNodeWithText("Arvind Bhaskar").assertExists()
         val said = asked.last { it.second.endsWith("/publish") }.third!!
         assertEquals("tara turns five", said.getJSONArray("hashtags").getString(0)); assertEquals("tara turns five", said.getString("my_hashtag"))
+        // The style and the script travel inside the page, so two files go up: the page and the notes.
+        assertEquals(2, sent.size)
+        val (page, own) = OwnFiles.split(sent[0])
+        assertEquals(invite.decodeToString(), page.decodeToString())
+        assertEquals("h1 { color: red }", own.answer("style.css")?.bytes?.decodeToString()); assertEquals("let n = 0", own.answer("game.js")?.bytes?.decodeToString())
+        assertEquals(true, asked.first { it.first == "POST" && it.second == "/me/publications" }.third!!.let { it.getString("title") == "Birthday invite" && it.getJSONArray("files").length() == 1 })
         assertTrue(NewPost.items.isEmpty())
         assertEquals("the page is in My Space as one file, posted", setOf("Birthday invite"), SpaceFiles.rows.map { it.name }.toSet())
         assertTrue(SpaceFiles.rows.all { Posted.of[it.id] == "n1" })
@@ -173,7 +175,7 @@ class NewPostTest {
 
     @Test fun darkAndOneFile() {
         show(dark = true); page()
-        NewPost.add(file("Shop opening notes.txt", notes)); wait(15); upload(); shot("dark")
+        NewPost.add(file("Shop opening notes.txt", notes)); wait(15); read(); shot("dark")
         // Nothing in the list fits a note like this, so none is guessed ("opening" once gave #Chess) and the person adds one.
         assertEquals(emptyList<String>(), NewPost.tags); rule.onNodeWithText("Add at least one, so people can find it.").assertExists()
     }
@@ -202,47 +204,63 @@ class NewPostTest {
     /** What the code box makes goes the same way as any file: its name and its words give the hashtags. */
     @Test fun codeGetsHashtagsTheyCanChange() {
         show(); page()
-        NewPost.add(file("Snake game.html", "<title>Snake game</title><h1>Snake</h1><canvas></canvas>".toByteArray())); wait(15); upload()
+        NewPost.add(file("Snake game.html", "<title>Snake game</title><h1>Snake</h1><canvas></canvas>".toByteArray())); wait(15); read()
         val found = NewPost.tags
         assertTrue("$found", found.size in 2..7 && "web pages" in found && found.any { "game" in it || "snake" in it })
         NewPost.cutTag(found.first()); assertTrue(NewPost.addTag("RetroArcade"))
         assertEquals(found.drop(1) + "retro arcade", NewPost.tags)
         NewPost.clear(); wait(3)
-        NewPost.add(file("dice.py", "import random\nprint(random.randint(1, 6))".toByteArray())); wait(15); upload()
+        NewPost.add(file("dice.py", "import random\nprint(random.randint(1, 6))".toByteArray())); wait(15); read()
         assertTrue("${NewPost.tags}", "python" in NewPost.tags && "code" in NewPost.tags)
     }
 
-    @Test fun cancelTakesItDownAndChangedFilesGoUpAgain() {
+    /** Nothing of a post leaves the phone before Post, whatever is done on the page (Bru, 25 Dec). */
+    @Test fun nothingLeavesThePhoneBeforePost() {
         show(); page()
-        NewPost.add(file("a.txt", notes)); wait(5)
-        hold = java.util.concurrent.CountDownLatch(1)
-        tap("Upload"); tap("Cancel"); hold!!.countDown(); hold = null; wait(20)
-        assertEquals(PostStep.FILES, NewPost.step)
-        assertTrue(asked.any { it.first == "DELETE" && it.second == "/publications/n1" })
-        upload(); assertEquals(PostStep.READY, NewPost.step)
-        asked.clear(); NewPost.add(file("b.txt", notes)); wait(5)
-        assertEquals(PostStep.FILES, NewPost.step); assertTrue(asked.any { it.first == "DELETE" })
+        NewPost.add(file("a.txt", notes)); wait(5); rule.onNodeWithText("Nothing leaves your phone until you tap Post.").assertExists()
+        read(); assertEquals(PostStep.READY, NewPost.step)
+        NewPost.description = "Notes"; NewPost.addTag("ShopNotes"); wait(3)
+        NewPost.add(file("b.txt", notes)); wait(5); assertEquals("other files are read again", PostStep.FILES, NewPost.step)
+        read(); rule.onNodeWithContentDescription("Back").performClick(); wait(10); NewPost.clear(); wait(10)
+        assertEquals(emptyList<String>(), asked.filter { it.first != "GET" && "publications" in it.second }.map { it.second })
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun cancelStopsTheReading() {
+        show(); page(); NewPost.add(file("a.txt", notes)); wait(5)
+        rule.onNode(hasLabel("Next")).performClick(); NewPost.reset(); wait(20)
+        assertEquals(PostStep.FILES, NewPost.step); assertTrue(sent.isEmpty())
+        read(); assertEquals(PostStep.READY, NewPost.step)
     }
 
     @Test fun theFirstPostAsksForThePromise() {
         firstPost = true
-        show(); page(); NewPost.add(file("a.txt", notes)); wait(5); upload()
-        assertTrue(NewPost.askRights); shot("promise"); assertTrue(sent.isEmpty())
-        tap("Upload"); rule.onNodeWithText("Tick the promise first").assertExists()
-        NewPost.rights = true; wait(2); upload()
-        assertEquals(PostStep.READY, NewPost.step)
+        show(); page(); NewPost.add(file("a.txt", notes)); wait(5); read(); NewPost.description = "Notes"; NewPost.addTag("ShopNotes"); wait(2)
+        assertTrue(NewPost.askRights); shot("promise")
+        tap("Post"); rule.onNodeWithText("Tick the promise first").assertExists(); assertTrue(sent.isEmpty())
+        NewPost.rights = true; wait(2); tap("Post"); wait(5); later(1600); later(700)
+        assertEquals("n1", Posting.made?.id)
+    }
+
+    /** The server asks for the promise after all: the post comes back whole, with the promise on it. */
+    @Test fun thePromiseCanStillBeAskedAtPost() {
+        show(); page(); NewPost.add(file("a.txt", notes)); wait(5); read(); NewPost.description = "Notes"; NewPost.addTag("ShopNotes"); wait(2)
+        firstPost = true
+        tap("Post"); wait(10); tap("Open it again")
+        assertTrue(NewPost.askRights); assertEquals(PostStep.READY, NewPost.step); assertEquals(listOf("shop notes"), NewPost.tags); assertTrue(sent.isEmpty())
     }
 
     @Test fun aPostThatDidntGoOutComesBack() {
         refuse = ApiError(503, "dore is busy reading other files, try again in a minute")
-        show(); page(); NewPost.add(file("a.txt", notes)); wait(5); upload(); NewPost.description = "Notes"; wait(2)
+        show(); page(); NewPost.add(file("a.txt", notes)); wait(5); read(); NewPost.description = "Notes"; wait(2)
         NewPost.tags.toList().forEach(NewPost::cutTag); wait(2)
         tap("Post"); rule.onNodeWithText("Keep at least one hashtag").assertExists()
         NewPost.addTag("ShopNotes"); wait(2)
         tap("Post"); wait(10); shot("failed"); rule.onNodeWithText("Couldn't post").assertExists()
+        assertEquals("not posted, so not on the server", 1, asked.count { it.first == "DELETE" && it.second == "/publications/n1" })
         tap("Open it again")
         assertEquals("Notes", NewPost.description); assertEquals(PostStep.READY, NewPost.step)
         refuse = null; tap("Post"); wait(5); later(1600); later(700)
-        assertEquals("n1", Posting.made?.id); assertEquals(1, sent.size)
+        assertEquals("n1", Posting.made?.id); assertEquals(2, sent.size)
     }
 }

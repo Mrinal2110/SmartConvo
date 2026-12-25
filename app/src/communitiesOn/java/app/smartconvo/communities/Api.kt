@@ -558,7 +558,7 @@ object Api {
         val draft = startPost(communityId, title, files, options, rights = true, progress = progress)
         try {
             progress(PublishProgress(PublishStage.PREPARING, files.size, files.size, 1f))
-            return publication(call("POST", "/publications/${draft.id}/publish").getJSONObject("publication"))
+            return publication(call("POST", "/publications/${draft.id}/publish").getJSONObject("publication")).also { Removals.posted(it.id) }
         } catch (e: Exception) {
             drop(draft.id)
             throw e
@@ -566,7 +566,7 @@ object Api {
     }
 
     /**
-     * Sends a post's files and leaves it waiting for [finishPost]; nobody else sees it yet. [communityId] null: on the
+     * Sends a post's files, once the person tapped Post, and leaves it waiting for [finishPost]; nobody else sees it yet. [communityId] null: on the
      * person's own page. [rights]: they say the files are theirs to share, which their first post needs.
      */
     suspend fun startPost(
@@ -583,7 +583,7 @@ object Api {
         val all = files.sumOf { it.bytes.size.toLong() }.coerceAtLeast(1)
         progress(PublishProgress(PublishStage.UPLOADING, 1, files.size))
         val draft = call("POST", if (communityId == null) "/me/publications" else "/communities/$communityId/publications", body)
-        val pub = publication(draft.getJSONObject("publication"))
+        val pub = publication(draft.getJSONObject("publication")).also { Removals.going(it.id) }
         val uploads = draft.optJSONArray("uploads")
         try {
             files.forEachIndexed { i, f ->
@@ -627,13 +627,13 @@ object Api {
     /** Makes a sent post public with its words and hashtags. "waiting" in its status: someone at dore looks at a file first. */
     suspend fun finishPost(id: String, description: String, hashtags: List<String>, myHashtag: String?): Publication =
         publication(call("POST", "/publications/$id/publish", JSONObject().put("description", description).put("hashtags", JSONArray(hashtags))
-            .apply { myHashtag?.let { put("my_hashtag", it) } }).getJSONObject("publication"))
+            .apply { myHashtag?.let { put("my_hashtag", it) } }).getJSONObject("publication")).also { Removals.posted(it.id) }
 
     /** Posts an article. [communityId] null: under the person's own name. Its picture goes up between the draft and the post. */
     suspend fun postArticle(communityId: String?, title: String, text: String, lead: String, hashtags: List<String>, picture: ByteArray?): Publication {
         val body = PublishOptions(description = lead, allowSaving = null, hashtags = hashtags).json(JSONObject().put("title", title).put("kind", "text").put("text", text)
             .put("rights_confirmed", true).put("request_id", UUID.randomUUID().toString()))
-        val draft = publication(call("POST", if (communityId == null) "/me/publications" else "/communities/$communityId/publications", body).getJSONObject("publication"))
+        val draft = publication(call("POST", if (communityId == null) "/me/publications" else "/communities/$communityId/publications", body).getJSONObject("publication")).also { Removals.going(it.id) }
         try {
             picture?.let { putCover(draft.id, it, "image/jpeg") }
             return finishPost(draft.id, lead, hashtags, null)
@@ -644,7 +644,7 @@ object Api {
     suspend fun myPosts(): List<Publication> = call("GET", "/me/publications").optJSONArray("items").map(::publication)
 
     /** Never leaves a half-made draft behind, also when the person left the page. */
-    suspend fun drop(id: String) { withContext(kotlinx.coroutines.NonCancellable) { runCatching { withdraw(id) } } }
+    suspend fun drop(id: String) = Removals.drop(id)
 
     /** The hashtags I made (up to five), in the order I made them, each with how many posts it has. */
     suspend fun myHashtags(): List<Pair<String, Int>> = hashtagRows(call("GET", "/me/hashtags"))
@@ -660,13 +660,13 @@ object Api {
         val body = options.json(JSONObject().put("title", title).put("kind", "text").put("text", text)
             .put("rights_confirmed", true).put("request_id", UUID.randomUUID().toString()))
         stage(PublishStage.UPLOADING)
-        val pub = publication(call("POST", "/communities/$communityId/publications", body).getJSONObject("publication"))
+        val pub = publication(call("POST", "/communities/$communityId/publications", body).getJSONObject("publication")).also { Removals.going(it.id) }
         try {
             options.cover?.let { (img, type) -> putThroughApi("/publications/${pub.id}/cover", type, img) }
             stage(PublishStage.PREPARING)
-            return publication(call("POST", "/publications/${pub.id}/publish").getJSONObject("publication"))
+            return publication(call("POST", "/publications/${pub.id}/publish").getJSONObject("publication")).also { Removals.posted(it.id) }
         } catch (e: Exception) {
-            runCatching { withdraw(pub.id) }
+            drop(pub.id)
             throw e
         }
     }
