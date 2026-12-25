@@ -44,7 +44,7 @@ The last one can offer the app to testers.
 
 ### Only designed: what the app doesn't have yet
 The newest design is `design/app/clickable-design.html` (round 4, still under review). The app was built from the older round 2
-(`design/app/earlier/04-round-2-built-in-the-app.html`). Still to build, after the owner says so:
+(`04-round-2-built-in-the-app.html`, removed; see `docs/REMOVED.md`). Still to build, after the owner says so:
 
 1. **New person:** sign in with Google or Facebook, one details page (mobile number optional), at least 7 hashtags, Home.
 2. **Hashtag page:** the round # rolls across and brings the page. Tabs: Trending, Following, Saved. Every hashtag is
@@ -93,10 +93,10 @@ building it into the app only after a clear yes.
 
 | Path | What |
 |---|---|
-| `design/app/` | The final app design, every earlier copy and the checks. Its README says what each one is |
+| `design/app/` | The app designs. Its README says what each one is |
 | `design/admin-panel/` | The admin panel design |
 | `design/hashtags/` | Categories (draft), as a spreadsheet and a list, and the plan (draft) |
-| `design/pictures/` | Pictures of the design beside the built app |
+| `docs/REMOVED.md` | What was cleaned away on 25 December 2026, and how to get it back |
 | `docs/DECISIONS.md` | What the owner decided |
 | `docs/HANDOFF.md`, `cloud/README.md`, `console/README.md` | Building, the server and the admin panel. HANDOFF is older: where it differs, this file is right |
 

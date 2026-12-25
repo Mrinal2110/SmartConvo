@@ -8,10 +8,10 @@ that people apply for. Bru approved it and asked for it to go live the same day;
 server call but no app screen yet. `checks/round3.js` runs the built panel against the real server code with emulators.
 The notes below were written for the rounds before it.
 
-**23 December:** the panel is live, and `earlier-design-2.html` is round 2, which adds the "List speed" slider
+**23 December:** the panel is live, and `earlier-design-2.html` (removed, see `docs/REMOVED.md`) is round 2, which adds the "List speed" slider
 for hashtags. The design before it is `earlier-design.html`. The notes below are from 22 December.
 
-`earlier-design.html` is the design Bru approved on 22 Dec: open it in a browser, everything in it is made up.
+`earlier-design.html` (removed, see `docs/REMOVED.md`) is the design Bru approved on 22 Dec.
 The real panel built from it is in `console/` (how to run it is in `console/README.md`).
 
 ## Done
