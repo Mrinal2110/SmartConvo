@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Drawer, Empty, Find, Head, KV, Loaded, Pager, Seg, Tick, useDesk, usePages, useSettled } from "../components/ui";
 import { del, get, post, qs } from "../lib/api";
 import { useModeration, useRoom } from "../lib/desk";
-import { num, plural, PLATFORM_LABEL, when } from "../lib/format";
+import { num, plural, PLATFORM_LABEL, when, ROLE_NAME } from "../lib/format";
 import type { Page, Platform, UserRow } from "../lib/types";
 
 export function FindPerson({ find }: { find: string }) {
@@ -39,7 +39,7 @@ function Directory({ start }: { start: string }) {
             <thead><tr><th>Name</th><th>Country</th><th>Joined</th><th className="n">Files</th></tr></thead>
             <tbody>{rows.map((u) => (
               <tr key={u.uid} className={u.disabled ? "off" : ""}>
-                <td><button className="link" onClick={() => open({ kind: "person", uid: u.uid })}>{whoIs(u)}</button> {u.role && <span className="meta">{u.role === "admin" ? "Admin" : "Moderator"}</span>}<br />
+                <td><button className="link" onClick={() => open({ kind: "person", uid: u.uid })}>{whoIs(u)}</button> {u.role && <span className="meta">{ROLE_NAME[u.role]}</span>}<br />
                   <span className="meta">{[u.username ? `@${u.username}` : u.email_masked, u.strikes ? plural(u.strikes, "strike") : "", u.disabled ? "disabled" : "", u.came_by ? "QR code" : ""].filter(Boolean).join(" · ")}</span></td>
                 <td className="hide">{u.place || <span className="meta">Not given</span>}</td><td className="hide">{when(u.created_at)}</td>
                 <td className="n num hide">{num(u.space?.files ?? 0)}</td>
@@ -81,7 +81,7 @@ export function PersonDrawer({ uid, onClose }: { uid: string; onClose: () => voi
   const phone = u && Object.entries(u.usage).sort((a, b) => (b[1]?.last_seen ?? "").localeCompare(a[1]?.last_seen ?? ""))[0];
   const place = u?.registration ? [u.registration.city, u.registration.state, u.registration.country].filter(Boolean).join(", ") : u?.place;
   return (
-    <Drawer title={<>{who} {u?.tick?.on && <Tick />}</>} onClose={onClose} sub={u && [u.username && `@${u.username}`, u.role && (u.role === "admin" ? "Admin" : "Moderator"), u.disabled && "disabled"].filter(Boolean).join(" · ")}>
+    <Drawer title={<>{who} {u?.tick?.on && <Tick />}</>} onClose={onClose} sub={u && [u.username && `@${u.username}`, u.role && ROLE_NAME[u.role], u.disabled && "disabled"].filter(Boolean).join(" · ")}>
       <Loaded q={q}>{u && <>
         <PersonTick u={u} who={who} />
         <div><h3 style={{ marginBottom: 10 }}>Details they registered with</h3><KV rows={[

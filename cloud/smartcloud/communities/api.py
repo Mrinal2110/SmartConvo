@@ -58,7 +58,7 @@ def _fs():
 # ---------------------------------------------------------------- caller
 
 class Caller:
-    def __init__(self, uid: str, anonymous: bool, moderator: bool, unverified: bool = False, official: bool = False,
+    def __init__(self, uid: str, anonymous: bool, moderator: bool, unverified: bool = False, official: bool = False, held: bool = False,
                  email: str = "", role: str = "", name: str = "", provider: str = "", signed_in: float = 0):
         self.uid, self.anonymous, self.moderator, self.unverified = uid, anonymous, moderator, unverified
         # Verified email and staff role claim, only used to recognise folenzo admins for admin-only app features.
@@ -68,6 +68,8 @@ class Caller:
         self.signed_in = signed_in  # when, in seconds
         # Set only by the admin panel API (admin/official.py) for folenzo's own content: no daily limits.
         self.official = official
+        # Posting as folenzo without being an admin: a file nobody could open still waits for staff.
+        self.held = held
 
 
 # Far above what a person does in the app; it only stops a script.
@@ -104,9 +106,9 @@ def _moderates(claims: dict) -> bool:
     works here on the next call too."""
     if not claims.get("moderator"):
         return False
-    from ..admin.auth import staff_role
+    from ..admin.auth import MODERATORS, staff_role
     try:
-        return bool(staff_role(claims))
+        return staff_role(claims) in MODERATORS
     except HTTPException:
         return False
 
@@ -416,7 +418,8 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
         if copied:
             raise HTTPException(409, "too close to a verified community's name")
     _profile(db, c.uid)
-    limit = OFFICIAL_LIMIT if c.official else config.get("moderation")["communities_total"]
+    # folenzo's own, made by staff, can be any number (Bru, 25 Dec). Everyone else has the panel's "Communities per person".
+    limit = None if c.official else config.get("moderation")["communities_total"]
     cid = uuid.uuid4().hex[:20]
     handle_ref = db.collection("handles").document(handle)
     name_ref = _name_ref(db, name)
@@ -433,10 +436,11 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
             raise HTTPException(409, "this handle is taken")
         if _name_taken(db, name, name_ref.get(transaction=txn).to_dict()):
             raise HTTPException(409, "another community has this name, choose a different one")
-        # Also the ones that were taken down, so removing one doesn't give a new try.
-        made = db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(limit + 2)
-        if sum(1 for s in made.stream(transaction=txn) if not (s.to_dict() or {}).get("personal")) >= limit:
-            raise HTTPException(429, f"you can make {limit} communities for now")
+        if limit is not None:
+            # Also the ones that were taken down, so removing one doesn't give a new try.
+            made = db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(limit + 2)
+            if sum(1 for s in made.stream(transaction=txn) if not (s.to_dict() or {}).get("personal")) >= limit:
+                raise HTTPException(429, f"you can make {limit} {'community' if limit == 1 else 'communities'} for now")
         now = _now()
         data = {"handle": handle, "name": name, "name_lc": name.lower(), "description": body.description.strip(),
                 "search_words": rules.search_words(name, handle), "owner_uid": c.uid, "admins": [], "kind": body.kind,
@@ -1175,7 +1179,7 @@ def publish(pid: str, c: Caller = Depends(full_account), body: PublishIn | None 
                "typed": [t for t in p.get("own_hashtags") or [] if t in tags and not tagrules.known(t, new)][:tagrules.PICKED]}
     read = {"outside": outside, "keywords": keywords, "hashtags": tags, "file_keywords": file_keywords, "file_words": file_words,
             "file_facts": file_facts}
-    held = None if c.official else safety.hold_reason(p, unread)
+    held = None if c.official and not c.held else safety.hold_reason(p, unread)
 
     @fs.transactional
     def run(txn):

@@ -1,8 +1,10 @@
+import { SWITCHES } from "../pages/Switches";
+import { lookups, MENU, MOVED, search } from "./menu";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { changes } from "../pages/Record";
 import { tried } from "../pages/Safety";
 import { reasonText } from "./desk";
-import { BY_KEY, GROUPS, LEFT_OUT, range, read, sections, show } from "./controls";
+import { BY_KEY, GROUPS, LEFT_OUT, LIMITS, range, read, sections, show } from "./controls";
 import { demoFetch } from "./demo";
 import { actionLabel, change, day, hashtag, left, people } from "./format";
 import type { Settings } from "./types";
@@ -90,5 +92,34 @@ describe("record", () => {
     expect(actionLabel("moderation.remove", "publication")).toBe("Removed a post");
     expect(reasonText("copyright: a scan")).toBe("Copyright. a scan");
     expect(reasonText("Asked by email: a takedown")).toBe("Asked by email: a takedown");
+  });
+});
+
+describe("menu", () => {
+  const ids = MENU.flatMap((s) => s.pages.map((p) => p.id));
+  it("has a page for every setting and switch, and one address each", () => {
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const g of GROUPS) expect(ids).toContain(g.page);
+    for (const c of Object.values(BY_KEY)) expect(ids).toContain(c.page);
+    expect(GROUPS.flatMap((g) => g.switches ?? []).sort()).toEqual(SWITCHES.map((x) => x.key).sort());
+    expect(GROUPS.flatMap((g) => g.limits ?? []).sort()).toEqual(LIMITS.map(([k]) => k).sort());
+    for (const to of Object.values(MOVED)) expect(ids).toContain(to);
+  });
+  const names = (text: string, admin = true) => search(text, admin).map((f) => f.name);
+  it("finds a setting by its name, by its help and by its topic", () => {
+    expect(search("headline size", true)[0]).toEqual({ to: "posts-look?at=home.headline_sp", name: "Headline size", where: "Posts, How they look" });
+    expect(names("communities per")).toContain("Communities per person");
+    expect(names("tick")[0]).toBe("People, Ticks");
+    expect(names("pause")).toEqual(expect.arrayContaining(["Pause posting", "Pause usage counts"]));
+    expect(names("comments a day").slice(0, 2)).toEqual(["Comments a day, new or struck", "Comments a day, everyone else"]);
+    expect(names("add someone")[0]).toBe("Team");
+    expect(names("zzz")).toEqual([]);
+  });
+  it("shows a moderator only what they can open", () => {
+    const all = search("", false).map((f) => f.to);
+    expect(all).toContain("waiting");
+    for (const id of ["team", "policies", "posts-look", "find", "post"]) expect(all).not.toContain(id);
+    expect(names("headline size", false)).toEqual([]);
+    expect(lookups("asha", false).map((f) => f.to)).toEqual(["posts?q=asha", "communities?q=asha"]);
   });
 });

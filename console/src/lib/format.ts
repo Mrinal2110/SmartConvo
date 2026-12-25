@@ -69,6 +69,7 @@ const EVENT_LABELS: Record<string, string> = {
   community_create: "Community created", publication_open: "Publication opened", publication_publish: "Publication published",
   note_sent: "Question sent to publisher", note_replied: "Publisher replied",
 };
+export const ROLE_NAME = { admin: "Admin", moderator: "Moderator", writer: "Writer" } as const;
 export const eventLabel = (n: string) => EVENT_LABELS[n] ?? n;
 
 const ACTION_LABELS: Record<string, string> = {

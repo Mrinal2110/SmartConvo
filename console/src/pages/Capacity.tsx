@@ -50,14 +50,14 @@ export function Caps() {
 
 function Own({ s }: { s: Settings }) {
   const m = s.moderation, both = (k: string) => `New accounts ${num(m.limits_new[k])}, others ${num(m.limits_old[k])}`;
-  const rows: [string, string, boolean][] = [
-    ["Posts a day", both("publication"), true], ["Comments a day", both("comment"), true], ["Reports a day", both("report"), true], ["Questions to makers a day", both("note"), true],
-    ["Communities each", `${num(m.communities_total)} for one account, in all`, true], ["Posts before giving details", `${num(s.access.preview_posts)} posts`, true],
-    ["Size of a file", "25 MB, and up to 5 files in a post", false], ["Phones answered at once", "20. Others wait a moment. Raising it is free until it is used", false],
+  const rows: [string, string, string | null][] = [
+    ["Posts a day", both("publication"), "posts-rules?at=moderation.limits_old.publication"], ["Comments a day", both("comment"), "posts-rules?at=moderation.limits_old.comment"], ["Reports a day", both("report"), "reports-rules?at=moderation.limits_old.report"], ["Questions to makers a day", both("note"), "posts-rules?at=moderation.limits_old.note"],
+    ["Communities per person", `${num(m.communities_total)} for one account, in all`, "communities?at=moderation.communities_total"], ["Posts before giving details", `${num(s.access.preview_posts)} posts`, "people-rules?at=access.preview_posts"],
+    ["Size of a file", "25 MB, and up to 5 files in a post", null], ["Phones answered at once", "20. Others wait a moment. Raising it is free until it is used", null],
   ];
   return <>
     <ul className="caps">{rows.map(([name, text, change]) => (
-      <li key={name}><div className="cap own-cap"><div><h3>{name}</h3><em>{text}</em></div><span className="w">{change ? <a className="link" href="#controls?group=Limits">Change</a> : <span className="meta">In the server</span>}</span></div></li>
+      <li key={name}><div className="cap own-cap"><div><h3>{name}</h3><em>{text}</em></div><span className="w">{change ? <a className="link" href={`#${change}`}>Change</a> : <span className="meta">In the server</span>}</span></div></li>
     ))}</ul>
     <p className="meta" style={{ marginTop: 12 }}>How many people reached a limit isn’t counted yet.</p>
   </>;
