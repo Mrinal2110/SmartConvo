@@ -123,6 +123,10 @@ summary::-webkit-details-marker{display:none}details .i{transition:transform .16
 .shows{margin-bottom:22px}.shows .row:first-child{border-top:0}.backs{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px 44px;align-items:start;margin-top:20px}.backs .row:first-child{border-top:0}.row.sws,.row.wd2{grid-template-columns:minmax(0,1fr) auto}
 .phone{position:sticky;top:20px;display:grid;gap:12px}.phone figcaption{display:grid;gap:8px;justify-items:start}
 .scr{position:relative;height:551px;border-radius:26px;overflow:hidden;box-shadow:0 0 0 1px var(--edge);user-select:none;cursor:pointer;touch-action:manipulation;font-size:12px;line-height:1.4}
+.scr .own{position:absolute;inset:43px 0 0;width:100%;height:508px;object-fit:cover}.scr .bar{position:relative}.card0{display:grid;width:100%;margin-top:8px;padding:12px 14px;border-radius:12px;border:1px solid var(--edge)}
+.walls{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:14px 12px;margin-top:12px}.walls button{display:grid;gap:4px;text-align:left;align-content:start;font-size:13px;overflow-wrap:anywhere}
+.walls .th{height:150px;border-radius:12px;overflow:hidden;background:var(--inset);box-shadow:0 0 0 1px var(--rule);display:grid;place-items:center;color:var(--ink)}.walls .th :is(img,video){width:100%;height:150px;object-fit:cover;background:#fff}.walls [aria-pressed=true] .th{box-shadow:0 0 0 2px var(--sheet),0 0 0 4px var(--ink)}.walls [aria-pressed=true]{font-weight:650}
+.newback{display:grid;gap:18px}.newback .lb{display:grid;gap:6px}
 .scr canvas{position:absolute;inset:43px 0 0;width:100%;height:508px}.scr .bar{height:43px;padding:0 16px;display:flex;align-items:center;font-weight:650;font-size:14px}
 .pg0{position:relative;padding:20px 16px;display:grid;gap:4px;justify-items:start}.pg0 .nm{font-size:20px;line-height:1.2;font-weight:650}
 .gl{display:flex;justify-content:space-between;width:100%;margin-top:14px;padding:12px 14px;border-radius:11px;backdrop-filter:blur(2px);border:1px solid rgba(10,10,10,.13);background:linear-gradient(rgba(255,255,255,.62),rgba(255,255,255,.34))}
