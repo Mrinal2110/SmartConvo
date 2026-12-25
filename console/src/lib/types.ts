@@ -24,10 +24,14 @@ export type Overview = {
 };
 
 export type ReportItem = {
-  target: "community" | "publication" | "photo"; id: string; count: number; reasons: Record<string, number>;
+  target: "community" | "publication" | "photo" | "comment" | "person"; id: string; count: number; reasons: Record<string, number>;
   details: string[]; first_at: string; last_at: string; title: string | null; community: string | null;
   community_id: string | null; status: string | null; verified: boolean; kind: string | null; mime: string | null;
   allow_saving: boolean;
+  /** A nude or sexual picture shown without agreement, or harm to a child: decided within 48 hours, by due_at. */
+  urgent?: boolean; due_at?: string | null;
+  /** A comment's own words. title is then the post it stands under. */
+  text?: string;
   /** Hidden by enough reports, not by staff. Something staff hid for now only has status "hidden". */
   auto_hidden: boolean; owner: string | null; owner_strikes: number;
   owner_name?: string; owner_username?: string;
@@ -176,6 +180,13 @@ export type Chat = { text_sp: number; spotlight: boolean; source_line: boolean }
 /** view: the size of the symbol (an SVG viewBox). path: its outline, one colour. word_: the same for the name drawn in its own
  *  letters; empty when there is none, and then the name is plain text. */
 export type Brand = { name: string; view: string; path: string; word_view: string; word_path: string };
+/** Somebody asked on the web page to take something down (server: takedown.py). */
+export type RemovalRequest = {
+  id: string; kind: "intimate" | "child" | "copyright" | "other"; link: string; about: string; name: string; email: string;
+  address: string; phone: string; work: string; signature: string; owner: boolean; urgent: boolean; status: "open" | "removed" | "refused";
+  created_at: string; due_at: string | null; publication_id: string | null; post_title: string | null; post_status: string | null;
+};
+
 export type Settings = {
   moderation: {
     auto_hide_reports: number; new_account_days: number; strict_after_strikes: number; communities_total: number;
@@ -189,7 +200,8 @@ export type Settings = {
   /** With the lock on: how many posts Home shows before the details are given. */
   access: { preview_posts: number };
   /** Read before signing in and in Settings. A line starting with "# " is a heading. */
-  legal: { privacy: string; terms: string };
+  /** The two texts, and the blanks they share: "{company}" in a text is what company says here. */
+  legal: { privacy: string; terms: string; company: string; contact_email: string; law_state: string; effective: string };
   /** old_: the ones before, for Go back. */
   brand: Brand & { [K in keyof Brand as `old_${K}`]: string };
   bounds: Record<string, [number, number]>;

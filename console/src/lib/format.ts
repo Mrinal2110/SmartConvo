@@ -38,6 +38,8 @@ export const bytes = (n: number | null) =>
   n === null ? "–" : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(1)} GB`;
 /** 1,204 or 1.2 million. */
 export const big = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} million` : nf.format(Math.round(n)));
+/** What is left of the 48 hours: "20 h left", "Late". */
+export const left = (iso: string) => { const h = (new Date(iso).getTime() - Date.now()) / 3600000; return h <= 0 ? "Late" : h < 1 ? "Under 1 h left" : `${Math.floor(h)} h left`; };
 /** How long ago, as short as a row allows: now, 5 h, 3 d. */
 export const ago = (iso: string | null | undefined) => {
   if (!iso) return "";
@@ -74,6 +76,7 @@ const ACTION_LABELS: Record<string, string> = {
   "moderation.hide": "Hid for now:", "tick.give": "Gave the tick to a person", "tick.later": "Not now: a person’s tick", "tick.take": "Took the tick from a person",
   "moderation.verify": "Gave the tick to", "moderation.unverify": "Took the tick from", "publication.preview": "Opened a file",
   "user.reveal_email": "Saw an email", "user.reveal_mobile": "Saw a mobile number", "user.access": "Changed Community access",
+  "request.removed": "Took down what a request asked for", "request.refused": "Refused a removal request",
   "user.disable": "Disabled an account", "user.enable": "Enabled an account", "user.strikes_reset": "Cleared strikes",
   "user.delete": "Erased an account", "staff.grant": "Gave a staff role", "staff.revoke": "Took away a staff role",
   "settings.update": "Changed the app", "demo.link": "Loaded demo data", "demo.people": "Loaded demo data", "demo.load": "Loaded demo data", "demo.remove": "Removed demo data",
@@ -86,7 +89,7 @@ const ACTION_LABELS: Record<string, string> = {
   "hashtag.add": "Added a hashtag to the list", "hashtag.ignore": "Ignored a word", "hashtag.reopen": "Put a word back in the backlog",
 };
 /** Moderation actions are about something, so say what: "Removed a post". */
-const TARGET: Record<string, string> = { publication: "a post", community: "a community", photo: "a profile photo" };
+const TARGET: Record<string, string> = { publication: "a post", community: "a community", photo: "a profile photo", comment: "a comment", person: "a report about a person" };
 export function actionLabel(action: string, target = ""): string {
   const label = ACTION_LABELS[action] ?? action.replaceAll(".", " ").replaceAll("_", " ");
   return action.startsWith("moderation.") && TARGET[target] ? `${label} ${TARGET[target]}` : label;
