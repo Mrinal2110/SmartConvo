@@ -92,7 +92,7 @@ class OpenPostTest {
                 override fun close() {}
             }
         }
-        Api.fakeBytes = { url -> if (url.endsWith("story")) story else if (url.endsWith("1")) painting else if (url.endsWith("s")) slides else ByteArray(4) }
+        Api.fakeBytes = { url -> if (url.endsWith("story")) story else if (url.endsWith("1")) painting else if (url.endsWith("s")) slides else if (url.endsWith("/w")) "<h1>Hi</h1>".toByteArray() else ByteArray(4) }
         Api.fake = { method, path, _ ->
             asked += "$method $path"
             when {
@@ -102,6 +102,7 @@ class OpenPostTest {
                 path == "/publications/t/download" -> JSONObject().put("kind", "text").put("text", article).put("sha256", sha(article.toByteArray()))
                 path == "/publications/b/download" -> JSONObject().put("kind", "file").put("url", "https://x/0").put("sha256", sha(ByteArray(4)))
                 path == "/publications/b/download?file=1" -> JSONObject().put("url", "https://x/1").put("sha256", sha(painting)).put("title", "Two boats at dusk").put("mime", "image/png")
+                path == "/publications/w/download" -> JSONObject().put("kind", "file").put("url", "https://x/w").put("sha256", sha("<h1>Hi</h1>".toByteArray()))
                 path == "/publications/s/download" -> JSONObject().put("kind", "file").put("url", "https://x/s").put("sha256", sha(slides)).put("mime", PPTX)
                 path.startsWith("/people/") -> JSONObject().put("username", path.removePrefix("/people/").substringBefore('/')).put("name", "x").put("bio", "I post a short story every Friday.").put("you_follow", method == "PUT")
                 path == "/publications/w/cover" -> JSONObject().put("url", "https://x/1")

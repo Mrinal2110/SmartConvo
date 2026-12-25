@@ -114,7 +114,7 @@ class NewPostTest {
         rule.mainClock.autoAdvance = false
     }
     private fun later(ms: Long) { ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS); wait(8) }
-    private fun page() { rule.onNodeWithContentDescription("Community").performClick(); wait(20); rule.onNodeWithContentDescription("New post").performClick(); wait() }
+    private fun page() { rule.onNodeWithContentDescription("Community").performClick(); wait(20); tap("New post"); wait() }
     private fun read() { tap("Next"); wait(20); later(800) }
 
     @Test fun anEmptyPageSaysWhatFits() {

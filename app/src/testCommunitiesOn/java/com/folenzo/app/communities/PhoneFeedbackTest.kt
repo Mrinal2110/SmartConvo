@@ -91,7 +91,7 @@ class PhoneFeedbackTest {
     private fun none(text: String) = assertTrue("$text is there", rule.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty())
 
     @Test fun aCodePinRunsWhereverItIsOpened() {
-        show(); rule.onNodeWithContentDescription("Community").performClick(); wait(20); rule.onNodeWithText("Public view").performClick()
+        show(); rule.onNodeWithContentDescription("Community").performClick(); wait(20);
         wait(15); shot("profile")
         for (gone in listOf("Write an article", "Post files", "So far", "words", "pages", "pictures")) none(gone)
         rule.onNode(hasText("Water bill", substring = true)).performScrollTo().performClick(); wait(15); shot("pin")

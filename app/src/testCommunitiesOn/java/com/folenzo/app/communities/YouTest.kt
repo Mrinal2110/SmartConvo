@@ -1,5 +1,6 @@
 package com.folenzo.app.communities
 
+import androidx.compose.ui.semantics.getOrNull
 import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -100,10 +101,11 @@ class YouTest {
 
     @Before fun setUp() {
         FakeAndroidKeyStore.install()
-        You.clear(); Seen.clear(); HomeCache.hasActivity = true
+        You.clear(); Seen.clear(); HomeCache.hasActivity = true; com.folenzo.app.ui.DockFilter.place = com.folenzo.app.ui.TAB_COMMUNITY
         Api.fake = { m, p, _ -> calls += "$m $p"; answer(m, p) }
         Folenzo.verified.value = true
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        vm.updateKeywords(listOf("code", "recipes", "exams", "short stories", "physics", "history", "school"))
         host = CommunitiesHost(vm, {}, open = { r, a -> opened += r to a })
     }
     @After fun tearDown() { You.clear(); com.folenzo.app.ui.UndoNote.clear(); Api.fake = null }
@@ -113,7 +115,11 @@ class YouTest {
         rule.setContent { FolenzoTheme(dark) { androidx.compose.material3.Surface(color = Bg) { Box { content() } } } }
         settle()
     }
-    private fun picture(name: String) = rule.onRoot().captureRoboImage("build/screens/y-$name.png")
+    /** In a test nothing moves by itself, so what lives behind measures the page once more here, as it does twice a second on a phone. */
+    private fun picture(name: String) {
+        com.folenzo.app.ui.BehindPanel.open++; settle(2); com.folenzo.app.ui.BehindPanel.open--; settle(2)
+        rule.onRoot().captureRoboImage("build/screens/y-$name.png")
+    }
 
     @Test fun youLight() {
         show { CommunityHome(host) }
@@ -121,7 +127,7 @@ class YouTest {
         rule.onNodeWithText("84").assertIsDisplayed(); rule.onNodeWithText("+24 this week").assertIsDisplayed()
         rule.onNodeWithText("Birthday invite brought the most people.").assertExists()
         rule.onNodeWithText("15 in 100 who open #Code posts subscribe.").assertExists()
-        rule.onNodeWithContentDescription("New post").performClick()
+        rule.onNode(androidx.compose.ui.test.SemanticsMatcher("New post") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == "New post" }).performClick()
         assertEquals("publish" to "|you", opened.last())
         rule.onNodeWithText("Saved").performScrollTo(); settle(6); picture("you-end")
         rule.onNodeWithText("Greenfield School").assertExists()
@@ -164,17 +170,16 @@ class YouTest {
         show { CommunityHome(host) }
         picture("you-new")
         rule.onNodeWithText("Nobody yet.", substring = true).assertIsDisplayed()
-        rule.onNodeWithText("New post").performClick()
+        rule.onNode(androidx.compose.ui.test.SemanticsMatcher("New post") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == "New post" }).performClick()
         assertEquals("publish" to "|you", opened.last())
     }
 
-    @Test fun publicView() {
+    /** The switch is gone: Post stands where the round + was, and only your own page is shown. */
+    @Test fun noSwitchAndThreeTotals() {
         show { CommunityHome(host) }
-        rule.onNodeWithText("Public view").performClick(); settle()
-        picture("public")
-        rule.onNodeWithText("subscribers").assertExists(); rule.onNodeWithText("found useful").assertExists()
-        rule.onNodeWithText("3 posts").performClick(); settle()
-        rule.onNodeWithText("Term 2 exam timetable").assertDoesNotExist()
+        rule.onNodeWithText("Public view").assertDoesNotExist(); rule.onNodeWithText("Self view").assertDoesNotExist()
+        rule.onNodeWithText("Hashtags you follow").performScrollTo(); settle(5)
+        picture("you-hashtags")
     }
 
     @Test fun subs() {

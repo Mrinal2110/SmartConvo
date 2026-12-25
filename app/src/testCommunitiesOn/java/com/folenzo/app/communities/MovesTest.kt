@@ -71,7 +71,7 @@ class MovesTest {
                 repeat(600) { i -> if (i == 100) p.tap(5f, 5f, false); if (i == 200) p.tap(200f, 400f, true); if (i % 7 == 0) p.scrolled(120f); val t = System.nanoTime(); p.step(); spent += System.nanoTime() - t }
             }
             assertTrue("a step takes ${spent / 1_200_000}us", spent / 1200 < 3_000_000)
-            c.drawColor(-1); water.draw(c, 0xFF0A0A0A.toInt(), word, false); java.io.File("build/screens/moves").mkdirs(); b.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, java.io.FileOutputStream("build/screens/moves/water.png"))
+            c.drawColor(-1); water.draw(c, 0xFF0A0A0A.toInt(), word, listOf(Hush.Box(40f, 420f, 300f, 520f, false)), false); java.io.File("build/screens/moves").mkdirs(); b.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, java.io.FileOutputStream("build/screens/moves/water.png"))
             c.drawColor(0xFF0A0A0A.toInt()); globe.draw(c, 0xFFFAFAFA.toInt(), true, word); b.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, java.io.FileOutputStream("build/screens/moves/globe.png"))
         }
     }

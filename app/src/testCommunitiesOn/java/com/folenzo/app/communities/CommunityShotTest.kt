@@ -323,7 +323,7 @@ class CommunityShotTest {
         Saves.use("a"); vm.updateKeywords(listOf("central limit theorem", "admissions"))
         shot("f01-home-file-bookmarks", dark = false) { HomeFeed(host); com.folenzo.app.ui.Covers(); com.folenzo.app.ui.UndoBar() }
         // A post with several files shows one number; its files open from the bottom, and each is saved from there.
-        rule.onAllNodesWithText(" files", substring = true).onFirst().performClick(); settle()
+        rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("Open n files") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label.orEmpty().endsWith(" files") }).onFirst().performClick(); settle()
         rule.onNode(androidx.compose.ui.test.SemanticsMatcher("Open Formula sheet") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == "Open Formula sheet" }).performScrollTo().performClick(); settle()
         rule.onNodeWithContentDescription("Bookmark Formula sheet").performClick(); settle()
         org.junit.Assert.assertTrue(Saves.has("h1", 2)); org.junit.Assert.assertFalse(Saves.has("h1", 0))
