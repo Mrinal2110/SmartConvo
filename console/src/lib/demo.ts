@@ -1,4 +1,5 @@
 import { FIRST_ICONS } from "./postIcons";
+import { FIRST as BRAND } from "./brand";
 import type { Alarm, AuditEntry, Capacity, Community, Group, Installs, Match, Person, Publication, ReportItem, Settings, Speed, TickRow, UserRow, WaitingFile } from "./types";
 
 // A made-up server in the browser, for working on the panel without a real one (npm run dev with VITE_DEMO=1).
@@ -200,7 +201,8 @@ const settings: Settings = {
   files: { expand_in_space: true, show_opened: true, show_keywords: true, show_top_word: true, show_picture_text: true },
   chat: { text_sp: 14, spotlight: true, source_line: true },
   access: { preview_posts: 20 },
-  legal: { privacy: "# Your own files\nFiles you add to My Space stay on your phone.", terms: "# Using dore\nUse it lawfully and be kind to other people." },
+  brand: { ...BRAND, old_name: BRAND.name, old_view: BRAND.view, old_path: BRAND.path },
+  legal: { privacy: "# Your own files\nFiles you add to My Space stay on your phone.", terms: "# Using {name}\nUse it lawfully and be kind to other people." },
   bounds: { auto_hide_reports: [2, 100], new_account_days: [0, 365], strict_after_strikes: [1, 50], limit: [0, 1000],
     page_size: [5, 50], pages: [1, 10], preload: [1, 15], pull_dp: [30, 150], hide_after_dp: [0, 300], show_again_dp: [0, 60],
     chip_sp: [7, 14], chip_opacity: [10, 100], chip_lit_scale: [100, 130], tag_list_speed: [40, 200], side_dp: [0, 48], gap_dp: [0, 40], card_pad_dp: [6, 32],
@@ -217,7 +219,7 @@ let staff = [
   { uid: "d00e5a11b2c3", email: "owner@example.com", role: "admin", active: true, granted_at: iso(30), granted_by: "cli", revoked_at: null },
   { uid: "9e1f22aa33", email: "moderator@example.com", role: "moderator", active: true, granted_at: iso(4), granted_by: "d00e5a11", revoked_at: null },
 ];
-const official = [{ community: { id: "o1", handle: "dore_guides", name: "dore guides", description: "", kind: "books", verified: true, followers: 231, publications: 2 },
+const official = [{ community: { id: "o1", handle: "dore_guides", name: "folenzo guides", description: "", kind: "books", verified: true, followers: 231, publications: 2 },
   publications: [{ id: "op1", title: "How to ask a file a question", kind: "text", status: "ready", published_at: iso(1) }, { id: "op2", title: "What dore can read", kind: "file", mime: PDF, status: "ready", published_at: iso(13) }] }];
 const mine: (typeof official)[number]["publications"] = [];
 const tag = (name: string, kind: string, uses: number, x: { pinned?: boolean; hidden?: boolean } = {}) =>
@@ -383,7 +385,10 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
   }
   if (p === "/settings") {
     const { reason, ...sections } = b as Partial<Settings> & { reason?: string };
-    for (const [k, v] of Object.entries(sections)) { log("app", "settings.update", "config", k, { reason, before: settings[k as "home"], after: v }); Object.assign(settings, { [k]: v }); }
+    for (const [k, sent] of Object.entries(sections)) {
+      const was = settings.brand;
+      const v = k === "brand" ? { ...(sent as Settings["brand"]), old_name: was.name, old_view: was.view, old_path: was.path } : sent;
+      log("app", "settings.update", "config", k, { reason, before: settings[k as "home"], after: v }); Object.assign(settings, { [k]: v }); }
     return json({ ok: true, changed: Object.keys(sections) });
   }
   if (at[0] === "hashtags" && at[1] === "backlog") { const w = words.find((x) => x.id === at[2])!, d = b as { group?: string; state?: string }; w.state = d.group ? "added" : d.state!; return json({ ok: true }); }

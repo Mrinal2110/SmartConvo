@@ -1,10 +1,17 @@
-import { LOGO_PATHS, LOGO_VIEWBOX } from "./logoPaths";
+import { useSyncExternalStore } from "react";
+import { brand, watchBrand } from "../lib/brand";
+import type { Brand } from "../lib/types";
 
-/** The dore logo in the text colour, the same drawing as in the app. */
+/** The name and the logo of today. A change on the page Name and logo shows at once. */
+export const useBrand = () => useSyncExternalStore(watchBrand, brand);
+
+/** The logo alone, in the text colour. */
+export const Mark = ({ b, className }: { b: Brand; className?: string }) => (
+  <svg className={className} viewBox={b.view} aria-hidden><path d={b.path} fillRule="evenodd" /></svg>
+);
+
+/** The logo with the name beside it. */
 export function Logo({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox={LOGO_VIEWBOX} role="img" aria-label="dore">
-      {LOGO_PATHS.map((d) => <path key={d} d={d} fillRule="evenodd" />)}
-    </svg>
-  );
+  const b = useBrand();
+  return <span className={`lk ${className ?? ""}`}><Mark b={b} /><b>{b.name}</b></span>;
 }

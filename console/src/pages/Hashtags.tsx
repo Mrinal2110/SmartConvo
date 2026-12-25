@@ -5,6 +5,7 @@ import { Empty, Find, Head, Loaded, Pager, Seg, useDesk, useSettled } from "../c
 import { get, put, qs } from "../lib/api";
 import { ago, hashtag, num, plural } from "../lib/format";
 import { COMMUNITY_KINDS, type Hashtag, type HashtagGroup, type Word } from "../lib/types";
+import { app } from "../lib/brand";
 
 type Show = "all" | "pinned" | "hidden" | "words";
 const PAGE = 25, ROWS = 10;
@@ -67,7 +68,7 @@ function Words({ find }: { find: string }) {
   const at = Math.min(page, Math.max(0, Math.ceil(items.length / ROWS) - 1)), here = items.slice(at * ROWS, at * ROWS + ROWS);
   const save = (w: Word, body: { group?: string; state?: "open" | "ignored" }) => put(`/hashtags/backlog/${encodeURIComponent(w.id)}`, body);
   const add = (w: Word) => ask({
-    title: `Add ${hashtag(w.tag)} to the list`, yes: "Add", body: "dore can then pick it for new posts, and people see it while a live post has it.",
+    title: `Add ${hashtag(w.tag)} to the list`, yes: "Add", body: `${app()} can then pick it for new posts, and people see it while a live post has it.`,
     extra: <label className="lb">Group<select className="f" name="group" required>{list.data?.groups.map((g) => <option key={g.name}>{g.name}</option>)}</select></label>,
     run: async ({ fields }) => { await act(() => save(w, { group: String(fields.get("group")) }), `Added ${hashtag(w.tag)}`, () => save(w, { state: "open" })); },
   });
@@ -75,7 +76,7 @@ function Words({ find }: { find: string }) {
   return (
     <>
       <div className="bulk"><Seg label="Which words" value={show} onChange={setShow} options={[["open", "To decide"], ["ignored", "Ignored"]]} />
-        <span className="meta">Words that are not in the list yet. dore never picks them by itself.</span></div>
+        <span className="meta">Words that are not in the list yet. {app()} never picks them by itself.</span></div>
       <Loaded q={words}>{here.length ? <ul className="its">{here.map((w) => (
         <li key={w.id} className="it nochk5"><Hash className="i" aria-hidden />
           <div className="o"><span><b>{hashtag(w.tag)}</b></span><em>{said(w)}</em></div><span className="ago">{ago(w.last)}</span>

@@ -10,6 +10,7 @@ import { holding, repick, same } from "../lib/tags";
 import { joined, type Loose, type Pin, pasted, posted, shown, skipped } from "../lib/pin";
 import { type Brought, gather, pack } from "../lib/supplies";
 import { COMMUNITY_KINDS, type HashtagGroup, type Official, type OfficialCommunity, type OfficialPost } from "../lib/types";
+import { app } from "../lib/brand";
 
 type Kind = "article" | "file" | "code";
 const KINDS: [Kind, string, string, LucideIcon][] = [
@@ -70,7 +71,7 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
   const takeFile = (f: File | undefined) => {
     if (!f) return;
     const end = f.name.split(".").pop()!.toLowerCase();
-    if (!MIME[end]) return say(/^(html?|jsx?|tsx?|mjs|css|py|zip)$/.test(end) ? "That is code. Choose Code pin above for it." : "dore takes PDF, Word, slides, text and picture files here.");
+    if (!MIME[end]) return say(/^(html?|jsx?|tsx?|mjs|css|py|zip)$/.test(end) ? "That is code. Choose Code pin above for it." : `${app()} takes PDF, Word, slides, text and picture files here.`);
     if (f.size > MAX) return say("Files can be up to 25 MB.");
     set({ file: f, title: w.title || f.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ") });
   };
@@ -97,7 +98,7 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
     if (ok) setW(() => ({ ...NOTHING, kind: w.kind, as }));
   };
   const create = () => ask({
-    title: "New dore page", yes: "Create", body: "It has the tick from the start and comes first in Discover.",
+    title: `New ${app()} page`, yes: "Create", body: "It has the tick from the start and comes first in Discover.",
     extra: <>
       <label className="lb">Name<input className="f" name="name" required minLength={2} maxLength={80} /></label>
       <label className="lb">Username<input className="f" name="handle" required maxLength={31} pattern="[a-z0-9_]+" title="Small letters, numbers and _" /></label>
@@ -110,11 +111,11 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
       say(`Created ${String(fields.get("name"))}`);
     },
   });
-  const handle = as === ME ? me?.username || "you" : own.find((c) => c.id === as)?.handle ?? "dore";
+  const handle = as === ME ? me?.username || "you" : own.find((c) => c.id === as)?.handle ?? app();
   const [, kindName, , Icon] = KINDS.find(([k]) => k === w.kind)!;
   return (
     <>
-      <Head title="Post" sub="As dore, or as yourself. It has the tick from the start and follows the same rules as everyone’s posts." />
+      <Head title="Post" sub={`As ${app()}, or as yourself. It has the tick from the start and follows the same rules as everyone’s posts.`} />
       <Loaded q={q}>
         <form className="comp" onSubmit={submit} onDragOver={(e) => { if (carries(e)) { e.preventDefault(); setOver(true); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }} onDrop={(e) => carries(e) && void drop(e)}>
           <div className="fields">
@@ -130,8 +131,8 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
             <Tags w={w} setW={setW} />
             <div className="asrow"><label htmlFor="post-as">Post as</label><select className="f" id="post-as" value={as} onChange={(e) => set({ as: e.target.value })}>
               {own.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}{me && <option value={ME}>{me.name || (me.username ? `@${me.username}` : "Me")}, admin</option>}</select>
-              <button type="button" className="b" onClick={create}>New dore page</button></div>
-            {as === ME && me && !me.username && <p className="meta">Open dore on your phone once and choose a username. Then you can post as yourself here.</p>}
+              <button type="button" className="b" onClick={create}>New {app()} page</button></div>
+            {as === ME && me && !me.username && <p className="meta">Open {app()} on your phone once and choose a username. Then you can post as yourself here.</p>}
             <div className="wbar" style={{ margin: 0 }}><label style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 40 }}><input type="checkbox" className="check" checked={w.tell} onChange={(e) => set({ tell: e.target.checked })} />Tell subscribers</label>
               <span className="sp" /><span className="meta">{need.length > 0 && `Still needs ${need.join(", ")}`}</span><button className="b k" id="c-go" disabled={!!need.length || busy}>{busy ? "Posting" : "Post"}</button></div>
           </div>

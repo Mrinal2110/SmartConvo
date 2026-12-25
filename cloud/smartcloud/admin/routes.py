@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..auth import RateLimiter, limiter, require_app
-from ..communities import access, audit, backend, config, rules, tagstore
+from ..communities import access, audit, backend, brand, config, rules, tagstore
 from ..communities import ticks as tick_store
 from ..communities.api import ID, KIND_PATTERN, MAX_FILES, ModerateIn, apply_moderation, all_paths
 from ..communities.usage import GA4_ID, GA4_PLATFORMS, GA4_SECRET, PLATFORMS, RETENTION_DAYS
@@ -60,7 +60,7 @@ def _cursor(q, col: str, cursor: str | None):
 
 @router.get("/me")
 def me(s: Staff = Depends(any_staff)) -> dict:
-    return {"uid": s.uid, "email": s.email, "name": s.name, "role": s.role}
+    return {"uid": s.uid, "email": s.email, "name": s.name, "role": s.role, "brand": brand.now()}
 
 
 # ------------------------------------------------------------------ analytics
@@ -546,7 +546,7 @@ def set_role(uid: str, role: str | None) -> None:
 def grant(body: GrantIn, s: Staff = Depends(admin_fresh)) -> dict:
     rec = users.find(body.email.strip())
     if rec is None:
-        raise HTTPException(404, "this person needs to sign in to DoRe with Google once first")
+        raise HTTPException(404, "this person needs to sign in to the app with Google once first")
     if rec.uid == s.uid:
         raise HTTPException(409, "you can't change your own role")
     if "google.com" not in {p.provider_id for p in rec.provider_data} and "google.com" in _providers():
@@ -574,7 +574,7 @@ def _keep_one_admin(db, leaving_uid: str) -> None:
     admins = [d.id for d in db.collection("staff").where(filter=fs.FieldFilter("role", "==", "admin"))
               .where(filter=fs.FieldFilter("active", "==", True)).limit(10).stream()]
     if [a for a in admins if a != leaving_uid] == []:
-        raise HTTPException(409, "DoRe needs at least one admin")
+        raise HTTPException(409, "there has to be at least one admin")
 
 
 @router.delete("/staff/{uid}")
@@ -603,6 +603,7 @@ def get_settings(s: Staff = Depends(any_staff)) -> dict:
     return {"moderation": config.get("moderation"), "switches": config.get("switches"), "home": config.get("home"),
             "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat"),
             "access": config.get("access"), "legal": config.get("legal"),
+            "brand": config.get("brand"),
             "bounds": config.BOUNDS, "editable": s.admin,
             "info": {"usage_retention_days": RETENTION_DAYS, "audit_retention_days": audit.RETENTION_DAYS,
                      "removed_hold_days": 30, "ga4_forwarding": bool(GA4_ID and GA4_SECRET),
@@ -620,6 +621,7 @@ class SettingsIn(BaseModel):
     chat: dict | None = None
     access: dict | None = None
     legal: dict | None = None
+    brand: dict | None = None
     reason: str = Field(default="", max_length=300)
 
 
@@ -627,14 +629,14 @@ class SettingsIn(BaseModel):
 def put_settings(body: SettingsIn, s: Staff = Depends(admin_only)) -> dict:
     db = backend.get().db
     changed = {}
-    for name in ("moderation", "switches", "home", "motion", "files", "chat", "access", "legal"):
+    for name in ("moderation", "switches", "home", "motion", "files", "chat", "access", "legal", "brand"):
         value = getattr(body, name)
         if value is None:
             continue
         config.invalidate()
         before = config.get(name, db)
         try:
-            after = config.validate(name, value)
+            after = brand.change(before, value) if name == "brand" else config.validate(name, value)
         except ValueError as e:
             raise HTTPException(422, str(e))
         if after != before:

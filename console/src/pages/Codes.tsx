@@ -7,6 +7,7 @@ import { Empty, Head, Loaded } from "../components/ui";
 import { get } from "../lib/api";
 import { num } from "../lib/format";
 import type { Installs } from "../lib/types";
+import { app } from "../lib/brand";
 
 const PLACES = 5;
 
@@ -15,7 +16,7 @@ export function Codes() {
   const d = q.data;
   return (
     <>
-      <Head title="QR code" sub="One code to install dore. People can pass it on, and you can see here how far it goes." />
+      <Head title="QR code" sub={`One code to install ${app()}. People can pass it on, and you can see here how far it goes.`} />
       <Loaded q={q}>{d && <>
         <CodeCard code={d.code} />
         <Places rows={d.places} />
@@ -35,11 +36,11 @@ function CodeCard({ code }: { code: Installs["code"] }) {
     const g = canvas.getContext("2d")!;
     g.imageSmoothingEnabled = false;
     g.drawImage(img, 0, 0, 1200, 1200);
-    Object.assign(document.createElement("a"), { href: canvas.toDataURL("image/png"), download: "dore-qr-code.png" }).click();
+    Object.assign(document.createElement("a"), { href: canvas.toDataURL("image/png"), download: `${app().replace(/[^A-Za-z0-9]+/g, "-")}-qr-code.png` }).click();
   };
   return (
     <section className="code">
-      {svg ? <img src={src} alt="QR code to install dore" width={148} height={148} /> : <div className="noqr meta">No install link yet</div>}
+      {svg ? <img src={src} alt={`QR code to install ${app()}`} width={148} height={148} /> : <div className="noqr meta">No install link yet</div>}
       <div>
         <p className="count num"><b>{num(code.total)}</b> {code.total === 1 ? "person" : "people"} <span className="meta">{num(code.in_range)} in the last 30 days</span></p>
         <p className="sub">Whoever installs with it gets the whole app: My Space, Home and Community.</p>

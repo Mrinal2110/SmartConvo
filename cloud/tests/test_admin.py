@@ -315,6 +315,25 @@ def test_settings_change_thresholds_and_pause_publishing(w):
     assert w["owner"].c("POST", "/communities", {"handle": "paused_club", "name": "Paused Club"}).status_code == 201
 
 
+def test_the_name_and_logo_change_everywhere_and_go_back(w):
+    from smartcloud.communities import brand, config
+    leaf = {k: brand.DEFAULT[k] for k in ("name", "view", "path")}
+    assert w["mod"].put("/settings", {"brand": {"name": "Other"}}).status_code == 403
+    assert w["boss"].put("/settings", {"brand": {"path": "M0 0<script>"}}).status_code == 422
+    new = {"name": "Other", "view": "0 0 9 9", "path": "M0 0h9v9z"}
+    assert w["boss"].put("/settings", {"brand": new}).status_code == 200
+    try:
+        s = w["mod"].get("/settings").json()["brand"]
+        assert {k: s[k] for k in leaf} == new and {k: s[f"old_{k}"] for k in leaf} == leaf
+        assert w["user"].c("GET", "/app/look").json()["brand"] == new and w["mod"].get("/me").json()["brand"] == new
+        # A stale "before" sent along doesn't count: the server keeps its own.
+        assert w["boss"].put("/settings", {"brand": {**leaf, "old_name": "Never"}}).status_code == 200
+        assert w["mod"].get("/settings").json()["brand"]["old_name"] == "Other"
+    finally:
+        config.invalidate()
+    assert w["user"].c("GET", "/app/look").json()["brand"] == leaf
+
+
 def test_usage_pause_drops_events(w):
     from smartcloud.communities import config
     w["boss"].put("/settings", {"switches": {"usage_paused": True}})

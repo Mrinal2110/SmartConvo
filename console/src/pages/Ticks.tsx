@@ -7,6 +7,7 @@ import { DORE, useModeration, useRoom } from "../lib/desk";
 import { when } from "../lib/format";
 import type { Community, Page, TickRow } from "../lib/types";
 import { Row, useWaiting } from "./Waiting";
+import { app } from "../lib/brand";
 
 export function Ticks() {
   const { admin, open } = useRoom();
@@ -27,13 +28,13 @@ export function Ticks() {
   };
   return (
     <>
-      <Head title="Ticks" sub="Off for everyone at the start, except dore and admins. People apply, you check who they are, and the tick shows only after you approve.">
+      <Head title="Ticks" sub={`Off for everyone at the start, except ${app()} and admins. People apply, you check who they are, and the tick shows only after you approve.`}>
         <Seg label="Show" value={show} onChange={setShow} options={[["asked", `Applied${w.ready ? ` ${asked.length}` : ""}`], ["has", `Has it${count}`]]} />
       </Head>
       {show === "asked" ? <Loaded q={w}>{asked.length ? <><ul className="its">{asked.map((x) => <Row key={x.id} w={x} />)}</ul>
         <p className="meta" style={{ marginTop: 12 }}>{admin ? "Tap a line to see the details they gave when they registered." : "Admins can also see the details people registered with."}</p></> : <Empty>Nobody is asking for the tick.</Empty>}</Loaded>
         : <Loaded q={people}><Loaded q={groups}><ul className="its">
-          {have.filter((c) => c.owner === DORE).map((c) => line(c.id, c.name, c.handle, "dore’s own page. Always on", () => open({ kind: "community", item: c }), null))}
+          {have.filter((c) => c.owner === DORE).map((c) => line(c.id, c.name, c.handle, `${app()}’s own page. Always on`, () => open({ kind: "community", item: c }), null))}
           {people.data?.items.map((p) => line(p.uid, p.name || "No name", p.username, p.admin ? "Admin. Always on" : `A person. ${p.at ? `Given ${when(p.at)}` : "Has the tick"}`, admin ? () => open({ kind: "person", uid: p.uid }) : null, p.admin ? null : () => m.personTick(p, false)))}
           {have.filter((c) => c.owner !== DORE).map((c) => line(c.id, c.name, c.handle, `Community, run by ${c.owner_name || "someone without a name"}`, () => open({ kind: "community", item: c }), () => m.tick(c, false)))}
         </ul>{groups.hasNextPage && <div className="more"><button className="b" onClick={() => groups.fetchNextPage()}>Show more</button></div>}</Loaded></Loaded>}

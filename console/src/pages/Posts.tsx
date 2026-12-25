@@ -8,6 +8,7 @@ import { DORE, reasonText, useModeration, useRoom } from "../lib/desk";
 import { bytes, fileType, num, when } from "../lib/format";
 import type { Page, Publication } from "../lib/types";
 import { stateName } from "./Communities";
+import { app } from "../lib/brand";
 
 const SIZE = 10;
 type Show = "" | "ready" | "waiting" | "hidden" | "removed";
@@ -54,7 +55,7 @@ export function PostDrawer({ p, onClose }: { p: Publication; onClose: () => void
   const { admin, open } = useRoom();
   const m = useModeration();
   const ours = p.author === DORE;
-  const author = ours ? "dore" : p.author_name || p.author || "–";
+  const author = ours ? app() : p.author_name || p.author || "–";
   const gone = !!p.purged_at;
   return (
     <Drawer title={p.title || "No title"} sub={`${fileType(p.kind, p.mime)}${p.size ? ` · ${bytes(p.size_all ?? p.size)}` : ""} · ${stateName(p.status)}`} onClose={onClose}>

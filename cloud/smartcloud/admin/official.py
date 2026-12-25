@@ -22,7 +22,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from ..auth import MAX_FILE_BODY
-from ..communities import audit, backend, ownpage, pdfread, rules, tagstore, ticks
+from ..communities import audit, backend, brand, ownpage, pdfread, rules, tagstore, ticks
 from ..communities import hashtags as tagrules
 from ..communities.api import (KIND_PATTERN, MAX_FILES, Caller, CommunityIn, FileIn, PublicationIn, community_out,
                                create_community, create_publication, publication_out, publish, put_supplies, upload_content)
@@ -185,7 +185,7 @@ def _suggest(data: bytes, mime: str, kind: str, title: str, description: str) ->
         text = (rules.said_in_code(data.decode("utf-8", "ignore"), rules.MIME[mime]) if mime in tagrules.CODE_MIME
                 else "\n".join(str(b.get("text", "")) for b in rules.extract_blocks(data, mime, lines=True)) if data else "")
     except pdfread.Busy:
-        raise HTTPException(503, "dore is busy reading other files, try again in a minute")
+        raise HTTPException(503, f"{brand.name()} is busy reading other files, try again in a minute")
     except Exception:  # noqa: BLE001 - damaged, or locked with a password: the title still says something
         text = ""
     db = backend.get().db

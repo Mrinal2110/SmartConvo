@@ -7,6 +7,7 @@ import { BY_KEY, type Control, GROUPS, LIMIT_WHO, LIMITS, range, read, sections,
 import { num, plural } from "../lib/format";
 import { FIRST_ICONS, POST_ICONS } from "../lib/postIcons";
 import type { Settings } from "../lib/types";
+import { app } from "../lib/brand";
 
 /** Changes made here but not published yet, by setting key. Kept while staff move between pages. */
 export type Draft = Record<string, Value>;
@@ -31,7 +32,7 @@ export function Controls({ draft, setDraft, start }: Props & { start: string }) 
   const folded = known.filter((c) => c.fine);
   return (
     <>
-      <Head title="App controls" sub="The same for everyone. Nothing reaches a phone until you publish, and phones pick it up the next time dore opens." />
+      <Head title="App controls" sub={`The same for everyone. Nothing reaches a phone until you publish, and phones pick it up the next time ${app()} opens.`} />
       <Loaded q={q}>{s && (
         <div className="ctl">
           <nav aria-label="Groups">{GROUPS.map((g) => {

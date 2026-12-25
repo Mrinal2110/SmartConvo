@@ -7,6 +7,7 @@ import { useRoom } from "../lib/desk";
 import { big, num } from "../lib/format";
 import type { Settings } from "../lib/types";
 import { useSettings } from "./Controls";
+import { app } from "../lib/brand";
 
 const PROJECT = "dore-2b071";
 const COMMAND = `gcloud services enable monitoring.googleapis.com --project ${PROJECT} && gcloud projects add-iam-policy-binding ${PROJECT} --member serviceAccount:dore-admin@${PROJECT}.iam.gserviceaccount.com --role roles/monitoring.viewer --condition None`;
@@ -16,7 +17,7 @@ function Connect() {
   return (
     <div className="todo">
       <h3>Google’s counts aren’t connected yet</h3>
-      <p className="sub">Until then only files and people can be counted, and nothing here is a guess. To connect: <a className="link" href={`https://shell.cloud.google.com/?project=${PROJECT}&show=terminal`} target="_blank" rel="noopener noreferrer">open Google’s Cloud Shell</a> with the account that owns dore, paste this line and press Enter. It only lets the panel read counts.</p>
+      <p className="sub">Until then only files and people can be counted, and nothing here is a guess. To connect: <a className="link" href={`https://shell.cloud.google.com/?project=${PROJECT}&show=terminal`} target="_blank" rel="noopener noreferrer">open Google’s Cloud Shell</a> with the account that owns {app()}, paste this line and press Enter. It only lets the panel read counts.</p>
       <code>{COMMAND}</code>
     </div>
   );
@@ -29,7 +30,7 @@ export function Caps() {
   const L = q.data?.rows ?? [], known = L.filter((r) => r.full !== null), top = known[0];
   return (
     <>
-      <Head title="Caps" sub={own ? "Limits dore puts on itself. People can’t go past them." : "How full each free amount from Google is. Passing one doesn’t stop dore. Google starts charging for the extra."}>
+      <Head title="Caps" sub={own ? `Limits ${app()} puts on itself. People can’t go past them.` : `How full each free amount from Google is. Passing one doesn’t stop ${app()}. Google starts charging for the extra.`}>
         <Seg label="Which caps" value={own ? "own" : "google"} onChange={(v) => setOwn(v === "own")} options={[["google", "Google’s free amounts"], ["own", "Limits you set"]]} />
       </Head>
       {own ? <Loaded q={s}>{s.data && <Own s={s.data} />}</Loaded> : <Loaded q={q}>{q.data && <>
@@ -67,7 +68,7 @@ export function CapDrawer({ c, onClose }: { c: CapRow; onClose: () => void }) {
     <Drawer title={c.name} sub={c.what} onClose={onClose}>
       <div className="cap" style={{ display: "block", border: 0, padding: 0, minHeight: 0 }}><div className="u num"><span>{c.used === null ? "Not counted yet" : `${c.show(c.used)} used`}</span><span>{c.show(c.cap)} free {c.per}</span></div><Meter full={c.full ?? 0} /></div>
       <KV rows={[!!c.when && ["At this pace", c.when === "Full" ? "It is full" : c.when], ["After that", c.then], ["To buy", "Nothing. Google adds the extra to the monthly bill by itself."],
-        ["Counted", c.key === "mau" || c.key === "store" ? "By dore" : "By Google"]]} />
+        ["Counted", c.key === "mau" || c.key === "store" ? `By ${app()}` : "By Google"]]} />
       <div><h3 style={{ marginBottom: 8 }}>To make it last longer</h3><ul className="steps" style={{ listStyle: "disc" }}>{c.tips.map((t) => <li key={t}>{t}</li>)}</ul></div>
       <p><a className="link" href={c.url} target="_blank" rel="noopener noreferrer">Google’s price page</a></p>
     </Drawer>
@@ -88,7 +89,7 @@ export function Crowd() {
       <Head title="If more people come" sub="Move the first slider to see which cap fills first and what a month would cost." />
       <div className="crowd">
         <div>
-          {slide("people", "People using dore each day", 100, 500, Math.round(Math.log10(g.people) * 100), num(g.people), (v) => { const n = 10 ** (v / 100), step = 10 ** Math.max(0, Math.floor(v / 100) - 1); return Math.round(n / step) * step; })}
+          {slide("people", `People using ${app()} each day`, 100, 500, Math.round(Math.log10(g.people) * 100), num(g.people), (v) => { const n = 10 ** (v / 100), step = 10 ** Math.max(0, Math.floor(v / 100) - 1); return Math.round(n / step) * step; })}
           <div className="pre">{[100, 1000, 10000, 100000].map((n) => <button key={n} onClick={() => setG({ ...g, people: n })}>{n.toLocaleString("en-IN")}</button>)}</div>
           {slide("opens", "Files each one opens", 1, 40, g.opens, num(g.opens), (v) => v)}
           {slide("mb", "Size of a file", 1, 25, g.mb, `${g.mb} MB`, (v) => v)}

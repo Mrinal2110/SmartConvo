@@ -10,6 +10,7 @@ import { ago, big, bytes, plural } from "../lib/format";
 import type { Alarm, Community, Page, ReportItem, TickRow, WaitingFile } from "../lib/types";
 import { useSettings } from "./Controls";
 import { tried } from "./Safety";
+import { app } from "../lib/brand";
 
 export const useReports = () => useQuery({ queryKey: ["reports"], queryFn: () => get<{ items: ReportItem[] }>("/reports"), refetchInterval: 60_000 });
 export const useWaitingFiles = () => useQuery({ queryKey: ["waiting-files"], queryFn: () => get<{ items: WaitingFile[] }>("/waiting-files"), refetchInterval: 60_000 });
@@ -31,7 +32,7 @@ export type Item = Thing & {
 };
 const KINDS: Record<Kind, [string, LucideIcon]> = { alarm: ["Alarms", TriangleAlert], file: ["Files to check", FileText], report: ["Reports", Flag], tick: ["Tick requests", BadgeCheck] };
 const ORDER: Kind[] = ["alarm", "file", "report", "tick"];
-const NAMES: Record<string, string> = { alarm: "Break-out alarm", file: "dore can’t open it", tick: "Applied for the tick", copyright: "Copied work" };
+const NAMES: Record<string, string> = { alarm: "Break-out alarm", file: `${app()} can’t open it`, tick: "Applied for the tick", copyright: "Copied work" };
 const reasonName = (r: string) => NAMES[r] ?? reasonLabel(r);
 const SAID: Record<string, string> = { copyright: "copied work", impersonation: "someone else’s identity", spam: "spam", abuse: "abuse or hate", privacy: "private information", other: "something else" };
 const people = (n: number) => plural(n, "person", "people");
@@ -47,13 +48,13 @@ function report(r: ReportItem): Item {
   };
 }
 const file = (f: WaitingFile): Item => ({
-  kind: "file", x: f, id: `file:${f.id}`, reason: "file", at: f.since, did: `wants to post “${f.title || "No title"}”. ${f.reason === "cant_open" ? "It is damaged, or locked with a password" : "dore doesn’t know this type"}`,
+  kind: "file", x: f, id: `file:${f.id}`, reason: "file", at: f.since, did: `wants to post “${f.title || "No title"}”. ${f.reason === "cant_open" ? "It is damaged, or locked with a password" : `${app()} doesn’t know this type`}`,
   by: { key: f.author_uid ?? f.author, name: f.author_name || f.author, username: f.author_username ?? "", strikes: f.author_strikes, uid: f.author_uid },
 });
 const alarm = (a: Alarm): Item => ({
   kind: "alarm", x: a, id: `alarm:${a.id}`, reason: "alarm", at: a.last_at, hidden: a.hidden,
   did: `${a.publication_id ? `posted “${a.title || "No title"}”` : "has a file not posted yet"}. Its code ${tried(a).replace("Tried", "tried")}`,
-  by: { key: a.poster_uid ?? "dore", name: a.poster_name || "dore", username: a.poster_username ?? "", strikes: a.poster_strikes, uid: a.poster_uid },
+  by: { key: a.poster_uid ?? app(), name: a.poster_name || app(), username: a.poster_username ?? "", strikes: a.poster_strikes, uid: a.poster_uid },
 });
 export const personTick = (t: TickRow): Item => ({
   kind: "tick", x: t, id: `tick:${t.uid}`, reason: "tick", at: t.at ?? "", did: `applied for the tick. “${t.say}”${t.proof ? ` ${t.proof}` : ""}`,

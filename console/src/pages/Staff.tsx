@@ -5,6 +5,7 @@ import { del, get, post } from "../lib/api";
 import { useRoom } from "../lib/desk";
 import { when } from "../lib/format";
 import type { Role, StaffRow } from "../lib/types";
+import { app } from "../lib/brand";
 
 export function Staff() {
   const { me } = useRoom();
@@ -44,7 +45,7 @@ export function Staff() {
           <button className="b k" disabled={busy}>{busy ? "Working" : "Add"}</button>
         </form>
         {!!err && <Problem error={err} />}
-        <p className="meta" style={{ marginTop: 10 }}>They must have signed in to dore once. Google asks you to sign in again first.</p>
+        <p className="meta" style={{ marginTop: 10 }}>They must have signed in to {app()} once. Google asks you to sign in again first.</p>
       </section>
     </>
   );

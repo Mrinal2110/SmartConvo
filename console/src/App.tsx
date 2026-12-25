@@ -2,7 +2,7 @@ import { ChartColumn, FileText, Gauge, History, Inbox, type LucideIcon, Menu, Pl
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { User } from "firebase/auth";
 import { Component, useCallback, useEffect, useMemo, useState } from "react";
-import { Logo } from "./components/Logo";
+import { Logo, useBrand } from "./components/Logo";
 import { DeskProvider, Problem, TabsContext, Wait } from "./components/ui";
 import { ApiError, get } from "./lib/api";
 import { type Opened, RoomContext } from "./lib/desk";
@@ -10,6 +10,7 @@ import { signIn, signOut, watch } from "./lib/firebase";
 import { type Look, savedLook, setLook } from "./lib/theme";
 import type { Me } from "./lib/types";
 import { CapDrawer, Caps, Crowd, Speed } from "./pages/Capacity";
+import { type BrandDraft, BrandPage } from "./pages/Brand";
 import { Codes } from "./pages/Codes";
 import { Communities, CommunityDrawer } from "./pages/Communities";
 import { Controls, type Draft, Slip } from "./pages/Controls";
@@ -26,6 +27,7 @@ import { Staff } from "./pages/Staff";
 import { Switches } from "./pages/Switches";
 import { Ticks } from "./pages/Ticks";
 import { useWaiting, Waiting } from "./pages/Waiting";
+import { app, setBrand } from "./lib/brand";
 
 const DEMO = import.meta.env.DEV && import.meta.env.VITE_DEMO === "1";
 
@@ -39,7 +41,7 @@ const MENU: Section[] = [
   { name: "Content", icon: FileText, pages: [{ id: "posts", name: "Posts" }, { id: "communities", name: "Communities" }, { id: "hashtags", name: "Hashtags" }, { id: "ticks", name: "Ticks" }] },
   { name: "Capacity", icon: Gauge, pages: [{ id: "caps", name: "Caps", admin: true }, { id: "crowd", name: "If more people come", admin: true }, { id: "speed", name: "Speed", admin: true }] },
   { name: "Numbers", icon: ChartColumn, pages: [{ id: "numbers", name: "People" }, { id: "doing", name: "What they do" }, { id: "space", name: "My Space" }] },
-  { name: "App", icon: SlidersHorizontal, pages: [{ id: "controls", name: "App controls", admin: true }, { id: "switches", name: "Switches", admin: true }, { id: "policies", name: "Policies", admin: true }] },
+  { name: "App", icon: SlidersHorizontal, pages: [{ id: "controls", name: "App controls", admin: true }, { id: "switches", name: "Switches", admin: true }, { id: "brand", name: "Name and logo", admin: true }, { id: "policies", name: "Policies", admin: true }] },
   { name: "Records", icon: History, pages: [{ id: "record", name: "Record" }, { id: "staff", name: "Staff", admin: true }] },
 ];
 /** Addresses from before the menu changed. */
@@ -82,7 +84,7 @@ function SignIn() {
   };
   return (
     <Door>
-      <p className="sub">For dore staff. Use the Google account an admin added.</p>
+      <p className="sub">For {app()} staff. Use the Google account an admin added.</p>
       {!!err && <Problem error={err} />}
       <button className="b k" disabled={busy} onClick={go}>{busy ? "Waiting for Google" : "Sign in with Google"}</button>
       <p className="meta">Closing this tab signs you out.</p>
@@ -92,12 +94,14 @@ function SignIn() {
 
 function SignedIn() {
   const me = useQuery({ queryKey: ["me"], queryFn: () => get<Me>("/me"), retry: false });
+  const named = me.data?.brand;
+  useEffect(() => { if (named) setBrand(named); }, [named]);
   if (me.isLoading) return <Door><Wait>Checking your role</Wait></Door>;
   if (!me.data) {
     const notStaff = me.error instanceof ApiError && me.error.status === 403;
     return (
       <Door>
-        <Problem error={notStaff ? new Error("This Google account isn’t dore staff. Ask an admin to add you, then sign in again.") : me.error} retry={notStaff ? undefined : () => me.refetch()} />
+        <Problem error={notStaff ? new Error(`This Google account isn’t ${app()} staff. Ask an admin to add you, then sign in again.`) : me.error} retry={notStaff ? undefined : () => me.refetch()} />
         <button className="b" onClick={() => signOut()}>Use another account</button>
       </Door>
     );
@@ -139,6 +143,7 @@ class PageGuard extends Component<{ children: React.ReactNode }, { error: unknow
 
 function Shell({ me, admin }: { me: Me; admin: boolean }) {
   const at = useAddress();
+  const { name: called } = useBrand();
   const menuFor = useMemo(() => MENU.map((s) => ({ ...s, pages: s.pages.filter((p) => admin || !p.admin) })).filter((s) => s.pages.length), [admin]);
   const section = menuFor.find((s) => s.pages.some((p) => p.id === at.id)) ?? menuFor.find((s) => s.name === "Waiting")!;
   const page = section.pages.find((p) => p.id === at.id) ?? section.pages[0]!;
@@ -146,13 +151,14 @@ function Shell({ me, admin }: { me: Me; admin: boolean }) {
   const [look, pickLook] = useState<Look>(savedLook);
   const [draft, setDraft] = useState<Draft>({});
   const [policy, setPolicy] = useState<PolicyDraft>({});
+  const [brand, setBrandDraft] = useState<BrandDraft>({});
   const [writing, setWriting] = useState<Writing>(NOTHING);
   const [picked, setPicked] = useState<string[]>([]);
   const things = useWaiting().items, waiting = things.length;
   const changes = Object.keys(draft).length;
   const count: globalThis.Record<string, number> = { waiting, ticks: things.filter((w) => w.kind === "tick").length, controls: changes };
-  const unsaved = changes > 0 || !!(writing.text || writing.code || writing.file || writing.given) || Object.values(policy).some((v) => v !== undefined);
-  useEffect(() => { document.title = `${page.name} · dore admin panel`; }, [page.name]);
+  const unsaved = changes > 0 || !!(writing.text || writing.code || writing.file || writing.given) || Object.values(policy).some((v) => v !== undefined) || Object.keys(brand).length > 0;
+  useEffect(() => { document.title = `${page.name} · ${app()} admin panel`; }, [page.name, called]);
   useEffect(() => {
     setMenu(false);
     setPicked([]);
@@ -205,6 +211,7 @@ function Shell({ me, admin }: { me: Me; admin: boolean }) {
           {page.id === "space" && <Space />}
           {page.id === "controls" && <Controls draft={draft} setDraft={setDraft} start={at.query.get("group") ?? ""} />}
           {page.id === "switches" && <Switches />}
+          {page.id === "brand" && <BrandPage draft={brand} setDraft={setBrandDraft} />}
           {page.id === "policies" && <Policies draft={policy} setDraft={setPolicy} />}
           {page.id === "record" && <Record />}
           {page.id === "staff" && <Staff />}

@@ -72,7 +72,7 @@ def test_a_person_has_a_page_once_they_posted(crowd):  # noqa: F811
     p = db.collection("publications").document(pid).get().to_dict()
     at = p["community_handle"]
     page = web.get(f"/u/{at}", headers=ANDROID)
-    assert page.status_code == 200 and f"@{at}" in page.text and "on dore" in page.text
+    assert page.status_code == 200 and f"@{at}" in page.text and "on folenzo" in page.text
     assert f"intent://person/{at}#Intent;scheme=dore;" in page.text and page.headers["x-robots-tag"] == "noindex"
     assert p["community_name"] not in page.text and ravi.uid not in page.text and "@example" not in page.text  # the @username alone
     assert "isn't on this device" in web.get(f"/u/{at}?app=none").text

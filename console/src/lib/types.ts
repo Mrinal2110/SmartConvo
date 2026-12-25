@@ -1,5 +1,5 @@
 export type Role = "admin" | "moderator";
-export type Me = { uid: string; email: string; name: string; role: Role };
+export type Me = { uid: string; email: string; name: string; role: Role; brand?: Brand };
 export type Platform = "android" | "ios" | "windows";
 
 export type Overview = {
@@ -173,6 +173,8 @@ export type Files = {
 /** 22 Dec: chat with a file. */
 export type Chat = { text_sp: number; spotlight: boolean; source_line: boolean };
 
+/** view: the size of the drawing (an SVG viewBox). path: its outline, one colour. */
+export type Brand = { name: string; view: string; path: string };
 export type Settings = {
   moderation: {
     auto_hide_reports: number; new_account_days: number; strict_after_strikes: number; communities_total: number;
@@ -187,6 +189,8 @@ export type Settings = {
   access: { preview_posts: number };
   /** Read before signing in and in Settings. A line starting with "# " is a heading. */
   legal: { privacy: string; terms: string };
+  /** old_: the ones before, for Go back. */
+  brand: Brand & { old_name: string; old_view: string; old_path: string };
   bounds: Record<string, [number, number]>;
   editable: boolean;
   info: {

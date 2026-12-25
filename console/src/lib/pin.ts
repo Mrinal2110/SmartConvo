@@ -1,3 +1,4 @@
+import { app } from "./brand";
 // The one code box, as in the app (communities/CodeBox.kt and OwnFiles.kt): code pasted, files or a folder. Nobody is
 // asked what kind of code it is or which file opens first. Nothing is run here; Preview runs it in a sealed frame.
 
@@ -7,12 +8,12 @@ export type Pin =
   | { kind: "web" | "py"; name: string; page: string; own: Loose[]; count: number }
   | { kind: "no"; why: string; count: number };
 
-const SERVER = "This code needs its own server to run, and dore doesn’t have one for it. Web pages, games and apps that run in a browser work here.";
+const SERVER = `This code needs its own server to run, and ${app()} doesn’t have one for it. Web pages, games and apps that run in a browser work here.`;
 const UNBUILT = "This is an unfinished project. Build it first, then add its “dist” or “build” folder.";
 const PART = "This is one part of a bigger project, so it can’t run alone. Add the finished web page instead.";
 const BIG = "This folder is too big. All its files together can be up to 300 files and 18 MB.";
-const NOTHING = "There is no code here that dore can run. It runs web pages, JavaScript, React and Python.";
-const PYTHONS = "Several Python files can’t work together in dore yet. Put the code in one file.";
+const NOTHING = `There is no code here that ${app()} can run. It runs web pages, JavaScript, React and Python.`;
+const PYTHONS = `Several Python files can’t work together in ${app()} yet. Put the code in one file.`;
 const ZIP = "Open the zip on your computer first, then add the folder that was in it.";
 export const MOST_FILES = 300, MOST_BYTES = 18 * 1024 * 1024;
 

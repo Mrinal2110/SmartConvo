@@ -14,7 +14,7 @@ from . import pdfread
 
 HANDLE = re.compile(r"^[a-z0-9_]{3,30}$")
 RESERVED = {
-    "admin", "administrator", "dore", "dory", "docre", "smartconvo", "support", "help", "helpdesk", "official",
+    "admin", "administrator", "folenzo", "dore", "dory", "docre", "smartconvo", "support", "help", "helpdesk", "official",
     "moderator", "mod", "mods", "root", "system", "api", "www", "team", "security", "verified", "null",
     "undefined", "about", "settings", "me", "feed", "search", "login", "signup", "privacy", "terms",
     "grievance", "legal", "abuse", "report", "staff", "google", "firebase", "android",
@@ -55,13 +55,20 @@ def clean_handle(raw: str) -> str:
     return raw.strip().lstrip("@").lower()
 
 
+def _ours(handle: str) -> bool:
+    """Starts with the app's name of today (brand.py): nobody else may look like the app. Earlier names stay shut above."""
+    from . import config
+    name = re.sub(r"[^a-z0-9]", "", config.last("brand")["name"].lower())
+    return len(name) >= 3 and handle.replace("_", "").startswith(name)
+
+
 def handle_problem(handle: str, official: bool = False) -> str | None:
     """official: dore's own communities, made by staff in the Console, may use the reserved names."""
     if not HANDLE.match(handle):
         return "Handles use 3 to 30 lowercase letters, digits or _."
     if official:
         return None
-    if handle in RESERVED or handle.startswith(("dore", "dory", "docre", "smartconvo")) or any(
+    if handle in RESERVED or handle.startswith(("folenzo", "dore", "dory", "docre", "smartconvo")) or _ours(handle) or any(
             handle.startswith(r) and len(handle) - len(r) <= 2 for r in ("admin", "official", "support")):
         return "This handle is reserved."
     return None
@@ -71,7 +78,7 @@ def handle_from_name(name: str, suffix: str) -> str:
     """A hidden handle for a community made by name only (Bru, 19 Dec: communities show just a name). The name's
     letters and digits joined by _, cut to fit, then "_" and [suffix], so two "Green Valley School"s both work."""
     base = "_".join(re.findall(r"[a-z0-9]+", _fold(name)))[: 30 - len(suffix) - 1].strip("_") or "community"
-    if base in RESERVED or base.startswith(("dore", "dory", "docre", "smartconvo", "admin", "official", "support")):
+    if base in RESERVED or _ours(base) or base.startswith(("folenzo", "dore", "dory", "docre", "smartconvo", "admin", "official", "support")):
         base = "c_" + base[:20]
     return f"{base}_{suffix}"
 

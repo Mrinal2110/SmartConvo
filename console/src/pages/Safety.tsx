@@ -4,8 +4,9 @@ import { Drawer, KV } from "../components/ui";
 import { useModeration, useRoom } from "../lib/desk";
 import { bytes, fileType, plural, when } from "../lib/format";
 import type { Alarm, WaitingFile } from "../lib/types";
+import { app } from "../lib/brand";
 
-const WHY = { cant_open: "Damaged, or locked with a password", unknown_type: "A type dore doesn’t know" } as const;
+const WHY = { cant_open: "Damaged, or locked with a password", unknown_type: `A type ${app()} doesn’t know` } as const;
 
 export function FileDrawer({ f, onClose }: { f: WaitingFile; onClose: () => void }) {
   const { open } = useRoom();
@@ -47,7 +48,7 @@ export function AlarmDrawer({ a, onClose }: { a: Alarm; onClose: () => void }) {
         : "One phone reported this, and one report could be made up. If a second person’s phone reports it, and both accounts are over a week old, the post is hidden and the poster can’t post until you decide."}</p>
       {a.publication_id && a.status !== "removed" && a.status !== "withdrawn" && <File pid={a.publication_id} />}
       <KV rows={[
-        ["Posted by", a.poster_uid ? <button className="link" onClick={() => open({ kind: "person", uid: a.poster_uid! })}>{a.poster_name || a.poster_uid.slice(0, 8)}</button> : "dore"],
+        ["Posted by", a.poster_uid ? <button className="link" onClick={() => open({ kind: "person", uid: a.poster_uid! })}>{a.poster_name || a.poster_uid.slice(0, 8)}</button> : app()],
         ["Strikes", a.poster_strikes],
         ["Seen", seen(a)],
         a.files.some((i) => i > 0) && ["Which file", a.files.map((i) => i + 1).join(", ")],

@@ -5,6 +5,7 @@ import { get, qs } from "../lib/api";
 import { DORE, reasonText, useModeration, useRoom } from "../lib/desk";
 import { num, when } from "../lib/format";
 import { COMMUNITY_KINDS, type Community, type CommunityKind, type Page } from "../lib/types";
+import { app } from "../lib/brand";
 
 type Show = "all" | "asked" | "verified" | "removed";
 const wantsTick = (c: Community) => !c.verified && c.status === "active" && !!c.check?.proof;
@@ -35,7 +36,7 @@ export function Communities({ find }: { find: string }) {
             <tbody>{items.map((c) => (
               <tr key={c.id}>
                 <td><button className="link" onClick={() => open({ kind: "community", item: c })}>{c.name}</button> {c.verified && <Tick />}<br /><span className="meta">@{c.handle}</span></td>
-                <td className="hide">{kindName(c.kind)}</td><td className="hide">{(c.owner === DORE && "dore") || c.owner_name || c.owner || "–"}</td>
+                <td className="hide">{kindName(c.kind)}</td><td className="hide">{(c.owner === DORE && app()) || c.owner_name || c.owner || "–"}</td>
                 <td className="n num hide">{num(c.followers)}</td><td className="n num hide">{num(c.publications)}</td>
                 <td className="n">{wantsTick(c) ? <mark>Wants tick</mark> : stateName(c.status)}</td>
               </tr>
@@ -51,7 +52,7 @@ export function Communities({ find }: { find: string }) {
 export function CommunityDrawer({ c, onClose }: { c: Community; onClose: () => void }) {
   const { admin, open } = useRoom();
   const m = useModeration();
-  const owner = (c.owner === DORE && "dore") || c.owner_name || c.owner || "–";
+  const owner = (c.owner === DORE && app()) || c.owner_name || c.owner || "–";
   return (
     <Drawer title={<>{c.name} {c.verified && <Tick />}</>} sub={`@${c.handle} · ${kindName(c.kind)} · ${stateName(c.status)}`} onClose={onClose}>
       {c.description && <p>{c.description}</p>}
@@ -59,7 +60,7 @@ export function CommunityDrawer({ c, onClose }: { c: Community; onClose: () => v
         <div>
           <h3 style={{ marginBottom: 10 }}>What they said about themselves</h3>
           <KV rows={[["Role", c.check.role || "Not given"], ["Official link", c.check.proof || "Not given"]]} />
-          <p className="meta" style={{ marginTop: 8 }}>Open the link yourself before you give the tick. dore hasn’t checked it.</p>
+          <p className="meta" style={{ marginTop: 8 }}>Open the link yourself before you give the tick. {app()} hasn’t checked it.</p>
         </div>
       )}
       <KV rows={[

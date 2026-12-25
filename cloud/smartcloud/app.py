@@ -60,7 +60,7 @@ if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off 
     def legal_text(name: str) -> dict:
         if name not in legal.TITLES:
             raise HTTPException(404, "no such page")
-        return {"title": legal.TITLES[name], "text": config.get("legal")[name]}
+        return {"title": legal.TITLES[name], "text": legal.words(config.get("legal")[name])}
 
     @app.get("/privacy", response_class=HTMLResponse, dependencies=[Depends(light)])
     @app.get("/terms", response_class=HTMLResponse, dependencies=[Depends(light)])

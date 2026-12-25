@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { get } from "./api";
 import { big } from "./format";
 import type { Capacity, Speed, Used } from "./types";
+import { app } from "./brand";
 
 const GB = 1024 ** 3;
 const FIREBASE = "https://firebase.google.com/pricing", RUN = "https://cloud.google.com/run/pricing", STORAGE = "https://cloud.google.com/storage/pricing", FIRESTORE = "https://cloud.google.com/firestore/pricing";
@@ -40,8 +41,8 @@ export const FREE: Record<FreeKey, Free> = {
     guess: (g) => calls(g) * 0.25, tips: ["Look at the Speed tab first. A slow server also uses more time."] },
   req: { name: "Server calls", what: "Each time a phone asks for something", per: "a month", cap: 2e6, show: big, url: RUN, cost: (x) => x / 1e6 * 0.4, then: "$0.40 for each extra million",
     guess: calls, tips: ["Not worth acting on until there are thousands of people a day."] },
-  mau: { name: "People signed in", what: "Different people who used dore this month", per: "a month", cap: 50_000, show: big, url: FIREBASE, cost: (x) => Math.min(x, 5e4) * 0.0055 + Math.max(0, x - 5e4) * 0.0046, then: "$0.0055 for each extra person",
-    guess: (g) => g.people * 2.5, tips: ["A good problem to have. Decide how dore earns money well before this."] },
+  mau: { name: "People signed in", what: `Different people who used ${app()} this month`, per: "a month", cap: 50_000, show: big, url: FIREBASE, cost: (x) => Math.min(x, 5e4) * 0.0055 + Math.max(0, x - 5e4) * 0.0046, then: "$0.0055 for each extra person",
+    guess: (g) => g.people * 2.5, tips: [`A good problem to have. Decide how ${app()} earns money well before this.`] },
 };
 export const KEYS = Object.keys(FREE) as FreeKey[];
 

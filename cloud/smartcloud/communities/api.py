@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from ..auth import MAX_FILE_BODY, RateLimiter, require_app
-from . import audit, backend, config, pdfread, rules, safety
+from . import audit, backend, brand, config, pdfread, rules, safety
 from . import hashtags as tagrules
 
 log = logging.getLogger("dore.communities")
@@ -832,7 +832,7 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
         raise HTTPException(422, "send a title or the file's name")
     if body.kind == "file":
         if body.mime not in rules.MIME or not body.size or not body.sha256:
-            raise HTTPException(422, f"send mime (one dore knows, or {rules.UNKNOWN}), size and sha256")
+            raise HTTPException(422, f"send mime (a known one, or {rules.UNKNOWN}), size and sha256")
         if body.size > rules.MAX_FILE:
             raise HTTPException(413, "files up to 25 MB")
         for name in (body.file_name, *(f.name for f in body.files)):
@@ -840,7 +840,7 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
                 raise HTTPException(422, f"{rules.clean_name(name)}: programs can't be posted")
         for f in body.files:
             if f.mime not in rules.MIME:
-                raise HTTPException(422, f"{f.name}: send mime as one dore knows, or {rules.UNKNOWN}")
+                raise HTTPException(422, f"{f.name}: send mime as a known one, or {rules.UNKNOWN}")
             if f.size > rules.MAX_FILE:
                 raise HTTPException(413, f"{f.name}: files up to 25 MB")
     elif not (body.text and body.text.strip()):
@@ -1093,7 +1093,7 @@ def publish(pid: str, c: Caller = Depends(full_account), body: PublishIn | None 
         try:
             blocks = rules.extract_blocks(data, p["mime"])
         except pdfread.Busy:
-            raise HTTPException(503, "dore is busy reading other files, try again in a minute")
+            raise HTTPException(503, f"{brand.name()} is busy reading other files, try again in a minute")
         except Exception:  # noqa: BLE001 - damaged, or locked with a password
             blocks = []
             unread.append("f0")
@@ -1114,7 +1114,7 @@ def publish(pid: str, c: Caller = Depends(full_account), body: PublishIn | None 
             try:
                 found = rules.extract_blocks(fdata, f["mime"])
             except pdfread.Busy:
-                raise HTTPException(503, "dore is busy reading other files, try again in a minute")
+                raise HTTPException(503, f"{brand.name()} is busy reading other files, try again in a minute")
             except Exception:  # noqa: BLE001 - damaged, or locked with a password
                 found = []
                 unread.append(f"f{i + 1}")
@@ -1815,7 +1815,7 @@ def drain_outbox(limit: int = 20) -> int:
             continue
         try:
             if row["kind"] == "topic":
-                be.pusher.send_topic(row["topic"], row["data"], row.get("title", "DoRe"), row.get("body", ""))
+                be.pusher.send_topic(row["topic"], row["data"], row.get("title", brand.name()), row.get("body", ""))
             else:
                 tokens = []
                 for uid in row["uids"][:20]:
@@ -1882,7 +1882,8 @@ def app_look(c: Caller = Depends(caller)) -> dict:
     access.register(db, c, me)
     admin = _dore_admin(db, c)
     return {"home": config.get("home"), "plan": access.plan(me, admin),
-            "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat")}
+            "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat"),
+            "brand": brand.now()}
 
 
 def _dore_admin(db, c: Caller) -> bool:

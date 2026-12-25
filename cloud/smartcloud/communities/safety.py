@@ -6,7 +6,7 @@ is in admin/safety.py.
 
 from fastapi import HTTPException
 
-from . import rules
+from . import brand, rules
 
 UNKNOWN = "application/octet-stream"  # what a phone sends for a type it has no name for
 
@@ -24,4 +24,4 @@ def refuse_paused(db, uid: str) -> None:
     """An open alarm on something this person posted stops them from posting until an admin has looked."""
     if (db.collection("users").document(uid).get().to_dict() or {}).get("posting_paused"):
         raise HTTPException(403, detail={"code": "posting_paused",
-                                         "message": "you can't post for now: dore is checking a file of yours"})
+                                         "message": f"you can't post for now: {brand.name()} is checking a file of yours"})

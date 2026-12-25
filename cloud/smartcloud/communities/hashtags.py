@@ -173,7 +173,7 @@ def problem(tag: str) -> str | None:
     """Why a folded hashtag somebody typed can't be used, or None."""
     if not re.fullmatch(r"[a-z0-9]+( [a-z0-9]+){0,2}", tag) or not 2 <= len(tag) <= 24 or tag.replace(" ", "").isdigit():
         return "a hashtag is one to three words in English letters and numbers, up to 24 in all"  # search reads only these for now
-    if rules.abusive(tag) or tag.replace(" ", "").startswith(("dore", "docre", "smartconvo")):
+    if rules.abusive(tag) or tag.replace(" ", "").startswith(("folenzo", "dore", "docre", "smartconvo")):
         return "choose a different hashtag"
     if off_limits(tag):
         return "this hashtag is not open yet; choose a different one"

@@ -10,6 +10,7 @@ import re
 import threading
 import time
 
+from . import brand
 from .legal import PRIVACY, TERMS
 
 TTL_SECONDS = 60
@@ -41,6 +42,8 @@ DEFAULTS = {
         # person gave their details, Community for people an admin allowed, and the cloud refuses the rest: access.py.
         "premium_gate": False,
     },
+    # The name and the logo everywhere, and the ones before them (see brand.py).
+    "brand": brand.DEFAULT,
     # Read before signing in, and in Settings (see legal.py).
     "legal": {"privacy": PRIVACY, "terms": TERMS},
     # With the lock on: how many of the newest posts Home shows before the person gives their details (Bru, 22 Dec).
@@ -198,6 +201,8 @@ def _merge(default: dict, stored: dict) -> dict:
             out[k] = s if isinstance(s, bool) else v
         elif isinstance(v, int):
             out[k] = s if isinstance(s, int) and not isinstance(s, bool) else v
+        elif default is brand.DEFAULT:
+            out[k] = s if brand.CHECKS[k](s) else v
         elif isinstance(v, str) and k in FREE_TEXT:
             out[k] = s.strip()[:FREE_TEXT[k]] if isinstance(s, str) and s.strip() else v
         elif isinstance(v, str) and k in LISTS:
@@ -231,6 +236,13 @@ def get(name: str, db=None) -> dict:
     with _lock:
         _cache[name] = (now, value)
     return value
+
+
+def last(name: str) -> dict:
+    """What get() last found, without asking the database."""
+    with _lock:
+        hit = _cache.get(name)
+    return hit[1] if hit else DEFAULTS[name]
 
 
 def invalidate() -> None:

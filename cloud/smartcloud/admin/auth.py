@@ -57,11 +57,11 @@ def staff(*allowed: str, fresh: bool = False):
             raise HTTPException(403, "staff sign in with a verified Google account")
         role = claims.get("role")
         if role not in ROLES:
-            raise HTTPException(403, "DoRe staff only")
+            raise HTTPException(403, "staff only")
         doc = backend.get().db.collection("staff").document(claims["uid"]).get()
         d = doc.to_dict() if doc.exists else {}
         if not d.get("active") or d.get("role") != role:
-            raise HTTPException(403, "DoRe staff only")
+            raise HTTPException(403, "staff only")
         if role not in roles:
             raise HTTPException(403, "admins only" if roles == ("admin",) else "not allowed for this role")
         age = time.time() - float(claims.get("auth_time", 0))
