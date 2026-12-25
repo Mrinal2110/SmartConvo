@@ -55,8 +55,17 @@ Not tested, so look here first if something is wrong:
 | Work | State |
 |---|---|
 | Policies | Four blanks to fill in the admin panel under Policies |
-| folenzo.com | Waits for its DNS records. When it opens, set `PUBLIC_URL=https://folenzo.com` in `cloud/project.env`, apply the public paths for `/privacy`, `/terms`, `/delete-account`, `/remove-content` and `/child-safety`, and run all four workflows |
-| This repository | Private since 25 December. Nothing live needs it to be public: the app downloads from Google storage, and deploys trust its number. Every workflow run now uses GitHub's free minutes, so run them only for real releases. Not renamed to `folenzo` yet; that is safe to do |
+| folenzo.com | Its DNS records are right since 25 December, 14:08 Chicago time; Google still has to finish connecting it. When it opens: set `PUBLIC_URL=https://folenzo.com` in `cloud/project.env`, join the branch `claude/public-pages` (it shows `/privacy`, `/terms`, `/delete-account`, `/remove-content` and `/child-safety`), and run all four workflows |
+| support@folenzo.com | No mailbox or forwarding yet. The policies need a contact address |
+| Next release | Let an admin give a moderator or a writer single panel jobs, such as backgrounds (`settings.backgrounds`) |
+| This repository | Private, and renamed from SmartConvo to `folenzo`, on 25 December. Nothing live needs it to be public: the app downloads from Google storage, and deploys trust its number, not its name. Every workflow run now uses GitHub's free minutes, so run them only for real releases |
+
+Automatic deletion of old removal requests was switched on on 25 December.
+
+**The old app is a different app.** The one called "#dore" has the id `app.smartconvo` and asks the older project's server, so it
+says it is up to date and never becomes folenzo. Install folenzo from /get; both can be on one phone. Accounts, posts and
+private files don't move over. The old app has no way to export files, so add the originals again in folenzo before
+uninstalling it.
 
 Unfinished work belongs on a branch of its own, never on `main`. Branches that start with `claude/` and are 0 commits ahead of
 `main` are finished.
@@ -65,6 +74,7 @@ Unfinished work belongs on a branch of its own, never on `main`. Branches that s
 
 - Company or own name, contact email, start date, and which state's law, for the privacy page and terms.
 - Who are the first 20 users?
+- The code carries the Apache licence, which lets anyone who has a copy reuse it. Keep it, or replace it with "all rights reserved"?
 - A US lawyer should read the terms and privacy page before anyone else joins.
 
 ## Decided about the product
@@ -108,6 +118,6 @@ changes nothing, but a copy or a new repository would have to be trusted again w
 | `app/`, `engine/` | Android app, and the code that reads files |
 | `cloud/` | Server, database rules, setup. See `cloud/README.md` |
 | `console/`, `site/` | Admin panel, public site |
-| `design/` | Designs, brand, and `version.json`, the one version number |
+| `design/` | Designs, brand, and `version.json`, the one version number. `design/0.9.95-do-not-change/` is what Bru compares with |
 | `docs/DECISIONS.md`, `docs/DESIGN-DECISIONS.md`, `docs/DESIGN-HANDOFF.md` | What was decided |
 | `docs/REMOVED.md` | What was cleaned away, and how to get it back |
