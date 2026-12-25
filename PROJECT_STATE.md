@@ -20,7 +20,7 @@ Private files stay on the phone. Direction (owner, 23 December): "The motive and
 
 ## What is live
 
-Everything runs in the Google project named in `cloud/project.env` (`folenzo-83af7`, us-central1). `main` is what is live,
+The code live now is commit `bc21e58`, app build 128. Everything runs in the Google project named in `cloud/project.env` (`folenzo-83af7`, us-central1). `main` is what is live,
 except for changes to notes like this one.
 
 | Part | Where | Workflow that puts it live |
@@ -54,10 +54,10 @@ Not tested, so look here first if something is wrong:
 
 | Work | State |
 |---|---|
-| Automatic deletion of old removal requests | Bru runs `cloud/deploy/setup-gcp.sh` once more in Cloud Shell |
+| Automatic deletion of old removal requests | One line for Bru to paste in Cloud Shell: the `ttls update` line in `cloud/deploy/setup-gcp.sh`, for `removal_requests` |
 | Policies | Four blanks to fill in the admin panel under Policies |
 | folenzo.com | Waits for its DNS records. When it opens, set `PUBLIC_URL=https://folenzo.com` in `cloud/project.env`, apply the public paths for `/privacy`, `/terms`, `/delete-account`, `/remove-content` and `/child-safety`, and run all four workflows |
-| This repository | Public until Bru has a full copy; then Bru makes it private. Private builds count against GitHub's free minutes |
+| This repository | Private since 25 December. Nothing live needs it to be public: the app downloads from Google storage, and deploys trust its number. Every workflow run now uses GitHub's free minutes, so run them only for real releases. Not renamed to `folenzo` yet; that is safe to do |
 
 Unfinished work belongs on a branch of its own, never on `main`. Branches that start with `claude/` and are 0 commits ahead of
 `main` are finished.
