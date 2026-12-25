@@ -13,7 +13,8 @@ Built on main `8264828`. Nothing here is live. It goes to main only after the ow
 - [x] Panel: reports about comments and people, the 48-hour ones first, removal requests, the four blanks of the legal texts.
 - [x] Tests on this branch: 378 server and 27 panel tests pass, and 260 of 261 app tests. The one that fails is `cityAndCountryAreAChoiceInSettings`, which waits for the choice below.
 - [ ] The owner's yes to the screens.
-- [ ] City, state and mobile number: this branch no longer asks for them. The owner decides whether that stays. With them went the switch "Show my city and country" in Settings (`PUT /me/place`), and `PUT /me/premium`, which no app uses. The panel shows the country where it showed the city, and "Show number" stays empty until this is decided. The old code is in `8264828` (`Account.kt`, `CommunitiesEntry.kt`, `api.py`, `FeedGate.kt`, `admin/users.py`, `admin/grants.py`).
+- [x] City, state and mobile number: the owner chose to remove them (25 Dec), with the switch "Show my city and country".
+- [ ] After the last commit nothing was run again, as the owner asked: the panel check (`npm run build`) and the app tests. Before it, 390 server tests, 30 panel tests and 274 of 275 app tests passed; the one that failed was the test of that switch, now removed.
 
 ## When it goes live
 - Server and app go out together. An older app is answered `agree_first`.

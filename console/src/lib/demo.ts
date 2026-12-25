@@ -83,19 +83,19 @@ function overview(q: URLSearchParams) {
 type U = UserRow & { day: number; seen: number; access: boolean };
 const FIRST = "Aarav Ananya Arjun Bhavna Chirag Diya Esha Farhan Gauri Harsh Isha Jaya Karan Lakshmi Manav Neha Omkar Pooja Rahul Sana Tarun Uma Varun Zoya".split(" ");
 const LAST = "Iyer Reddy Shetty Kulkarni Menon Gupta Das Pillai Joshi Khan Mehta Bose Rao Singh Naik Fernandes Shah Hegde".split(" ");
-const CITY = [["Mysuru", "Karnataka"], ["Bengaluru", "Karnataka"], ["Pune", "Maharashtra"], ["Mumbai", "Maharashtra"], ["Kochi", "Kerala"], ["Jaipur", "Rajasthan"], ["Hyderabad", "Telangana"], ["Chennai", "Tamil Nadu"]] as const;
+const COUNTRY = ["United States", "India", "United States", "Another country"] as const;
 let seed = 7;
 const roll = (n: number) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return Math.floor(seed / 0x80000000 * n); };
 const person = (uid: string, name: string, x: Partial<U> = {}): U => {
-  const day = x.day ?? roll(40), seen = x.seen ?? Math.min(day, roll(12)), details = x.details_given ?? true, city = CITY[roll(8)]!;
+  const day = x.day ?? roll(40), seen = x.seen ?? Math.min(day, roll(12)), details = x.details_given ?? true, country = COUNTRY[roll(4)]!;
   const files = roll(4) ? roll(40) : 0;
   return {
     uid, name, username: name.toLowerCase().replace(/[^a-z]+/g, "."), email_masked: `${name[0]!.toLowerCase()}•••@example.com`, providers: ["google.com"],
-    created_at: iso(day), last_sign_in: iso(seen), disabled: false, strikes: 0, role: null, exists: true, place: details ? city[0] : "", details_given: details,
+    created_at: iso(day), last_sign_in: iso(seen), disabled: false, strikes: 0, role: null, exists: true, place: details ? country : "", details_given: details,
     usage: { android: { app_version: "0.9.91", first_seen: iso(day), last_seen: iso(seen) } }, access: false, day, seen, publications: 0, communities: [],
     came_by: day > 25 ? null : "plain",
     space: { files, pages: files * 13, words: files * 3900, pictures: files * 2, tables: files, topics: files * 3 },
-    registration: details ? { first_name: name.split(" ")[0]!, last_name: name.split(" ").slice(1).join(" "), country: "India", state: city[1], city: city[0], mobile_masked: "+91•••••210", completed_at: iso(day) } : null, ...x,
+    registration: details ? { first_name: name.split(" ")[0]!, last_name: name.split(" ").slice(1).join(" "), country, completed_at: iso(day) } : null, ...x,
   };
 };
 let users: U[] = [
@@ -108,7 +108,7 @@ let users: U[] = [
 type G = Group & { uids: string[] };
 let groups: G[] = [
   { id: "g1", name: "First testers", count: 0, community: true, uids: users.filter((u) => u.details_given && !u.role).slice(0, 24).map((u) => u.uid) },
-  { id: "g2", name: "Karnataka schools", count: 0, community: false, uids: users.filter((u) => u.registration?.state === "Karnataka").slice(-12).map((u) => u.uid) },
+  { id: "g2", name: "Friends in India", count: 0, community: false, uids: users.filter((u) => u.registration?.country === "India").slice(-12).map((u) => u.uid) },
 ];
 const has = (u: U) => u.access || groups.some((g) => g.community && g.uids.includes(u.uid));
 const full = (u: U): UserRow => ({ ...u, community: has(u) });
@@ -425,7 +425,7 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     if (method === "DELETE") users = users.filter((x) => x !== u);
     if (at[2] === "disable" || at[2] === "enable") u.disabled = at[2] === "disable";
     if (at[2] === "strikes") u.strikes = 0;
-    return json({ ok: true, email: `${u.username}@example.com`, mobile: "+91 00000 00210" });
+    return json({ ok: true, email: `${u.username}@example.com` });
   }
   if (p === "/official/communities") {
     const c = b as { name: string; kind: string; description: string }, plain = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");

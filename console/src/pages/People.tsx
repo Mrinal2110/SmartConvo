@@ -58,13 +58,13 @@ const SIGN_IN: Record<string, string> = { "google.com": "Google", phone: "Phone"
 export function PersonDrawer({ uid, onClose }: { uid: string; onClose: () => void }) {
   const { me } = useRoom();
   const { ask, act, say } = useDesk();
-  const [seen, setSeen] = useState<{ email?: string; mobile?: string }>({});
+  const [seen, setSeen] = useState<string | null>(null);
   const q = useQuery({ queryKey: ["user", uid], queryFn: () => get<UserRow>(`/users/${uid}`) });
   const u = q.data;
   const who = u ? whoIs({ ...u, name: u.name || [u.registration?.first_name, u.registration?.last_name].filter(Boolean).join(" ") }) : "Person";
-  const reveal = (kind: "email" | "mobile") => ask({
-    title: `Show ${who}’s ${kind === "email" ? "email" : "number"}?`, body: "Your reason is kept in Record.", note: "Reason", noteNeeded: true, yes: "Show",
-    run: async ({ note }) => { const r = await post<Record<string, string>>(`/users/${uid}/reveal-${kind}`, { reason: note }); setSeen({ ...seen, [kind]: r[kind] || "None" }); },
+  const reveal = () => ask({
+    title: `Show ${who}’s email?`, body: "Your reason is kept in Record.", note: "Reason", noteNeeded: true, yes: "Show",
+    run: async ({ note }) => { const r = await post<{ email?: string }>(`/users/${uid}/reveal-email`, { reason: note }); setSeen(r.email || "None"); },
   });
   const step = (path: string, reason: string) => post(`/users/${uid}/${path}`, { reason });
   const disable = () => ask({
@@ -79,15 +79,13 @@ export function PersonDrawer({ uid, onClose }: { uid: string; onClose: () => voi
     run: async ({ note }) => { await del(`/users/${uid}`, { confirm: uid, reason: note }); onClose(); say(`Erased ${who}`); },
   });
   const phone = u && Object.entries(u.usage).sort((a, b) => (b[1]?.last_seen ?? "").localeCompare(a[1]?.last_seen ?? ""))[0];
-  const place = u?.registration ? [u.registration.city, u.registration.state, u.registration.country].filter(Boolean).join(", ") : u?.place;
   return (
     <Drawer title={<>{who} {u?.tick?.on && <Tick />}</>} onClose={onClose} sub={u && [u.username && `@${u.username}`, u.role && ROLE_NAME[u.role], u.disabled && "disabled"].filter(Boolean).join(" · ")}>
       <Loaded q={q}>{u && <>
         <PersonTick u={u} who={who} />
         <div><h3 style={{ marginBottom: 10 }}>Details they registered with</h3><KV rows={[
-          ["Email", seen.email ?? (u.email_masked ? <>{u.email_masked} <button className="link" onClick={() => reveal("email")}>Show</button></> : "None")],
-          !!u.registration?.mobile_masked && ["Mobile", seen.mobile ?? <>{u.registration.mobile_masked} <button className="link" onClick={() => reveal("mobile")}>Show</button></>],
-          ["Country", place || "Not given yet"], ["Joined", when(u.created_at)],
+          ["Email", seen ?? (u.email_masked ? <>{u.email_masked} <button className="link" onClick={() => reveal()}>Show</button></> : "None")],
+          ["Country", u.registration?.country || u.place || "Not given yet"], ["Joined", when(u.created_at)],
           u.came_by !== undefined && ["Came by", u.came_by ? "QR code" : "Another way"],
           ["Signs in with", u.providers.map((p) => SIGN_IN[p] ?? p).join(", ") || "–"],
           ["App", phone ? `${PLATFORM_LABEL[phone[0] as Platform]} ${phone[1]?.app_version ?? ""}, ${when(phone[1]?.last_seen)}` : "Doesn’t share usage"],

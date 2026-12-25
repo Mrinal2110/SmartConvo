@@ -119,8 +119,7 @@ export type UserRow = {
   name?: string; username?: string | null; place?: string;
   /** What they added in My Space, as totals only. */
   space?: Space;
-  registration?: { first_name: string; last_name: string; country: string; state: string; city: string;
-    mobile_masked: string; completed_at: string | null } | null;
+  registration?: { first_name: string; last_name: string; country: string; completed_at: string | null } | null;
   community_access?: { on: boolean; by: string | null; at: string | null };
   /** The tick, and what they wrote if they applied. later: staff said not now. */
   tick?: { on: boolean; asked: { say: string; proof: string; at: string; later: boolean } | null };
