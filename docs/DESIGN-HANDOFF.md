@@ -9,20 +9,11 @@ Read this first if you work on dore in another project. It says what the design 
 | File | What it is |
 |---|---|
 | `design/app/clickable-design.html` | **The newest app design, round 4 of 23 December 2026, still under review.** Its README says which parts are built. The files below are earlier rounds. |
-| `design/prototypes/dore-prototype.html` | The clickable prototype. Open it in a browser. It has the phone in light and dark, and the admin console. |
-| `design/prototypes/versions/` | Four looks for the same app: 1 Current (the same as the prototype above), 2 Headline, 3 Paper, 4 Blocks. **Build from version 1 until one is picked.** Only the look differs. |
 | `docs/DESIGN-DECISIONS.md` | Every design decision, with the reasons and the open questions. |
 | `docs/DESIGN-HANDOFF.md` | This note. |
 | `design/brand/glacier/identity/` | The real logo files. Always use these. Never type the name in a font. |
 
-All of it is on the branch `claude/project-thread-asrv03`. It is not merged into `main`.
-
-```
-git fetch origin claude/project-thread-asrv03
-git checkout origin/claude/project-thread-asrv03 -- docs/DESIGN-HANDOFF.md docs/DESIGN-DECISIONS.md design/prototypes/dore-prototype.html
-```
-
-Run the same two lines again to get the latest version. They replace your copies of these three files and touch nothing else.
+The early prototypes were removed on 25 December 2026. They are in the history of `main`, before that day.
 
 ## What is built
 
