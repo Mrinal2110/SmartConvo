@@ -1,6 +1,6 @@
 import { FIRST_ICONS } from "./postIcons";
 import { FIRST as BRAND } from "./brand";
-import type { Alarm, AuditEntry, Capacity, Community, Group, Installs, Match, Person, Publication, ReportItem, Settings, Speed, TickRow, UserRow, WaitingFile } from "./types";
+import type { Alarm, AuditEntry, Capacity, Community, Group, Installs, Match, Person, Publication, RemovalRequest, ReportItem, Settings, Speed, TickRow, UserRow, WaitingFile } from "./types";
 
 // A made-up server in the browser, for working on the panel without a real one (npm run dev with VITE_DEMO=1).
 // It remembers changes until the page is reloaded. ?as=moderator shows what a moderator sees.
@@ -140,7 +140,15 @@ let publications: Publication[] = [
 ];
 const report = (x: Partial<ReportItem> & Pick<ReportItem, "target" | "id" | "count" | "reasons" | "title">): ReportItem => ({
   details: [], first_at: iso(1), last_at: iso(0.3), community: null, community_id: null, status: "ready", verified: false, kind: "file", mime: PDF, allow_saving: false, auto_hidden: false, owner: null, owner_strikes: 0, ...x });
+let requests: RemovalRequest[] = [
+  { id: "R261224-9F2C1A", kind: "intimate", link: "https://example.com/p/p2", about: "This is a private picture of me. I never agreed to it.", name: "Dana Whitfield", email: "dana@example.com", address: "", phone: "", work: "", signature: "Dana Whitfield",
+    owner: false, urgent: true, status: "open", created_at: iso(0.8), due_at: iso(-1.2), publication_id: "p2", post_title: "Sports day volunteer list", post_status: "ready" },
+  { id: "R261222-04BE77", kind: "copyright", link: "https://example.com/p/zzzzzzzz", about: "Two chapters of my book.", name: "Lee Okafor", email: "lee@example.com", address: "12 Elm Street, Austin, TX", phone: "512 555 0148", work: "Rivers of the South, 2021", signature: "Lee Okafor",
+    owner: true, urgent: false, status: "open", created_at: iso(3), due_at: null, publication_id: null, post_title: null, post_status: null },
+];
 let reports: ReportItem[] = [
+  report({ target: "comment", id: "d1", count: 1, reasons: { minor: 1 }, urgent: true, due_at: iso(-1.7), first_at: iso(0.3), title: "Class 10 maths guide, all chapters", text: "Send me your photos, I know which school you go to", status: "hidden", auto_hidden: true, owner_name: "Dev Patel", owner_username: "dev.patel", owner_uid: "u8dev00000" }),
+  report({ target: "person", id: "u6joseph00", count: 2, reasons: { underage: 2 }, details: ["He is in my brother’s class, he is 15"], first_at: iso(1.2), title: "Joseph Pinto", status: "reported", owner_strikes: 1, owner_name: "Joseph Pinto", owner_username: "joseph.pinto", owner_uid: "u6joseph00" }),
   report({ target: "publication", id: "p4", count: 5, reasons: { copyright: 4, spam: 1 }, details: ["This is a scan of a paid textbook", "Copied from the publisher’s site"], first_at: iso(2), title: "Class 10 maths guide, all chapters", community: "Bright Minds Coaching", status: "hidden", auto_hidden: true, owner_strikes: 1, owner_name: "Joseph Pinto", owner_username: "joseph.pinto", owner_uid: "u6joseph00" }),
   report({ target: "photo", id: "u6joseph00", count: 2, reasons: { impersonation: 2 }, details: ["This is a photo of an actor"], title: "Joseph Pinto", owner_strikes: 1, owner_name: "Joseph Pinto", owner_username: "joseph.pinto", owner_uid: "u6joseph00", photo_url: null }),
   report({ target: "publication", id: "p2", count: 1, reasons: { privacy: 1 }, details: ["Has students’ phone numbers on page 2"], first_at: iso(0.3), title: "Sports day volunteer list", community: "Riverside Parents", owner_name: "Meera Nair", owner_username: "meera.nair", owner_uid: "u5meera000" }),
@@ -202,7 +210,7 @@ const settings: Settings = {
   chat: { text_sp: 14, spotlight: true, source_line: true },
   access: { preview_posts: 20 },
   brand: { ...BRAND, old_name: BRAND.name, old_view: BRAND.view, old_path: BRAND.path, old_word_view: BRAND.word_view, old_word_path: BRAND.word_path },
-  legal: { privacy: "# Your own files\nFiles you add to My Space stay on your phone.", terms: "# Using {name}\nUse it lawfully and be kind to other people." },
+  legal: { privacy: "# Your own files\nFiles you add to My Space stay on your phone.", terms: "# Using {name}\nUse it lawfully and be kind to other people.", company: "", contact_email: "", law_state: "", effective: "" },
   bounds: { auto_hide_reports: [2, 100], new_account_days: [0, 365], strict_after_strikes: [1, 50], limit: [0, 1000],
     page_size: [5, 50], pages: [1, 10], preload: [1, 15], pull_dp: [30, 150], hide_after_dp: [0, 300], show_again_dp: [0, 60],
     chip_sp: [7, 14], chip_opacity: [10, 100], chip_lit_scale: [100, 130], tag_list_speed: [40, 200], side_dp: [0, 48], gap_dp: [0, 40], card_pad_dp: [6, 32],
@@ -301,6 +309,7 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
       ga4: { connected: true, people: 140, sessions: 900, countries: [{ country: "India", people: 131 }, { country: "Other", people: 9 }], minutes_per_person: 34, minutes_per_session: 5 } });
     case "content": return json({ totals: { communities: 3, publications: 59, follows: 566, saves: 41, reactions: 96, space: users.reduce((t, u) => { for (const k of Object.keys(t) as (keyof typeof t)[]) t[k] += u.space![k]; return t; }, { files: 0, pages: 0, words: 0, pictures: 0, tables: 0, topics: 0 }) } });
     case "reports": return json({ items: reports });
+    case "removal-requests": return json({ items: requests });
     case "waiting-files": return json({ items: waitingFiles });
     case "alarms": return mod ? json({ detail: "Only admins can do this." }, 403) : json({ items: alarms });
     case "ticks": return json({ items: q.get("show") === "on" ? ticked : asking });
@@ -337,6 +346,14 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
       if (at[1] === "options") return json({ places: [...new Set(users.map((u) => u.place!).filter(Boolean))].sort(), accounts: usable().length, in_community: usable().filter((u) => has(u)).length });
       if (at[2]) { const g = groups.find((x) => x.id === at[2]); return g ? json({ ...groupOut(g), people: users.filter((u) => g.uids.includes(u.uid)).map(brief) }) : json({ detail: "This group no longer exists." }, 404); }
       return json({ items: groups.map(groupOut) });
+  }
+  if (at[0] === "removal-requests") {
+    const { decision, note } = b as { decision: string; note: string }, r = requests.find((x) => x.id === at[1]);
+    if (!r) return json({ detail: "somebody already decided this one" }, 409);
+    requests = requests.filter((x) => x !== r);
+    if (decision === "removed" && r.publication_id) publications = publications.map((x) => (x.id === r.publication_id ? { ...x, status: "removed" } : x));
+    log("content", `request.${decision}`, "request", r.id, { reason: note });
+    return json({ ok: true });
   }
   if (p === "/moderation/hide") { const { id, target } = b as { id: string; target: string }; reports = reports.map((r) => (r.id === id ? { ...r, status: "hidden" } : r)); publications = publications.map((x) => (x.id === id ? { ...x, status: "hidden" } : x)); log("content", "moderation.hide", target, id); return json({ ok: true }); }
   if (at[0] === "ticks") {

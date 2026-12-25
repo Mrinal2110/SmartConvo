@@ -4,11 +4,11 @@ import { type Question, useDesk } from "../components/ui";
 import { ApiError, post } from "./api";
 import type { CapRow } from "./capacity";
 import { num, plural } from "./format";
-import type { Alarm, Community, Me, Publication, ReportItem, TickRow, WaitingFile, What } from "./types";
+import type { Alarm, Community, Me, Publication, RemovalRequest, ReportItem, TickRow, WaitingFile, What } from "./types";
 
 /** What is open in the side drawer. */
 export type Opened =
-  | { kind: "report"; item: ReportItem } | { kind: "community"; item: Community } | { kind: "post"; item: Publication }
+  | { kind: "report"; item: ReportItem } | { kind: "request"; item: RemovalRequest } | { kind: "community"; item: Community } | { kind: "post"; item: Publication }
   | { kind: "file"; item: WaitingFile } | { kind: "cap"; item: CapRow } | { kind: "alarm"; item: Alarm }
   | { kind: "person"; uid: string } | { kind: "group"; id: string };
 type Room = { me: Me; admin: boolean; open: (o: Opened) => void; close: () => void };
@@ -23,6 +23,7 @@ export function useRoom(): Room {
 export const OURS = "folenzo-";
 
 export const REASONS = [
+  ["intimate", "Nude or sexual, without agreement"], ["minor", "Harms a child"], ["underage", "Under 18"],
   ["copyright", "Copyright"], ["impersonation", "Pretending to be someone"], ["spam", "Spam"], ["abuse", "Abuse or hate"],
   ["privacy", "Private information"], ["other", "Something else"],
 ] as const;
@@ -55,7 +56,8 @@ export async function each<T>(items: T[], run: (x: T) => Promise<unknown>): Prom
   if (failed) throw new Error(`${items.length - failed} of ${items.length} done. ${why instanceof Error ? why.message : "The rest didn’t work"}`);
 }
 
-type Target = "community" | "publication" | "photo";
+type Target = ReportItem["target"];
+export const canHide = (r: ReportItem) => (r.target === "publication" || r.target === "community") && !r.auto_hidden && r.status !== "hidden";
 const moderate = (target: Target, id: string, action: string, reason_code = "other", note = "", strike = false) =>
   post("/moderation", { target, id, action, reason_code, note, strike });
 
@@ -76,13 +78,13 @@ export function useModeration() {
   const { act, ask, say } = useDesk();
   const { close } = useRoom();
   const after = (p: Promise<boolean>) => void p.then((ok) => ok && close());
-  const removal = (q: { target: Target; id: string; name: string; title: string; body: string; strike: boolean; undo: boolean }) => {
+  const removal = (q: { target: Target; id: string; name: string; title: string; body: string; strike: boolean; undo: boolean; yes?: string; done?: string }) => {
     const question: Question = {
-      title: q.title, body: q.body, choices: REASONS, note: "Note", yes: "Remove", stop: true,
+      title: q.title, body: q.body, choices: REASONS, note: "Note", yes: q.yes ?? "Remove", stop: true,
       run: async ({ choice, note }) => {
         await moderate(q.target, q.id, "remove", choice, note, q.strike);
         close();
-        say(`Removed ${q.name}`, q.undo ? () => moderate(q.target, q.id, "restore", "other", "Undone right away") : undefined);
+        say(q.done ?? `Removed ${q.name}`, q.undo ? () => moderate(q.target, q.id, "restore", "other", "Undone right away") : undefined);
       },
     };
     ask(question);
@@ -92,17 +94,20 @@ export function useModeration() {
       `Ignored ${plural(L.reduce((t, r) => t + r.count, 0), "report")} on ${L.length > 1 ? `${L.length} things` : L[0]!.title ?? "it"}`)),
     hide: (r: ReportItem) => after(act(() => post("/moderation/hide", { target: r.target, id: r.id }), `Hid ${r.title ?? "it"} until you decide`)),
     removeAll: (L: ReportItem[]) => {
-      const photos = L.filter((r) => r.target === "photo").length;
+      const photos = L.filter((r) => r.target === "photo").length, persons = L.filter((r) => r.target === "person").length;
       ask({
         title: `Remove ${L.length} reported things?`, choices: REASONS, note: "Note", yes: `Remove ${L.length}`, stop: true,
-        body: `They go from every phone now, and each one gives its owner a strike. You can put posts back for 30 days.${photos ? " Photos can’t be brought back." : ""}`,
+        body: `They go from every phone now, and each one gives its owner a strike. You can put posts back for 30 days.${photos ? " Photos can’t be brought back." : ""}${persons ? " People who were reported get the strike. Their account stays open." : ""}`,
         run: async ({ choice, note }) => { await each(L, (r) => moderate(r.target, r.id, "remove", choice, note, true)); close(); say(`Removed ${L.length} reported things`); },
       });
     },
     removeReported: (r: ReportItem) => removal({
-      target: r.target, id: r.id, name: r.title ?? "it", strike: true, undo: r.target !== "photo",
-      title: `Remove this ${r.target === "publication" ? "post" : r.target}?`,
-      body: r.target === "photo" ? "The photo is deleted and can’t be brought back. The owner gets a strike and can add another."
+      target: r.target, id: r.id, name: r.title ?? "it", strike: true, undo: r.target !== "photo" && r.target !== "person",
+      ...(r.target === "person" && { yes: "Give a strike", done: `Gave ${r.title ?? "them"} a strike` }),
+      title: r.target === "person" ? `Is the report about ${r.title ?? "this person"} right?` : `Remove this ${r.target === "publication" ? "post" : r.target}?`,
+      body: r.target === "person" ? "They get a strike and their account stays open. To close it, open the person."
+        : r.target === "comment" ? "It goes from every phone now. The answers under it stay. You can put it back. The person who wrote it gets a strike."
+        : r.target === "photo" ? "The photo is deleted and can’t be brought back. The owner gets a strike and can add another."
         : r.target === "community" ? "The community and its posts go from every phone now. You can put it back. The owner gets a strike."
         : "It goes from every phone now. You can put it back for 30 days. The owner gets a strike.",
     }),
@@ -127,6 +132,15 @@ export function useModeration() {
       body: `${a.publication_id ? "This post is removed and they are" : "They are"} signed out everywhere and can’t get back in. Their other posts stay up, so check those too. If it was a mistake, you can enable the account again under People${a.publication_id ? " and put the post back within 30 days" : ""}.`,
       note: "Note", yes: "Close account", stop: true,
       run: async ({ note }) => { await post(`/alarms/${a.id}`, { decision: "attack", note }); close(); say(`Closed ${a.poster_name || "the"}${a.poster_name ? "’s" : ""} account`); },
+    }),
+    /** What a request on the web page asked for. The answer to its writer is an email that staff send. */
+    request: (r: RemovalRequest, take: boolean) => ask({
+      title: take ? r.publication_id ? "Take it down?" : "Mark it as taken down?" : "Refuse this request?",
+      body: take ? r.publication_id ? "The post goes from every phone now, and its owner gets a strike. Then write to the person who asked."
+        : "The link names no post here. Take the thing down yourself first, then write to the person who asked."
+        : `Nothing is taken down. Write to ${r.email} and say why.`,
+      note: "What you decided and why", noteNeeded: true, yes: take ? r.publication_id ? "Take down" : "Mark as done" : "Refuse", stop: true,
+      run: async ({ note }) => { await post(`/removal-requests/${r.id}`, { decision: take ? "removed" : "refused", note }); close(); say(`${take ? "Closed" : "Refused"} ${r.id}. Now write to ${r.email}`); },
     }),
     putBack: (target: "publication" | "community", id: string, name: string) =>
       after(act(() => moderate(target, id, "restore", "other", "Put back"), `Put back ${name}`,

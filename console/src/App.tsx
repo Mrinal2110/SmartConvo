@@ -21,7 +21,7 @@ import { Policies, type PolicyDraft } from "./pages/Policies";
 import { NOTHING, Post, type Writing } from "./pages/Post";
 import { PostDrawer, Posts } from "./pages/Posts";
 import { Record } from "./pages/Record";
-import { ReportDrawer } from "./pages/Reports";
+import { ReportDrawer, RequestDrawer } from "./pages/Reports";
 import { AlarmDrawer, FileDrawer } from "./pages/Safety";
 import { Staff } from "./pages/Staff";
 import { Switches } from "./pages/Switches";
@@ -121,6 +121,7 @@ function Panel({ me }: { me: Me }) {
       <DeskProvider refresh={refresh}>
         <Shell me={me} admin={admin} />
         {opened?.kind === "report" && <ReportDrawer key={opened.item.id} r={opened.item} onClose={close} />}
+        {opened?.kind === "request" && <RequestDrawer key={opened.item.id} r={opened.item} onClose={close} />}
         {opened?.kind === "community" && <CommunityDrawer key={opened.item.id} c={opened.item} onClose={close} />}
         {opened?.kind === "post" && <PostDrawer key={opened.item.id} p={opened.item} onClose={close} />}
         {opened?.kind === "file" && <FileDrawer key={opened.item.id} f={opened.item} onClose={close} />}

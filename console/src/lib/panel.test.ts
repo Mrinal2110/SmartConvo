@@ -4,7 +4,7 @@ import { tried } from "../pages/Safety";
 import { reasonText } from "./desk";
 import { BY_KEY, GROUPS, LEFT_OUT, range, read, sections, show } from "./controls";
 import { demoFetch } from "./demo";
-import { actionLabel, change, day, hashtag, people } from "./format";
+import { actionLabel, change, day, hashtag, left, people } from "./format";
 import type { Settings } from "./types";
 
 let s: Settings;
@@ -26,6 +26,21 @@ describe("format", () => {
   it("prints UTC days and hashtags", () => {
     expect(day("20261214")).toBe("14 Dec");
     expect(hashtag("central limit theorem")).toBe("#CentralLimitTheorem");
+  });
+});
+
+describe("the 48 hours", () => {
+  const at = (h: number) => new Date(Date.now() + h * 3600000 + 1000).toISOString();
+  it("counts down in whole hours and says when it is late", () => {
+    expect([left(at(47)), left(at(0.5)), left(at(-1))]).toEqual(["47 h left", "Under 1 h left", "Late"]);
+  });
+  it("closes a removal request once, and takes down the post it names", async () => {
+    const all = await (await demoFetch("GET", "/removal-requests")).json(), r = all.items.find((x: { publication_id: string | null }) => x.publication_id);
+    const send = () => demoFetch("POST", `/removal-requests/${r.id}`, { decision: "removed", note: "It is what they say" });
+    expect((await send()).status).toBe(200);
+    expect((await send()).status).toBe(409);
+    const posts = await (await demoFetch("GET", "/library/publications")).json();
+    expect(posts.items.find((x: { id: string }) => x.id === r.publication_id).status).toBe("removed");
   });
 });
 

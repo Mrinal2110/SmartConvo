@@ -1,18 +1,21 @@
 // Everything that waits for a yes or no, one line each: who, what they did, how long ago, and the actions beside it.
-import { ChevronRight, FileText, Flag, type LucideIcon, BadgeCheck, TriangleAlert } from "lucide-react";
+import { ChevronRight, FileText, Flag, type LucideIcon, Mail, BadgeCheck, TriangleAlert } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { Empty, Head, Loaded, Meter, Pager, Seg } from "../components/ui";
 import { get } from "../lib/api";
 import { FREE, useCapacity, useSpeed, wait } from "../lib/capacity";
-import { type Opened, reasonLabel, useModeration, useRoom } from "../lib/desk";
-import { ago, big, bytes, plural } from "../lib/format";
-import type { Alarm, Community, Page, ReportItem, TickRow, WaitingFile } from "../lib/types";
+import { type Opened, canHide, reasonLabel, useModeration, useRoom } from "../lib/desk";
+import { ago, big, bytes, left, plural } from "../lib/format";
+import type { Alarm, Community, Page, RemovalRequest, ReportItem, TickRow, WaitingFile } from "../lib/types";
 import { useSettings } from "./Controls";
+import { ASKED } from "./Reports";
 import { tried } from "./Safety";
 import { app } from "../lib/brand";
 
 export const useReports = () => useQuery({ queryKey: ["reports"], queryFn: () => get<{ items: ReportItem[] }>("/reports"), refetchInterval: 60_000 });
+/** From people without an account: the public page "Remove content". */
+export const useRequests = () => useQuery({ queryKey: ["removal-requests"], queryFn: () => get<{ items: RemovalRequest[] }>("/removal-requests"), refetchInterval: 60_000 });
 export const useWaitingFiles = () => useQuery({ queryKey: ["waiting-files"], queryFn: () => get<{ items: WaitingFile[] }>("/waiting-files"), refetchInterval: 60_000 });
 export const useAlarms = (admin: boolean) => useQuery({ queryKey: ["alarms"], queryFn: () => get<{ items: Alarm[] }>("/alarms"), refetchInterval: 60_000, enabled: admin });
 /** People who applied for the tick. */
@@ -23,30 +26,39 @@ export const useTickRequests = () => useQuery({
   select: (p) => p.items.filter((c) => !c.verified && c.status === "active" && !!c.check?.proof),
 });
 
-type Kind = "alarm" | "file" | "report" | "tick";
-type Thing = { kind: "alarm"; x: Alarm } | { kind: "file"; x: WaitingFile } | { kind: "report"; x: ReportItem } | { kind: "tick"; x: TickRow } | { kind: "tick"; community: true; x: Community };
+type Kind = "alarm" | "request" | "file" | "report" | "tick";
+type Thing = { kind: "alarm"; x: Alarm } | { kind: "file"; x: WaitingFile } | { kind: "report"; x: ReportItem } | { kind: "request"; x: RemovalRequest } | { kind: "tick"; x: TickRow } | { kind: "tick"; community: true; x: Community };
 export type Item = Thing & {
   id: string; reason: string; at: string; did: string; hidden?: boolean;
+  /** Must be decided by then: 48 hours. These come first of all. */
+  due?: string | null;
   /** Whose doing it is. key groups one person's things together. */
   by: { key: string; name: string; username: string; strikes: number; uid?: string | null };
 };
-const KINDS: Record<Kind, [string, LucideIcon]> = { alarm: ["Alarms", TriangleAlert], file: ["Files to check", FileText], report: ["Reports", Flag], tick: ["Tick requests", BadgeCheck] };
-const ORDER: Kind[] = ["alarm", "file", "report", "tick"];
-const NAMES: Record<string, string> = { alarm: "Break-out alarm", file: `${app()} can’t open it`, tick: "Applied for the tick", copyright: "Copied work" };
+const KINDS: Record<Kind, [string, LucideIcon]> = { alarm: ["Alarms", TriangleAlert], request: ["Removal requests", Mail], file: ["Files to check", FileText], report: ["Reports", Flag], tick: ["Tick requests", BadgeCheck] };
+const ORDER: Kind[] = ["alarm", "request", "file", "report", "tick"];
+const NAMES: Record<string, string> = { alarm: "Break-out alarm", file: `${app()} can’t open it`, tick: "Applied for the tick", copyright: "Copied work", request: "Asked to remove something" };
 const reasonName = (r: string) => NAMES[r] ?? reasonLabel(r);
-const SAID: Record<string, string> = { copyright: "copied work", impersonation: "someone else’s identity", spam: "spam", abuse: "abuse or hate", privacy: "private information", other: "something else" };
+const SAID: Record<string, string> = { intimate: "nude or sexual, shown without agreement", minor: "harm to a child", underage: "under 18", copyright: "copied work", impersonation: "someone else’s identity", spam: "spam", abuse: "abuse or hate", privacy: "private information", other: "something else" };
 const people = (n: number) => plural(n, "person", "people");
 
 function report(r: ReportItem): Item {
   const reasons = Object.entries(r.reasons).sort((a, b) => b[1] - a[1]), top = reasons[0]?.[0] ?? "other";
   const said = reasons.map(([k, n], i) => `${i ? n : people(n)} said ${SAID[k] ?? reasonLabel(k).toLowerCase()}`).join(", ");
-  const uid = r.owner_uid ?? (r.target === "photo" ? r.id : undefined);
+  const uid = r.owner_uid ?? (r.target === "photo" || r.target === "person" ? r.id : undefined);
+  const what = r.target === "photo" ? "has a profile photo" : r.target === "person" ? "was reported" : r.target === "comment" ? `wrote “${r.text}”` : `${r.target === "community" ? "runs" : "posted"} “${r.title || "No title"}”`;
   return {
     kind: "report", x: r, id: `${r.target}:${r.id}`, reason: top, at: r.first_at, hidden: r.auto_hidden || r.status === "hidden",
-    did: `${r.target === "photo" ? "has a profile photo" : `${r.target === "community" ? "runs" : "posted"} “${r.title || "No title"}”`}. ${said}`,
+    due: r.urgent ? r.due_at : null,
+    did: `${what}. ${said}`,
     by: { key: uid ?? r.owner ?? r.id, name: r.owner_name || (r.target === "photo" ? r.title ?? "" : "") || "No name", username: r.owner_username ?? "", strikes: r.owner_strikes, uid },
   };
 }
+const request = (r: RemovalRequest): Item => ({
+  kind: "request", x: r, id: `request:${r.id}`, reason: "request", at: r.created_at, due: r.due_at,
+  did: `asked on the web page to remove something. ${ASKED[r.kind]}`,
+  by: { key: r.email, name: r.name, username: "", strikes: 0 },
+});
 const file = (f: WaitingFile): Item => ({
   kind: "file", x: f, id: `file:${f.id}`, reason: "file", at: f.since, did: `wants to post “${f.title || "No title"}”. ${f.reason === "cant_open" ? "It is damaged, or locked with a password" : `${app()} doesn’t know this type`}`,
   by: { key: f.author_uid ?? f.author, name: f.author_name || f.author, username: f.author_username ?? "", strikes: f.author_strikes, uid: f.author_uid },
@@ -68,23 +80,25 @@ export const communityTick = (c: Community): Item => ({
 /** All of it, oldest first in each kind. ready: every list has arrived. */
 export function useWaiting() {
   const { admin } = useRoom();
-  const q = { alarm: useAlarms(admin), file: useWaitingFiles(), report: useReports(), tick: usePeopleTicks(), groups: useTickRequests() };
+  const q = { alarm: useAlarms(admin), file: useWaitingFiles(), report: useReports(), request: useRequests(), tick: usePeopleTicks(), groups: useTickRequests() };
   const items = [
-    ...(admin ? q.alarm.data?.items ?? [] : []).map(alarm), ...(q.file.data?.items ?? []).map(file), ...(q.report.data?.items ?? []).map(report),
+    ...(admin ? q.alarm.data?.items ?? [] : []).map(alarm), ...(q.request.data?.items ?? []).map(request), ...(q.file.data?.items ?? []).map(file), ...(q.report.data?.items ?? []).map(report),
     ...(q.tick.data?.items ?? []).map(personTick), ...(q.groups.data ?? []).map(communityTick),
-  ].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.at.localeCompare(b.at));
-  const used = [q.file, q.report, q.tick, q.groups, ...(admin ? [q.alarm] : [])];
+  ].sort((a, b) => Number(!a.due) - Number(!b.due) || (a.due && b.due ? a.due.localeCompare(b.due) : 0) || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.at.localeCompare(b.at));
+  const used = [q.file, q.report, q.request, q.tick, q.groups, ...(admin ? [q.alarm] : [])];
   return { items, ready: used.every((x) => !!x.data), isLoading: used.some((x) => x.isLoading), error: used.find((x) => x.error)?.error ?? null, refetch: () => used.forEach((x) => void x.refetch()) };
 }
 
 const opened = (w: Item): Opened => w.kind === "tick" ? ("community" in w ? { kind: "community", item: w.x } : { kind: "person", uid: w.x.uid }) : { kind: w.kind, item: w.x } as Opened;
 
-/** What can be done to all of these at once: only when they are of one kind, and never to alarms. */
+/** Alarms, removal requests and 48-hour reports are looked at one by one. */
+const alone = (w: Item) => w.kind === "alarm" || w.kind === "request" || !!w.due;
+/** What can be done to all of these at once: only when they are of one kind. */
 function useBulk() {
   const m = useModeration();
   return (L: Item[]): { name: string; stop?: boolean; run: () => void }[] | null => {
     const kind = L[0]?.kind;
-    if (!kind || kind === "alarm" || L.some((w) => w.kind !== kind)) return null;
+    if (!kind || L.some((w) => alone(w) || w.kind !== kind)) return null;
     if (kind === "report") { const R = L.map((w) => w.x as ReportItem); return [{ name: "Ignore", run: () => m.keep(R) }, { name: "Remove", stop: true, run: () => (R.length > 1 ? m.removeAll(R) : m.removeReported(R[0]!)) }]; }
     if (kind === "file") { const F = L.map((w) => w.x as WaitingFile); return [{ name: "Refuse", stop: true, run: () => m.refuseFiles(F) }, { name: "Post", run: () => m.postFiles(F) }]; }
     const go = (on: boolean) => () => m.ticks(L.filter((w) => !("community" in w)).map((w) => w.x as TickRow), L.filter((w) => "community" in w).map((w) => w.x as Community), on);
@@ -97,15 +111,15 @@ export function Row({ w, on, onPick }: { w: Item; on?: boolean; onPick?: (on: bo
   const { open, admin } = useRoom();
   const m = useModeration();
   const Icon = KINDS[w.kind][1], see = () => open(opened(w)), can = w.kind !== "tick" || "community" in w || admin;
-  const { by } = w, pick = onPick && w.kind !== "alarm";
+  const { by } = w, pick = onPick && !alone(w);
   let acts: ReactNode;
-  if (w.kind === "alarm") acts = <button className="b k" onClick={see}>Look</button>; // no quick answer: a wrong "false alarm" puts a hostile file back on every phone
+  if (w.kind === "alarm" || w.kind === "request" || w.due) acts = <button className="b k" onClick={see}>Look</button>; // no quick answer: a wrong "false alarm" puts a hostile file back on every phone
   else if (w.kind === "file") acts = <><button className="b stop" onClick={() => m.refuseFiles([w.x])}>Refuse</button><button className="b" onClick={() => m.postFiles([w.x])}>Post it</button></>;
   else if (w.kind === "report") acts = <><button className="b" onClick={() => m.keep([w.x])}>Ignore</button>
-    {!w.hidden && w.x.target !== "photo" && <button className="b opt" onClick={() => m.hide(w.x)}>Hide</button>}<button className="b stop" onClick={() => m.removeReported(w.x)}>Remove</button></>;
+    {canHide(w.x) && <button className="b opt" onClick={() => m.hide(w.x)}>Hide</button>}<button className="b stop" onClick={() => m.removeReported(w.x)}>{w.x.target === "person" ? "Strike" : "Remove"}</button></>;
   else if ("community" in w) acts = <><button className="b" onClick={() => m.tickLater(w.x)}>Not now</button><button className="b" onClick={() => m.tick(w.x, true)}>Approve</button></>;
   else acts = <><button className="b" onClick={() => m.personLater(w.x)}>Not now</button><button className="b" onClick={() => m.personTick(w.x, true)}>Approve</button></>;
-  const words = <><span><b>{by.name}</b> <span className="meta">{[by.username && `@${by.username}`, by.strikes > 0 && plural(by.strikes, "strike")].filter(Boolean).join(" · ")}</span>{w.hidden && <> <mark style={{ fontSize: 12, margin: 0 }}>Hidden</mark></>}</span><em>{w.did}</em></>;
+  const words = <><span><b>{by.name}</b> <span className="meta">{[by.username && `@${by.username}`, by.strikes > 0 && plural(by.strikes, "strike")].filter(Boolean).join(" · ")}</span>{w.due && <> <mark style={{ fontSize: 12, margin: 0 }}>{left(w.due)}</mark></>}{w.hidden && <> <mark style={{ fontSize: 12, margin: 0 }}>Hidden</mark></>}</span><em>{w.did}</em></>;
   return (
     <li className={`it ${on ? "on" : ""} ${w.kind === "alarm" ? "al" : ""} ${pick ? "" : "nochk"}`}>
       {pick ? <input type="checkbox" className="check" aria-label={`Choose: ${by.name} ${w.did}`} checked={!!on} onChange={(e) => onPick(e.target.checked)} /> : <span />}
@@ -129,7 +143,7 @@ export function Waiting({ picked, setPicked }: { picked: string[]; setPicked: (i
   const shown = kind !== "all" && !kinds.includes(kind) ? "all" : kind;
   const list = all.items.filter((w) => shown === "all" || w.kind === shown);
   const at = Math.min(page, Math.max(0, Math.ceil(list.length / SIZE) - 1)), here = list.slice(at * SIZE, at * SIZE + SIZE);
-  const can = here.filter((w) => w.kind !== "alarm"), alarms = all.items.filter((w) => w.kind === "alarm").length;
+  const can = here.filter((w) => !alone(w)), soon = all.items.filter((w) => w.due).length, alarms = all.items.filter((w) => w.kind === "alarm").length;
   const chosen = all.items.filter((w) => picked.includes(w.id)), acts = chosen.length ? bulk(chosen) : null;
   const paused = s ? [!s.switches.premium_gate && "The lock is off, so everyone has everything.", s.switches.publishing_paused && "Posting is paused.", s.switches.usage_paused && "Usage counts are paused."].filter(Boolean).join(" ") : "";
   // Something decided or gone is no longer chosen.
@@ -138,7 +152,7 @@ export function Waiting({ picked, setPicked }: { picked: string[]; setPicked: (i
   return (
     <>
       <Head title={!all.ready ? "Waiting" : n ? <><mark>{plural(n, "thing")}</mark> waiting for you</> : "Nothing is waiting"}
-        sub={<>{alarms ? `Start with the ${alarms > 1 ? `${alarms} alarms` : "alarm"}: posted code tried to leave its box.` : n ? "Oldest first in each kind. Tap a line to see more before you decide." : "New reports, files and requests show up here."}{paused && <> <mark>{paused}</mark></>}</>} />
+        sub={<>{soon ? `Start with the ${soon > 1 ? `${soon} things` : "one thing"} at the top: decide ${soon > 1 ? "them" : "it"} within 48 hours.` : alarms ? `Start with the ${alarms > 1 ? `${alarms} alarms` : "alarm"}: posted code tried to leave its box.` : n ? "Oldest first in each kind. Tap a line to see more before you decide." : "New reports, files and requests show up here."}{paused && <> <mark>{paused}</mark></>}</>} />
       {admin && <Strip />}
       <Loaded q={all}>
         {!n ? <Empty>You are up to date.</Empty> : <>
@@ -175,7 +189,7 @@ function Groups({ list, by, bulk }: { list: Item[]; by: By; bulk: ReturnType<typ
   const { admin, open } = useRoom();
   const groups = new Map<string, Item[]>();
   for (const w of list) { const k = by === "who" ? w.by.key : w.reason; groups.set(k, [...(groups.get(k) ?? []), w]); }
-  const rows = [...groups].sort(([, a], [, b]) => Number(b[0]!.kind === "alarm") - Number(a[0]!.kind === "alarm") || b.length - a.length);
+  const rows = [...groups].sort(([, a], [, b]) => Number(b.some((w) => w.due)) - Number(a.some((w) => w.due)) || Number(b[0]!.kind === "alarm") - Number(a[0]!.kind === "alarm") || b.length - a.length);
   return (
     <div>{rows.map(([k, W]) => {
       const p = by === "who" ? W[0]!.by : null, strikes = Math.max(...W.map((w) => w.by.strikes)), acts = W.length > 1 ? bulk(W) : null;
