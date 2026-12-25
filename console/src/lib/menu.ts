@@ -7,7 +7,7 @@ import { BY_KEY, GROUPS } from "./controls";
 export type Entry = { id: string; name: string; admin?: true; words?: string };
 export type Section = { group: string; name: string; icon: LucideIcon; pages: Entry[] };
 export const MENU: Section[] = [
-  { group: "", name: "Post", icon: Plus, pages: [{ id: "post", name: "Post", admin: true, words: "write new article file code pin upload publish" }] },
+  { group: "", name: "Post", icon: Plus, pages: [{ id: "post", name: "Post", admin: true, words: "write new article file code pin upload publish many bulk batch zip folder drop" }] },
   { group: "", name: "Waiting", icon: Inbox, pages: [
     { id: "waiting", name: "Waiting", words: "reports reported alarms files to check approve" }, { id: "reports-rules", name: "Report rules", admin: true, words: "hide automatically" }] },
   { group: "Content", name: "Posts", icon: FileText, pages: [

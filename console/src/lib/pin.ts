@@ -11,7 +11,7 @@ export type Pin =
 const SERVER = `This code needs its own server to run, and ${app()} doesn’t have one for it. Web pages, games and apps that run in a browser work here.`;
 const UNBUILT = "This is an unfinished project. Build it first, then add its “dist” or “build” folder.";
 const PART = "This is one part of a bigger project, so it can’t run alone. Add the finished web page instead.";
-const BIG = "This folder is too big. All its files together can be up to 300 files and 18 MB.";
+export const BIG = "This folder is too big. All its files together can be up to 300 files and 18 MB.";
 const NOTHING = `There is no code here that ${app()} can run. It runs web pages, JavaScript, React and Python.`;
 const PYTHONS = `Several Python files can’t work together in ${app()} yet. Put the code in one file.`;
 const ZIP = "Open the zip on your computer first, then add the folder that was in it.";
@@ -34,8 +34,8 @@ const SHEET = /^\s*import\s+["'][^"']+\.s?css["'];?/gm;
 const NEARBY = /(?:from|import)\s*\(?\s*["'](?:\.{1,2}\/|@\/|~\/)(?![^"']*\.(?:css|scss)["'])/;
 const BARE = /(?:^|[;\s])(?:import|export)\b[^"'`;]*?["']((?:@[\w-]+\/)?[A-Za-z][\w.-]*(?:\/[\w./-]+)?)["']/gm;
 
-const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-const ending = (path: string) => { const n = nameOf(path); return n.includes(".") ? n.slice(n.lastIndexOf(".") + 1).toLowerCase() : ""; };
+export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+export const ending = (path: string) => { const n = nameOf(path); return n.includes(".") ? n.slice(n.lastIndexOf(".") + 1).toLowerCase() : ""; };
 const bare = (path: string) => nameOf(path).replace(/\.[^.]*$/, "");
 export const textOf = (b: Uint8Array) => new TextDecoder().decode(b).replace(/^\uFEFF/, "");
 const bytesOf = (t: string) => new TextEncoder().encode(t);
@@ -240,7 +240,10 @@ const before = (page: string, what: string) => { const d = /^\s*<!doctype[^>]*>/
 
 /** A sealed page has no storage and no message boxes. The app gives it a memory while it is open, and so does Preview. */
 const LIKE_THE_APP = `{const tell=t=>parent.postMessage({folenzoError:String(t).slice(0,300)},"*");
-addEventListener("error",e=>{const t=e.target;t&&t!==window&&(t.src||t.href)?tell("Couldn’t load "+String(t.src||t.href).slice(0,120)):tell(e.message)},true);
+addEventListener("error",e=>{const t=e.target;t&&t!==window&&(t.src||t.href)?tell("Couldn’t load "+String(t.src||t.href).slice(0,120)):tell(e.message||"A library it uses couldn’t be loaded")},true);
+addEventListener("load",()=>{const t0=Date.now(),shows=()=>{const b=document.body;if(!b)return false;if(b.innerText.trim()||document.querySelector("canvas,svg,img,video,audio,input,button,select,textarea,iframe"))return true;
+return [b,...b.querySelectorAll("*")].slice(0,500).some(x=>{const r=x.getBoundingClientRect(),c=getComputedStyle(x);return r.width>4&&r.height>4&&(c.backgroundImage!=="none"||!/^rgba\\(.*, 0\\)$/.test(c.backgroundColor))})};
+const look=()=>{const s=shows(),t=Date.now()-t0;if((s&&t>1200)||t>6000)parent.postMessage({folenzoShows:s},"*");else setTimeout(look,250)};look()});
 addEventListener("unhandledrejection",e=>tell(e.reason&&e.reason.message||e.reason));
 for(const k of ["localStorage","sessionStorage"]){const m=new Map(),f={getItem:n=>m.has(""+n)?m.get(""+n):null,setItem:(n,v)=>{m.set(""+n,""+v)},removeItem:n=>{m.delete(""+n)},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null};
 Object.defineProperty(window,k,{configurable:true,value:new Proxy({},{get:(t,n)=>n in f?f[n]:n==="length"?m.size:m.get(n),set:(t,n,v)=>(m.set(n,""+v),true),deleteProperty:(t,n)=>(m.delete(n),true)})})}

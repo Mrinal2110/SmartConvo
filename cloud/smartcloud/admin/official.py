@@ -12,7 +12,8 @@ Admins can also post as themselves (Master, 23 Dec): then it goes on that admin'
 with the tick admins always have. Which admin posted something as folenzo stands only in the audit log.
 
 Posting a file takes three calls, like the app: create the draft (title, mime, size, sha256), send the bytes (and what a
-web page brings along), publish. A text update is created and published in one go.
+web page brings along), publish. A text update is created and published in one go, unless it is sent with later=true: then it
+waits as a draft for its picture, and goes live with publish. That is how the panel posts many articles at once.
 """
 
 import base64
@@ -24,11 +25,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from ..auth import MAX_FILE_BODY
+from ..auth import MAX_FILE_BODY, MAX_PICTURE_BODY
 from ..communities import audit, backend, brand, ownpage, pdfread, rules, tagstore, ticks
 from ..communities import hashtags as tagrules
 from ..communities.api import (KIND_PATTERN, MAX_FILES, Caller, CommunityIn, FileIn, ModerateIn, PublicationIn, _iso, apply_moderation, community_out,
                                create_community, create_publication, publication_out, publish, put_supplies, upload_content)
+from ..communities.social import put_cover
 from .auth import Staff, admin_only, posters, signed_staff
 
 OFFICIAL_UID = "folenzo-official"
@@ -169,6 +171,9 @@ class OfficialPostIn(BaseModel):
     allow_saving: bool = True
     allow_discussions: bool = True
     notify: bool = True
+    # The same id again within 7 days gives back the same post, so a try after a lost connection never posts twice.
+    request_id: str | None = Field(default=None, max_length=64)
+    later: bool = False  # a text update that waits for its picture
 
 
 @router.post("/communities/{cid}/publications", status_code=201)
@@ -189,11 +194,13 @@ def new_post_as_me(body: OfficialPostIn, s: Staff = Depends(admin_only)) -> dict
 def _start(cid: str, body: OfficialPostIn, s: Staff) -> dict:
     db = backend.get().db
     who = _poster(db, cid, s)
-    draft = create_publication(cid, PublicationIn(**body.model_dump(), rights_confirmed=True), who)
+    draft = create_publication(cid, PublicationIn(**body.model_dump(exclude={"later"}), rights_confirmed=True), who)
     pid = draft["publication"]["id"]
-    db.collection("publications").document(pid).update({"from_console": True, "content_tags": True})
-    audit.write(db, s.uid, s.role, "official.publication_create", "publication", pid)
-    if body.kind == "text":
+    ref = db.collection("publications").document(pid)
+    if not (ref.get().to_dict() or {}).get("from_console"):  # not when it is the same request again
+        audit.write(db, s.uid, s.role, STARTED, "publication", pid)
+        ref.update({"from_console": True, "content_tags": True})
+    if body.kind == "text" and not body.later:
         return _publish(db, pid, who, s)
     return {"publication": draft["publication"]}
 
@@ -209,6 +216,12 @@ async def put_tools(pid: str, request: Request, file: int = Query(default=0, ge=
                     s: Staff = Depends(posters)) -> dict:
     """What a code pin names from the internet, fetched once in the console, as the app does it on a phone."""
     return await put_supplies(pid, request, file, _draft_by(backend.get().db, pid, s))
+
+
+@router.put("/publications/{pid}/cover", max_body_size=MAX_PICTURE_BODY)
+async def put_picture(pid: str, request: Request, s: Staff = Depends(posters)) -> dict:
+    """The picture behind an article's title, as the app sends it."""
+    return await put_cover(pid, request, _draft_by(backend.get().db, pid, s))
 
 
 @router.post("/publications/{pid}/publish")

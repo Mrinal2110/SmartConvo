@@ -123,7 +123,7 @@ export function pack(b: Brought): Uint8Array<ArrayBuffer> {
 const TABLE = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
 function crc(b: Uint8Array): number { let c = ~0; for (const x of b) c = TABLE[(c ^ x) & 255]! ^ (c >>> 8); return ~c >>> 0; }
 
-function zip(files: [string, Uint8Array][]): Uint8Array<ArrayBuffer> {
+export function zip(files: [string, Uint8Array][]): Uint8Array<ArrayBuffer> {
   const parts: Uint8Array[] = [], ends: Uint8Array[] = [];
   let at = 0;
   for (const [name, data] of files) {

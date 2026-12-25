@@ -527,6 +527,48 @@ def test_official_community_and_posts(w):
     assert {"official.community_create", "official.publish"} <= actions
 
 
+def test_an_article_with_its_picture(w):
+    """Many articles at once: each waits as a draft for its picture, and sending one again never posts it twice."""
+    boss, api, db = w["boss"], w["api"], w["be"].db
+    pen = Person(api, w["app"], "picture_pen")
+    assert boss.post("/staff", {"email": pen.email, "role": "writer"}).status_code == 200
+    pen.sign_in()
+    cid = boss.post("/official/communities", {"name": "Starter shelf"}).json()["community"]["id"]
+    body = {"title": "Old bridges", "kind": "text", "text": "## Wind\n\nThey hum.", "description": "They hum.", "hashtags": ["science"],
+            "notify": False, "request_id": "a" * 40, "later": True}
+    path = f"/official/communities/{cid}/publications"
+    first = boss.post(path, body)
+    assert first.status_code == 201, first.text
+    pid = first.json()["publication"]["id"]
+    assert first.json()["publication"]["status"] == "draft"
+    assert w["user"].c("GET", f"/publications/{pid}").status_code == 404  # nobody sees it yet
+    assert boss.post(path, body).json()["publication"]["id"] == pid
+
+    picture = b"\xff\xd8\xff" + b"0" * 500
+    put = lambda p, data=picture, mime="image/jpeg": api.put(  # noqa: E731
+        f"/v1/admin/official/publications/{pid}/cover", content=data, headers={**p.h(), "Content-Type": mime}).status_code
+    assert put(pen) == 404 and put(w["mod"]) == 403 and put(w["user"]) == 403
+    assert put(boss, b"no picture") == 422 and put(boss, picture, "image/gif") == 422 and put(boss, picture + b"0" * 1_500_000) == 422
+    assert put(boss) == 200
+
+    out = boss.post(f"/official/publications/{pid}/publish").json()["publication"]
+    assert out["status"] == "ready" and out["has_cover"] and out["description"] == "They hum." and "article" in out["hashtags"]
+    seen = w["user"].c("GET", f"/publications/{pid}/cover")
+    assert seen.status_code == 200 and seen.json()["mime"] == "image/jpeg"
+    assert not db.collection("outbox").document(f"pub_{pid}").get().exists  # subscribers weren't told
+
+    # the answer got lost and the panel sends everything again: still the one post
+    assert boss.post(path, body).json()["publication"]["id"] == pid and put(boss) == 200
+    assert boss.post(f"/official/publications/{pid}/publish").json()["publication"]["status"] == "ready"
+    assert db.collection("communities").document(cid).get().get("publications") == 1
+    mine = [e for e in db.collection("admin_audit").stream() if e.get("target_id") == pid and e.get("action") == "official.publication_create"]
+    assert len(mine) == 1
+
+    # taken down: the same request doesn't bring it back
+    assert boss.delete(f"/official/publications/{pid}").status_code == 200
+    assert boss.post(path, body).status_code == 201 and boss.post(f"/official/publications/{pid}/publish").status_code == 409
+
+
 def test_staff_make_any_number_of_communities(w, monkeypatch):
     """More than one person may make, and more than the 50 the panel used to list. Only a name is needed."""
     from smartcloud.admin import official

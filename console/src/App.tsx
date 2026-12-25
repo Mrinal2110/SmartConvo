@@ -146,7 +146,7 @@ class PageGuard extends Component<{ children: React.ReactNode }, { error: unknow
   }
 }
 
-const started = (w: Writing) => !!(w.text || w.code || w.file || w.given);
+const started = (w: Writing) => !!(w.text || w.code || w.file || w.given || w.many.items.some((x) => !x.post && x.state !== "out"));
 /** Asks before the tab closes on something that isn't published yet. */
 function useWarning(unsaved: boolean) {
   useEffect(() => {

@@ -1,20 +1,26 @@
-// Post as folenzo or as yourself: an article, a file, or a code pin. The same rules and checks as a post from a phone.
-import { Code, FileText, type LucideIcon, TextAlignStart, X } from "lucide-react";
+// Post as folenzo or as yourself: an article, a file, a code pin, or many at once. The same rules and checks as a post from a phone.
+import { Code, FileText, Files, type LucideIcon, TextAlignStart, X } from "lucide-react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type DragEvent, type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { Running } from "../components/Running";
 import { Empty, Head, Loaded, Pager, Tick, useDesk, usePages, useSettled } from "../components/ui";
 import { del, get, post, putBytes, qs } from "../lib/api";
 import { useModeration, useRoom } from "../lib/desk";
+import { dropped } from "../lib/dropped";
 import { ago, hashtag, plural } from "../lib/format";
 import { holding, repick, same } from "../lib/tags";
-import { joined, type Loose, type Pin, pasted, posted, shown, skipped } from "../lib/pin";
+import { type Many, manyIn, NONE } from "../lib/many";
+import { joined, type Loose, type Pin, pasted, posted, skipped } from "../lib/pin";
 import { type Brought, gather, pack } from "../lib/supplies";
 import { COMMUNITY_KINDS, type HashtagGroup, type Official, type OfficialCommunity, type OfficialPost, type Page } from "../lib/types";
 import { app } from "../lib/brand";
+import { executable } from "../lib/trial";
+import { ManyPosts, useMany } from "./Many";
 
-type Kind = "article" | "file" | "code";
+type Kind = "article" | "file" | "code" | "many";
 const KINDS: [Kind, string, string, LucideIcon][] = [
   ["article", "Article", "Write it here", TextAlignStart], ["file", "File", "PDF, Word, slides, text or picture", FileText], ["code", "Code pin", "Paste code, or drop files or a folder", Code],
+  ["many", "Many at once", "Drop a folder or zip of articles or code", Files],
 ];
 const MIME: Record<string, string> = {
   pdf: "application/pdf", txt: "text/plain", md: "text/markdown", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif",
@@ -30,8 +36,10 @@ export type Writing = {
   given: Loose[] | null; pin: Pin | null; brought: Brought | null;
   /** Of [tags], those folenzo picked from the content; and the picks this person took out, which don't come back by themselves. */
   picked: string[]; refused: string[];
+  /** A folder of articles and code pins. It stays when something else is posted. */
+  many: Many;
 };
-export const NOTHING: Writing = { kind: "article", title: "", text: "", about: "", code: "", tags: [], as: "", tell: true, file: null, given: null, pin: null, brought: null, picked: [], refused: [] };
+export const NOTHING: Writing = { kind: "article", title: "", text: "", about: "", code: "", tags: [], as: "", tell: true, file: null, given: null, pin: null, brought: null, picked: [], refused: [], many: NONE };
 
 export const useOfficial = () => useQuery({ queryKey: ["official"], queryFn: () => get<Official>("/official") });
 
@@ -78,6 +86,7 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
   const q = useOfficial();
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
+  const batch = useMany(w.many, setW);
   const own = q.data?.items ?? [], me = q.data?.me;
   const as = w.as && (w.as === ME || own.some((c) => c.id === w.as)) ? w.as : own[0]?.id ?? (me ? ME : "");
   const set = (x: Partial<Writing>) => setW((v) => ({ ...v, ...x }));
@@ -97,6 +106,7 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
   };
   const takeCode = async (files: { path: string; file: File }[]) => {
     const good = files.filter((f) => !skipped(f.path));
+    if (await manyIn(good)) { set({ kind: "many" }); return batch.take(good, true); }
     if (!good.length) return say("Nothing in there can be used.");
     if (good.length > 300 || good.reduce((t, f) => t + f.file.size, 0) > 18 * 1024 * 1024) return say("That is too much. All files together can be up to 300 files and 18 MB.");
     try { set({ given: await Promise.all(good.map(async (f) => ({ path: f.path, bytes: new Uint8Array(await f.file.arrayBuffer()) }))), pin: null, brought: null }); }
@@ -106,28 +116,41 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
     e.preventDefault();
     setOver(false);
     const files = await dropped(e.dataTransfer);
-    if (w.kind === "file") takeFile(files[0]?.file); else void takeCode(files);
+    if (w.kind === "file" && files.length < 2) takeFile(files[0]?.file);
+    else if (w.kind === "code") void takeCode(files);
+    else { set({ kind: "many" }); batch.take(files); }
   };
-  const carries = (e: DragEvent) => w.kind !== "article" && [...e.dataTransfer.types].includes("Files");
+  const carries = (e: DragEvent) => [...e.dataTransfer.types].includes("Files");
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (need.length || busy) return;
     setBusy(true);
     const ok = await act(() => send(w, as), `Posted “${w.title.trim()}”`);
     setBusy(false);
-    if (ok) setW(() => ({ ...NOTHING, kind: w.kind, as }));
+    if (ok) setW((v) => ({ ...NOTHING, kind: w.kind, as, many: v.many }));
   };
+  const place = <>
+    <div className="asrow"><label htmlFor="post-as">Post in</label><select className="f" id="post-as" value={as} disabled={w.many.sending && w.kind === "many"} onChange={(e) => set({ as: e.target.value })}>
+      {me && <option value={ME}>My own page, as {me.name || (me.username ? `@${me.username}` : "me")}</option>}
+      {!!own.length && <optgroup label={`${app()}’s communities`}>{own.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>}</select>
+      {admin && <button type="button" className="b" onClick={() => newCommunity((c) => set({ as: c.id }))}>New community</button>}</div>
+    {!as && <p className="meta">There is no community to post in yet. {admin ? "Make one first." : "Ask an admin to make one."}</p>}
+    {as === ME && me && !me.username && <p className="meta">Open {app()} on your phone once and choose a username. Then you can post as yourself here.</p>}
+  </>;
+  const kinds = <div className="kinds" role="group" aria-label="What to post">{KINDS.map(([k, name, about, I]) => (
+    <button key={k} type="button" aria-pressed={w.kind === k} onClick={() => kind(k)}><I className="i" aria-hidden /><b>{name}</b><span>{about}</span></button>
+  ))}</div>;
+  const catches = { onDragOver: (e: DragEvent) => { if (carries(e)) { e.preventDefault(); setOver(true); } }, onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }, onDrop: (e: DragEvent) => { if (carries(e)) void drop(e); } };
   const by = as === ME ? `@${me?.username || "you"}` : own.find((c) => c.id === as)?.name ?? app();
   const [, kindName, , Icon] = KINDS.find(([k]) => k === w.kind)!;
   return (
     <>
       <Head title="Post" sub={admin ? "Into one of your communities, or as yourself. It has the tick from the start and follows the same rules as everyone’s posts." : `Into one of ${app()}’s communities. It has the tick from the start and follows the same rules as everyone’s posts.`} />
       <Loaded q={q}>
-        <form className="comp" onSubmit={submit} onDragOver={(e) => { if (carries(e)) { e.preventDefault(); setOver(true); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }} onDrop={(e) => carries(e) && void drop(e)}>
+        {w.kind === "many" ? <div className="many" {...catches}>{kinds}<ManyPosts m={w.many} batch={batch} over={over} place={place} as={as === ME && !me?.username ? "" : as} by={by} /></div>
+        : <form className="comp" onSubmit={submit} {...catches}>
           <div className="fields">
-            <div className="kinds" role="group" aria-label="What to post">{KINDS.map(([k, name, about, I]) => (
-              <button key={k} type="button" aria-pressed={w.kind === k} onClick={() => kind(k)}><I className="i" aria-hidden /><b>{name}</b><span>{about}</span></button>
-            ))}</div>
+            {kinds}
             {w.kind === "file" && <div className={over ? "over fdrop" : "fdrop"}><label className="lb">File, up to 25 MB. You can also drop it here<input className="f" type="file" accept={Object.keys(MIME).map((x) => `.${x}`).join()} style={{ paddingTop: 7 }} onChange={(e) => takeFile(e.target.files?.[0])} /></label>
               {w.file && <p className="meta" style={{ marginTop: 6 }}>Chosen: {w.file.name}</p>}</div>}
             {w.kind === "code" && <PinBox w={w} set={set} over={over} take={takeCode} />}
@@ -135,12 +158,7 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
             {w.kind === "article" ? <label className="lb">Text<textarea className="f" rows={6} maxLength={20000} value={w.text} onChange={(e) => set({ text: e.target.value })} /></label>
               : <label className="lb">Description, if you like<textarea className="f" rows={2} maxLength={300} value={w.about} onChange={(e) => set({ about: e.target.value })} /></label>}
             <Tags w={w} setW={setW} />
-            <div className="asrow"><label htmlFor="post-as">Post in</label><select className="f" id="post-as" value={as} onChange={(e) => set({ as: e.target.value })}>
-              {me && <option value={ME}>My own page, as {me.name || (me.username ? `@${me.username}` : "me")}</option>}
-              {!!own.length && <optgroup label={`${app()}’s communities`}>{own.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>}</select>
-              {admin && <button type="button" className="b" onClick={() => newCommunity((c) => set({ as: c.id }))}>New community</button>}</div>
-            {!as && <p className="meta">There is no community to post in yet. Ask an admin to make one.</p>}
-            {as === ME && me && !me.username && <p className="meta">Open {app()} on your phone once and choose a username. Then you can post as yourself here.</p>}
+            {place}
             <div className="wbar" style={{ margin: 0 }}><label style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 40 }}><input type="checkbox" className="check" checked={w.tell} onChange={(e) => set({ tell: e.target.checked })} />Tell subscribers</label>
               <span className="sp" /><span className="meta">{need.length > 0 && `Still needs ${need.join(", ")}`}</span><button className="b k" id="c-go" disabled={!!need.length || busy}>{busy ? "Posting" : "Post"}</button></div>
           </div>
@@ -149,7 +167,7 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
               <div className="pf"><Icon className="i" aria-hidden /><span>{w.kind === "article" ? kindName : w.kind === "code" ? "Code pin. Runs when opened" : w.file?.name ?? "Your file"}</span></div>
               <p className="meta">{w.tags.map(hashtag).join(" ") || "#hashtags"}</p></div>
             <p className="meta">{admin ? "People see this name and the tick. Which of you posted it is kept in Record, for staff only." : "People see this name and the tick, not yours. Admins can see that you posted it."}</p></aside>
-        </form>
+        </form>}
         <Sent />
       </Loaded>
     </>
@@ -248,7 +266,7 @@ function PinBox({ w, set, over, take }: { w: Writing; set: (x: Partial<Writing>)
         {(pin || w.given) && <button type="button" className="px" aria-label={pin ? "Back to what you put in" : "Take the files out"} onClick={back}><X className="i" /></button>}
       </div>
       <div className="pbar">
-        {pin ? <span className="meta">{pin.kind === "py" ? "Python. It runs in the app, not in this preview." : pin.kind === "web" && `Running${pin.count > 1 ? `. ${pin.count} files, one piece` : ""}${brought?.held.length ? `. ${plural(brought.held.length, "library file")} travel${brought.held.length === 1 ? "s" : ""} with it` : ""}`}</span> : <>
+        {pin ? <span className="meta">{pin.kind === "py" ? "Python. It runs in the app, not in this preview." : pin.kind === "web" && `Running${pin.count > 1 ? `. ${pin.count} files, one piece${w.given ? `, ${executable(w.given.map((f) => f.path)).runs} executable` : ""}` : ""}${brought?.held.length ? `. ${plural(brought.held.length, "library file")} travel${brought.held.length === 1 ? "s" : ""} with it` : ""}`}</span> : <>
           {!w.given && <><label className="b">Files<input className="vh" type="file" multiple onChange={(e) => { chosen(e.target.files); e.target.value = ""; }} /></label>
             <label className="b">Folder<input className="vh" type="file" multiple {...{ webkitdirectory: "" }} onChange={(e) => { chosen(e.target.files); e.target.value = ""; }} /></label></>}
           <span className="sp" /><button type="button" className="b k" disabled={busy || !(w.given || w.code.trim())} onClick={preview}>{busy ? "Fetching its libraries" : "Preview"}</button></>}
@@ -256,40 +274,6 @@ function PinBox({ w, set, over, take }: { w: Writing; set: (x: Partial<Writing>)
       <p className="perr" role="alert">{[wrong, notes].filter(Boolean).join(" ")}</p>
     </div>
   );
-}
-
-/** The code, running in a frame that knows nothing of the panel: another origin, no sign-in, no calls home (firebase.json, "/pin"). */
-function Running({ pin, onError }: { pin: Extract<Pin, { page: string }>; onError: (t: string) => void }) {
-  const ref = useRef<HTMLIFrameElement>(null);
-  useEffect(() => {
-    const hear = (e: MessageEvent) => {
-      const to = ref.current?.contentWindow;
-      if (!to || e.source !== to) return;
-      const d = e.data as { pinReady?: boolean; folenzoError?: string } | null;
-      if (d?.pinReady) to.postMessage({ pin: shown(pin) }, "*"); // a sealed frame has no name to send to
-      if (typeof d?.folenzoError === "string") onError(`The code has a problem: ${d.folenzoError.slice(0, 160)}.`);
-    };
-    addEventListener("message", hear);
-    return () => removeEventListener("message", hear);
-  }, [pin, onError]);
-  return <iframe ref={ref} title="Your code, running" sandbox="allow-scripts allow-forms" src={import.meta.env.DEV ? "/pin.html" : "/pin"} />;
-}
-
-/** Everything in what was dropped, folders opened. */
-async function dropped(dt: DataTransfer): Promise<{ path: string; file: File }[]> {
-  const entries = [...dt.items].map((i) => (i.kind === "file" ? i.webkitGetAsEntry() : null)).filter((x) => !!x), files = [...dt.files];
-  if (!entries.length) return files.map((file) => ({ path: file.name, file }));
-  const walk = async (e: FileSystemEntry, at: string): Promise<{ path: string; file: File }[]> => {
-    if (skipped(at + e.name)) return [];
-    if (e.isFile) return new Promise((ok) => (e as FileSystemFileEntry).file((file) => ok([{ path: at + e.name, file }]), () => ok([])));
-    const reader = (e as FileSystemDirectoryEntry).createReader(), out: { path: string; file: File }[] = [];
-    for (;;) {
-      const some = await new Promise<FileSystemEntry[]>((ok) => reader.readEntries(ok, () => ok([])));
-      if (!some.length) return out;
-      for (const x of some) out.push(...await walk(x, `${at}${e.name}/`));
-    }
-  };
-  return (await Promise.all(entries.map((e) => walk(e, "")))).flat();
 }
 
 // ------------------------------------------------------------------ what was posted from here

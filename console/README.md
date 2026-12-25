@@ -4,7 +4,7 @@ The staff-only web app for folenzo: people and access, reports, posts, app setti
 
 | Menu | Pages in it | Who |
 | --- | --- | --- |
-| Post | An article, a file or a code pin, in one of folenzo's communities or as yourself | admin; a writer sees only this page |
+| Post | An article, a file or a code pin, in one of folenzo's communities or as yourself. Many at once: drop a folder or zip of articles, code pins and pictures; each code pin is run once and broken ones are held back | admin; a writer sees only this page |
 | Waiting | Waiting (files to check, reports, tick requests; alarms are for admins), Report rules* | admin, moderator |
 | Posts | All posts, How they look*, Limits* | admin, moderator |
 | Communities | Everyone's. Admins make any number of folenzo's own, post in them, and set how many one person can make | admin, moderator |

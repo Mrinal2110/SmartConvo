@@ -460,6 +460,6 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     return json({ publication });
   }
   if (method === "DELETE" && at[0] === "official") { sent = sent.map((x) => (x.id === at[2] ? { ...x, status: "removed" } : x)); return json({ ok: true }); }
-  if (at[0] === "official" && at[1] === "publications") return json({ ok: true });
+  if (at[0] === "official" && at[1] === "publications") return json(at[3] === "publish" ? { publication: sent.find((x) => x.id === at[2]) } : { ok: true });
   return json({ detail: "The sample server doesn’t do this." }, 404);
 }
