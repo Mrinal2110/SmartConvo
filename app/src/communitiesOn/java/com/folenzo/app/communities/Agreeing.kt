@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -222,7 +223,7 @@ private fun LockedScreen() {
         PillButton("Delete my account", modifier = Modifier.fillMaxWidth().padding(top = 12.dp), visual = 52.dp, enabled = !busy, busy = busy) {
             scope.work({ busy = it }, { error = it }) { CommunitiesEntry.deleteAccount(context) }
         }
-        Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) { QuietButton("Sign out") { scope.work({ busy = it }, { error = it }) { CommunitiesEntry.signOut(context) } } }
+        Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), contentAlignment = Alignment.Center) { QuietButton("Sign out") { scope.work({ busy = it }, { error = it }) { CommunitiesEntry.signOut(context) } } }
     })
 }
 
@@ -248,14 +249,14 @@ internal fun AgreeScreen(busy: Boolean, error: String?, onAgree: () -> Unit) {
 internal fun AgreeBox(on: Boolean, asked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, onRead: (String) -> Unit) = Column(modifier.fillMaxWidth()) {
     val said = "I agree to the Terms and have read the Privacy policy."
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(on, onChange, Modifier.semantics { contentDescription = said }, colors = CheckboxDefaults.colors(checkedColor = Pill, checkmarkColor = OnPill, uncheckedColor = if (asked) Danger else TextHi))
+        Checkbox(on, onChange, Modifier.offset(x = (-14).dp).semantics { contentDescription = said }, colors = CheckboxDefaults.colors(checkedColor = Pill, checkmarkColor = OnPill, uncheckedColor = if (asked) Danger else TextHi))
         Text(buildAnnotatedString {
             fun link(label: String, name: String) {
                 pushLink(LinkAnnotation.Clickable(name, TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline, fontWeight = FontWeight.SemiBold))) { onRead(name) })
                 append(label); pop()
             }
             append("I agree to the "); link("Terms", "terms"); append(" and have read the "); link("Privacy policy", "privacy"); append(".")
-        }, fontSize = 14.ds, lineHeight = 20.ds, color = TextHi, modifier = Modifier.weight(1f).padding(start = 4.dp))
+        }, fontSize = 14.ds, lineHeight = 20.ds, color = TextHi, modifier = Modifier.weight(1f).offset(x = (-10).dp))
     }
-    if (asked) Text("Tick the box to go on.", fontSize = 13.ds, color = Danger, modifier = Modifier.padding(start = 14.dp, top = 2.dp).semantics { liveRegion = LiveRegionMode.Polite })
+    if (asked) Text("Tick the box to go on.", fontSize = 13.ds, color = Danger, modifier = Modifier.padding(top = 2.dp).semantics { liveRegion = LiveRegionMode.Polite })
 }

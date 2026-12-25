@@ -8,9 +8,9 @@ Built on main `8264828`. Nothing here is live. It goes to main only after the ow
 
 ## Left
 - [x] Panel: reports about comments and people, the 48-hour ones first, removal requests, the four blanks of the legal texts.
-- [ ] All server, app and panel tests on this branch.
-- [ ] Screens shown to the owner.
-- [ ] City, state and mobile number: this branch no longer asks for them. The owner decides whether that stays. The old code is in `8264828` (`Account.kt`, `FeedGate.kt`, `admin/users.py`, `admin/grants.py`).
+- [x] Tests on this branch: 331 server and 27 panel tests pass, and 257 of 258 app tests. The one that fails is `cityAndCountryAreAChoiceInSettings`, which waits for the choice below.
+- [ ] The owner's yes to the screens.
+- [ ] City, state and mobile number: this branch no longer asks for them. The owner decides whether that stays. With them went the switch "Show my city and country" in Settings (`PUT /me/place`), and `PUT /me/premium`, which no app uses. The panel still has its city column, its city chart and "Show number", which stay empty until this is decided. The old code is in `8264828` (`Account.kt`, `CommunitiesEntry.kt`, `api.py`, `FeedGate.kt`, `admin/users.py`, `admin/grants.py`).
 
 ## When it goes live
 - Server and app go out together. An older app is answered `agree_first`.
