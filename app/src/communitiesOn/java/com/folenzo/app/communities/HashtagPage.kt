@@ -94,6 +94,7 @@ import com.folenzo.app.ui.Line
 import com.folenzo.app.ui.LocalReduceMotion
 import com.folenzo.app.ui.Muted
 import com.folenzo.app.ui.OnPill
+import com.folenzo.app.ui.Bg
 import com.folenzo.app.ui.TextHi
 import com.folenzo.app.ui.Type
 import com.folenzo.app.ui.ds
@@ -175,7 +176,7 @@ internal fun HashtagPage(vm: AppViewModel, hash: Modifier = Modifier, onSee: ((S
     Column(Modifier.fillMaxSize().background(Bar).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = BAR_INSET), verticalAlignment = Alignment.CenterVertically) {
             Text("Hashtags", style = Type.title, modifier = Modifier.weight(1f).semantics { heading() })
-            CircleButton(R.drawable.nk_hash, "Close the hashtag page", hash, onClick = onClose)
+            CircleButton(R.drawable.nk_hash, "Close the hashtag page", hash, fill = Bg, ink = TextHi, onClick = onClose)
         }
         KitTabs(listOf("Browse", "Activity"), pager.currentPage, Modifier.padding(horizontal = BAR_INSET)) { i -> scope.launch { if (still) pager.scrollToPage(i) else pager.animateScrollToPage(i) } }
         Hairline()
