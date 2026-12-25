@@ -1,4 +1,5 @@
-export type Role = "admin" | "moderator";
+/** A writer only posts, in the app's own communities. */
+export type Role = "admin" | "moderator" | "writer";
 export type Me = { uid: string; email: string; name: string; role: Role; brand?: Brand };
 export type Platform = "android" | "ios" | "windows";
 

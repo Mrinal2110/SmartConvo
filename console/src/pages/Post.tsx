@@ -3,7 +3,7 @@ import { Code, FileText, type LucideIcon, TextAlignStart, X } from "lucide-react
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type DragEvent, type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Empty, Head, Loaded, Pager, Tick, useDesk, usePages, useSettled } from "../components/ui";
-import { get, post, putBytes, qs } from "../lib/api";
+import { del, get, post, putBytes, qs } from "../lib/api";
 import { useModeration, useRoom } from "../lib/desk";
 import { ago, hashtag, plural } from "../lib/format";
 import { holding, repick, same } from "../lib/tags";
@@ -74,14 +74,16 @@ async function send(w: Writing, as: string) {
 export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writing) => void }) {
   const { say, act } = useDesk();
   const newCommunity = useNewCommunity();
+  const { admin } = useRoom();
   const q = useOfficial();
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
   const own = q.data?.items ?? [], me = q.data?.me;
-  const as = w.as && (w.as === ME || own.some((c) => c.id === w.as)) ? w.as : own[0]?.id ?? ME;
+  const as = w.as && (w.as === ME || own.some((c) => c.id === w.as)) ? w.as : own[0]?.id ?? (me ? ME : "");
   const set = (x: Partial<Writing>) => setW((v) => ({ ...v, ...x }));
   const kind = (k: Kind) => set({ kind: k });
   const need = [
+    !as && "a community",
     w.kind === "file" && !w.file && "a file", w.kind === "article" && !w.text.trim() && "the text",
     w.kind === "code" && (w.pin ? w.pin.kind === "no" && "code that can run" : w.given || w.code.trim() ? "a preview" : "your code"),
     w.title.trim().length < 2 && "a title", !w.tags.length && "a hashtag", as === ME && !!me && !me.username && "your username",
@@ -119,7 +121,7 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
   const [, kindName, , Icon] = KINDS.find(([k]) => k === w.kind)!;
   return (
     <>
-      <Head title="Post" sub="Into one of your communities, or as yourself. It has the tick from the start and follows the same rules as everyone’s posts." />
+      <Head title="Post" sub={admin ? "Into one of your communities, or as yourself. It has the tick from the start and follows the same rules as everyone’s posts." : `Into one of ${app()}’s communities. It has the tick from the start and follows the same rules as everyone’s posts.`} />
       <Loaded q={q}>
         <form className="comp" onSubmit={submit} onDragOver={(e) => { if (carries(e)) { e.preventDefault(); setOver(true); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }} onDrop={(e) => carries(e) && void drop(e)}>
           <div className="fields">
@@ -136,7 +138,8 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
             <div className="asrow"><label htmlFor="post-as">Post in</label><select className="f" id="post-as" value={as} onChange={(e) => set({ as: e.target.value })}>
               {me && <option value={ME}>My own page, as {me.name || (me.username ? `@${me.username}` : "me")}</option>}
               {!!own.length && <optgroup label={`${app()}’s communities`}>{own.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>}</select>
-              <button type="button" className="b" onClick={() => newCommunity((c) => set({ as: c.id }))}>New community</button></div>
+              {admin && <button type="button" className="b" onClick={() => newCommunity((c) => set({ as: c.id }))}>New community</button>}</div>
+            {!as && <p className="meta">There is no community to post in yet. Ask an admin to make one.</p>}
             {as === ME && me && !me.username && <p className="meta">Open {app()} on your phone once and choose a username. Then you can post as yourself here.</p>}
             <div className="wbar" style={{ margin: 0 }}><label style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 40 }}><input type="checkbox" className="check" checked={w.tell} onChange={(e) => set({ tell: e.target.checked })} />Tell subscribers</label>
               <span className="sp" /><span className="meta">{need.length > 0 && `Still needs ${need.join(", ")}`}</span><button className="b k" id="c-go" disabled={!!need.length || busy}>{busy ? "Posting" : "Post"}</button></div>
@@ -145,7 +148,7 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
             <div className="pcard"><div className="pby"><b>{by}</b><Tick /><span className="meta">now</span></div><p className="pt">{w.title.trim() || "Your title"}</p>
               <div className="pf"><Icon className="i" aria-hidden /><span>{w.kind === "article" ? kindName : w.kind === "code" ? "Code pin. Runs when opened" : w.file?.name ?? "Your file"}</span></div>
               <p className="meta">{w.tags.map(hashtag).join(" ") || "#hashtags"}</p></div>
-            <p className="meta">People see this name and the tick. Which of you posted it is kept in Record, for staff only.</p></aside>
+            <p className="meta">{admin ? "People see this name and the tick. Which of you posted it is kept in Record, for staff only." : "People see this name and the tick, not yours. Admins can see that you posted it."}</p></aside>
         </form>
         <Sent />
       </Loaded>
@@ -295,7 +298,12 @@ const isCode = (mime?: string) => !!mime && /html|python|javascript/.test(mime);
 
 function Sent() {
   const { admin } = useRoom();
+  const { ask, say } = useDesk();
   const m = useModeration();
+  const takeDown = (p: OfficialPost) => ask({
+    title: "Take this post down?", body: "It goes from every phone now. An admin can put it back for 30 days.", yes: "Take down", stop: true,
+    run: async () => { await del(`/official/publications/${p.id}`); say(`Took down ${p.title}`); },
+  });
   const list = useInfiniteQuery({
     queryKey: ["sent"], queryFn: ({ pageParam }) => get<Page<OfficialPost>>(`/official/publications${qs({ cursor: pageParam })}`),
     initialPageParam: "", getNextPageParam: (p) => p.next ?? undefined,
@@ -303,17 +311,17 @@ function Sent() {
   const { page, rows, more, setPage } = usePages(list, list.data?.pages.flatMap((p) => p.items) ?? [], SIZE);
   const state: Record<string, string> = { removed: "Removed", hidden: "Hidden", draft: "Not finished", waiting: "Waiting", failed: "Failed", withdrawn: "Taken down" };
   return (
-    <section><div className="sh"><h2>Posted from here</h2></div>
+    <section><div className="sh"><h2>{admin ? "Posted from here" : "Your posts"}</h2></div>
       <Loaded q={list}>{rows.length ? <ul className="its">{rows.map((p) => {
         const code = isCode(p.mime), I = p.kind === "text" ? TextAlignStart : code ? Code : FileText;
         return (
           <li key={p.id} className="it nochk5"><I className="i" aria-hidden />
             <div className="o"><span><b>{p.title}</b>{state[p.status] && <span className="meta"> {state[p.status]}</span>}</span><em>{p.kind === "text" ? "Article" : code ? "Code pin" : "File"} {p.personal ? `as @${p.community_handle}` : `in ${p.community_name}`}. {(p.hashtags ?? []).map(hashtag).join(" ")}</em></div>
             <span className="ago">{ago(p.published_at ?? p.created_at)}</span>
-            <div className="acts">{admin && (p.status === "removed" ? <button className="b" onClick={() => m.putBack("publication", p.id, p.title)}>Put back</button>
+            <div className="acts">{!admin ? ["ready", "draft"].includes(p.status) && <button className="b stop" onClick={() => takeDown(p)}>Take down</button> : (p.status === "removed" ? <button className="b" onClick={() => m.putBack("publication", p.id, p.title)}>Put back</button>
               : p.status !== "draft" && <button className="b stop" onClick={() => m.removePost(p)}>Remove</button>)}</div></li>
         );
-      })}</ul> : <Empty>Nothing posted from here yet.</Empty>}</Loaded>
+      })}</ul> : <Empty>{admin ? "Nothing posted from here yet." : "You haven’t posted yet."}</Empty>}</Loaded>
       <Pager page={page} size={SIZE} shown={rows.length} more={more} busy={list.isFetchingNextPage} onPage={setPage} />
     </section>
   );

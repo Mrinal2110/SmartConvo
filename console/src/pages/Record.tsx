@@ -4,8 +4,8 @@ import { Empty, Head, Loaded, Seg } from "../components/ui";
 import { get, qs } from "../lib/api";
 import { BY_KEY, show as value, type Value } from "../lib/controls";
 import { reasonText, useRoom, WHAT } from "../lib/desk";
-import { actionLabel, plural, when } from "../lib/format";
-import type { AuditEntry, Page, StaffRow, What, Settings } from "../lib/types";
+import { actionLabel, plural, ROLE_NAME, when } from "../lib/format";
+import type { AuditEntry, Page, Role, StaffRow, What, Settings } from "../lib/types";
 import { app } from "../lib/brand";
 
 type Which = "" | "app" | "content" | "people" | "staff";
@@ -24,7 +24,7 @@ export function Record() {
   return (
     <>
       <Head title="Record" sub={admin ? "Everything staff did, with the reason they gave. It can’t be edited." : "What you did. Admins see everyone’s."}>
-        <Seg label="Show" value={group} onChange={setGroup} options={[["", "All"], ["app", "App"], ["content", "Content"], ["people", "People"], ["staff", "Staff"]]} />
+        <Seg label="Show" value={group} onChange={setGroup} options={[["", "All"], ["app", "App"], ["content", "Content"], ["people", "People"], ["staff", "Team"]]} />
         <button className="b" disabled={!items.length} onClick={() => save(items)}>Save as a sheet</button>
       </Head>
       <Loaded q={q}>
@@ -80,7 +80,7 @@ export function changes(e: Pick<AuditEntry, "action" | "target_id" | "before" | 
     return out.join(", ");
   }
   if (e.action === "user.access") return e.after ? "Given" : "Taken away";
-  if (e.action === "staff.grant") return e.after === "admin" ? "Admin" : "Moderator";
+  if (e.action === "staff.grant") return ROLE_NAME[e.after as Role] ?? "";
   return "";
 }
 const SWITCH: Record<string, string> = { premium_gate: "Lock", publishing_paused: "Pause posting", usage_paused: "Pause usage counts", community: "Community", ai: "AI button" };

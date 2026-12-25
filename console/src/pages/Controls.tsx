@@ -3,11 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Head, Loaded, Seg, Switch, useDesk } from "../components/ui";
 import { get, put } from "../lib/api";
-import { BY_KEY, type Control, GROUPS, LIMIT_WHO, LIMITS, range, read, sections, show, type Value } from "../lib/controls";
+import { BY_KEY, type Control, type Group, GROUPS, type LimitKind, LIMIT_WHO, LIMITS, range, read, sections, show, type Value } from "../lib/controls";
 import { num, plural } from "../lib/format";
 import { FIRST_ICONS, POST_ICONS } from "../lib/postIcons";
 import type { Settings } from "../lib/types";
 import { app } from "../lib/brand";
+import { SwitchRow } from "./Switches";
 
 /** Changes made here but not published yet, by setting key. Kept while staff move between pages. */
 export type Draft = Record<string, Value>;
@@ -27,41 +28,61 @@ export function SettingRow({ id, s, draft, setDraft }: Props & { id: string; s: 
   return <Row c={BY_KEY[id]!} s={s} draft={draft} set={(k, v) => setDraft(changed(s, draft, k, v))} />;
 }
 
-export function Controls({ draft, setDraft, start }: Props & { start: string }) {
+/** The settings of one page of the menu. [at]: the setting someone searched for. It is opened, shown and marked. */
+export function Controls({ draft, setDraft, page, title, sub, at }: Props & { page: string; title: string; sub?: string; at: string }) {
   const q = useSettings();
   const s = q.data;
-  const [name, setName] = useState((GROUPS.find((g) => g.name === start) ?? GROUPS[0]!).name);
-  const [fine, setFine] = useState<Record<string, boolean>>({});
-  const group = GROUPS.find((g) => g.name === name)!;
+  const groups = GROUPS.filter((g) => g.page === page);
+  const [name, setName] = useState((groups.find((g) => holds(g, at)) ?? groups[0]!).name);
+  const [fine, setFine] = useState<Record<string, boolean>>(BY_KEY[at]?.fine ? { [name]: true } : {});
+  const group = groups.find((g) => g.name === name)!;
+  useMark(at, !!s);
   const set = (key: string, v: Value) => setDraft(changed(s!, draft, key, v));
   // A server that doesn't know a setting yet leaves it out, and so does the page.
   const known = s ? group.controls.filter((c) => read(s, c.key) !== undefined) : [];
   const row = (c: Control) => <Row key={c.key} c={c} s={s!} draft={draft} set={set} />;
   const folded = known.filter((c) => c.fine);
+  const inside = s && <div>
+    {groups.length > 1 && <><h2>{group.name}</h2><p className="sub" style={{ margin: "4px 0 16px" }}>{group.sub}</p></>}
+    {group.switches?.map((k) => <SwitchRow key={k} id={k} />)}
+    {known.filter((c) => !c.fine).map(row)}
+    {group.limits && <Limits kinds={group.limits} s={s} draft={draft} set={set} />}
+    {!!folded.length && (
+      <details key={name} className="fine" open={!!fine[name]} onToggle={(e) => { const open = e.currentTarget.open; if (open !== !!fine[name]) setFine({ ...fine, [name]: open }); }}>
+        <summary><ChevronRight className="i" />Fine settings <span className="meta">{folded.length}</span></summary>{folded.map(row)}
+      </details>
+    )}
+  </div>;
+  const publishes = groups.some((g) => g.controls.length || g.limits);
   return (
     <>
-      <Head title="App controls" sub={`The same for everyone. Nothing reaches a phone until you publish, and phones pick it up the next time ${app()} opens.`} />
-      <Loaded q={q}>{s && (
+      <Head title={title} sub={`${sub ?? groups[0]!.sub}${publishes ? ` Nothing reaches a phone until you publish, and phones pick it up the next time ${app()} opens.` : ""}`} />
+      <Loaded q={q}>{groups.length > 1 ? (
         <div className="ctl">
-          <nav aria-label="Groups">{GROUPS.map((g) => {
-            const n = Object.keys(draft).filter((k) => BY_KEY[k]?.group === g.name).length;
+          <nav aria-label="Groups">{groups.map((g) => {
+            const n = Object.keys(draft).filter((k) => BY_KEY[k]?.page === page && BY_KEY[k]?.group === g.name).length;
             return <button key={g.name} aria-pressed={g.name === name} onClick={() => setName(g.name)}>{g.name}{n > 0 && <mark>{n}</mark>}</button>;
           })}</nav>
-          <div>
-            <h2>{group.name}</h2>
-            <p className="sub" style={{ margin: "4px 0 16px" }}>{group.sub}</p>
-            {known.filter((c) => !c.fine).map(row)}
-            {name === "Limits" && <Limits s={s} draft={draft} set={set} />}
-            {!!folded.length && (
-              <details key={name} className="fine" open={!!fine[name]} onToggle={(e) => { const open = e.currentTarget.open; if (open !== !!fine[name]) setFine({ ...fine, [name]: open }); }}>
-                <summary><ChevronRight className="i" />Fine settings <span className="meta">{folded.length}</span></summary>{folded.map(row)}
-              </details>
-            )}
-          </div>
+          {inside}
         </div>
-      )}</Loaded>
+      ) : inside}</Loaded>
     </>
   );
+}
+const holds = (g: Group, key: string) => g.controls.some((c) => c.key === key) || !!g.switches?.some((k) => k === key) || !!g.limits?.some((k) => key.endsWith(`.${k}`));
+
+/** Brings the setting someone searched for into view and marks it for a moment. */
+export function useMark(key: string, ready: boolean) {
+  useEffect(() => {
+    if (key && ready) showSetting(key);
+  }, [key, ready]);
+}
+export function showSetting(key: string) {
+  const row = key && document.querySelector(`[data-key~="${CSS.escape(key)}"]`);
+  if (!row) return;
+  row.scrollIntoView({ block: "center" });
+  row.classList.add("found");
+  setTimeout(() => row.classList.remove("found"), 2600);
 }
 
 function Row({ c, s, draft, set }: { c: Control; s: Settings; draft: Draft; set: (k: string, v: Value) => void }) {
@@ -83,7 +104,7 @@ function Row({ c, s, draft, set }: { c: Control; s: Settings; draft: Draft; set:
       <output className="num">{changed ? <mark>{show(c.key, v)}</mark> : show(c.key, v)}</output></>;
   }
   return (
-    <div className={`row ${c.kind === "switch" ? "tg" : ""}`}>
+    <div data-key={c.key} className={`row ${c.kind === "switch" ? "tg" : ""}`}>
       <div><h3>{c.name}</h3>{c.help && <p className="meta">{c.help}</p>}
         {changed && <p className="was">Phones have {show(c.key, live)}. <button className="link" onClick={() => set(c.key, live)}>Put back</button></p>}</div>
       <div className="c">{input}</div>
@@ -96,7 +117,7 @@ function Icons({ c, v, live, off, set }: { c: Control; v: string; live: string |
   const on = new Set(v ? v.split(",") : []);
   const pick = (keys: string[]) => set(POST_ICONS.map((x) => x[0]).filter((k) => keys.includes(k)).join(","));
   return (
-    <div className="pick">
+    <div className="pick" data-key={c.key}>
       <div className="ph4"><h3>{c.name}</h3><span className="meta" aria-live="polite">{on.size === 0 ? "None. Descriptions show as plain text." : `${on.size} of ${POST_ICONS.length}${on.size === 1 ? ". One icon stays still." : ""}`}</span>
         <button className="link" disabled={off} onClick={() => pick(POST_ICONS.map((x) => x[0]))}>All</button>
         <button className="link" disabled={off} onClick={() => set(FIRST_ICONS)}>First 24</button>
@@ -109,12 +130,12 @@ function Icons({ c, v, live, off, set }: { c: Control; v: string; live: string |
   );
 }
 
-function Limits({ s, draft, set }: { s: Settings; draft: Draft; set: (k: string, v: Value) => void }) {
+function Limits({ kinds, s, draft, set }: { kinds: LimitKind[]; s: Settings; draft: Draft; set: (k: string, v: Value) => void }) {
   return (
     <>
       <h3 style={{ margin: "28px 0 4px" }}>Daily limits</h3>
       <table className="lim"><thead><tr><th>Each day</th>{LIMIT_WHO.map(([w, n]) => <th className="n" key={w}>{n}</th>)}</tr></thead>
-        <tbody>{LIMITS.map(([k, name]) => <tr key={k}><td>{name}</td>{LIMIT_WHO.map(([w]) => {
+        <tbody>{LIMITS.filter(([k]) => kinds.includes(k)).map(([k, name]) => <tr key={k} data-key={LIMIT_WHO.map(([w]) => `moderation.${w}.${k}`).join(" ")}><td>{name}</td>{LIMIT_WHO.map(([w]) => {
           const key = `moderation.${w}.${k}`;
           return <td className="n" key={w}><NumberBox label={BY_KEY[key]!.name} value={(draft[key] ?? read(s, key) ?? 0) as number} range={range(s, key)} disabled={!s.editable} onChange={(v) => set(key, v)} /></td>;
         })}</tr>)}</tbody></table>

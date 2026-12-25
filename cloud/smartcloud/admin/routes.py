@@ -16,7 +16,7 @@ from ..communities import ticks as tick_store
 from ..communities.api import ID, KIND_PATTERN, MAX_FILES, ModerateIn, apply_moderation, all_paths
 from ..communities.usage import GA4_ID, GA4_PLATFORMS, GA4_SECRET, PLATFORMS, RETENTION_DAYS
 from . import analytics, audience, capacity, demo, grants, official, safety, ticks, users
-from .auth import Staff, admin_fresh, admin_only, any_staff, scheduler_job
+from .auth import MODERATORS, Staff, admin_fresh, admin_only, any_staff, scheduler_job, signed_staff
 
 LIMIT = RateLimiter(per_minute=120, burst=40)  # per client address; staff are few, this only stops runaway loops
 router = APIRouter(prefix="/v1/admin", dependencies=[Depends(require_app), Depends(limiter(LIMIT))])
@@ -59,7 +59,7 @@ def _cursor(q, col: str, cursor: str | None):
 # ------------------------------------------------------------------ me
 
 @router.get("/me")
-def me(s: Staff = Depends(any_staff)) -> dict:
+def me(s: Staff = Depends(signed_staff)) -> dict:
     return {"uid": s.uid, "email": s.email, "name": s.name, "role": s.role, "brand": brand.now()}
 
 
@@ -525,7 +525,7 @@ def list_staff(s: Staff = Depends(admin_only)) -> dict:
 
 class GrantIn(BaseModel):
     email: str = Field(min_length=3, max_length=200)
-    role: str = Field(pattern="^(admin|moderator)$")
+    role: str = Field(pattern="^(admin|moderator|writer)$")
 
 
 def set_role(uid: str, role: str | None) -> None:
@@ -537,7 +537,7 @@ def set_role(uid: str, role: str | None) -> None:
     claims.pop("role", None)
     claims.pop("moderator", None)
     if role:
-        claims.update({"role": role, "moderator": True})
+        claims.update({"role": role, **({"moderator": True} if role in MODERATORS else {})})
     auth.set_custom_user_claims(uid, claims or None, app=be.app)
     if not role:
         auth.revoke_refresh_tokens(uid, app=be.app)
@@ -712,7 +712,7 @@ def admin_hashtag(tag_id: str, body: HashtagIn, s: Staff = Depends(admin_only)) 
 
 
 @router.get("/hashtags/list")
-def whole_list(s: Staff = Depends(any_staff)) -> dict:
+def whole_list(s: Staff = Depends(signed_staff)) -> dict:
     """Every hashtag of the list by group, with or without posts: to search while posting, and to choose a group."""
     from ..communities import hashtags, tagstore
     db = backend.get().db

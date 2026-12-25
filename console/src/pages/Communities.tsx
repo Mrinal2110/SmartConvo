@@ -7,7 +7,7 @@ import { OURS, reasonText, useModeration, useRoom } from "../lib/desk";
 import { num, when } from "../lib/format";
 import { COMMUNITY_KINDS, type Community, type CommunityKind, type Page } from "../lib/types";
 import { app } from "../lib/brand";
-import { type Draft, SettingRow, useSettings } from "./Controls";
+import { type Draft, SettingRow, useMark, useSettings } from "./Controls";
 import { useNewCommunity } from "./Post";
 
 type Show = "all" | "ours" | "asked" | "verified" | "removed";
@@ -17,7 +17,7 @@ export const stateName = (s: string | null) =>
   ({ active: "Up", ready: "Up", hidden: "Hidden", removed: "Removed", withdrawn: "Taken down by owner", draft: "Not posted", waiting: "Waiting for you", private: "Kept private by owner", failed: "Failed" })[s ?? ""] ?? s ?? "–";
 
 /** [write] opens Post with this community chosen. */
-export function Communities({ find, draft, setDraft, write }: { find: string; draft: Draft; setDraft: (d: Draft) => void; write: (id: string) => void }) {
+export function Communities({ find, at, draft, setDraft, write }: { find: string; at: string; draft: Draft; setDraft: (d: Draft) => void; write: (id: string) => void }) {
   const { admin, open } = useRoom();
   const newCommunity = useNewCommunity();
   const [show, setShow] = useState<Show>("all");
@@ -34,7 +34,7 @@ export function Communities({ find, draft, setDraft, write }: { find: string; dr
     <>
       <Head title="Communities" sub={`Yours and everyone’s. You can make any number for ${app()} and post in them.`}><Find label="Find a community" value={text} onChange={setText} />
         {admin && <button className="b k" onClick={() => newCommunity(() => { setText(""); setShow("ours"); })}>New community</button>}</Head>
-      {admin && <Each draft={draft} setDraft={setDraft} />}
+      {admin && <Each at={at} draft={draft} setDraft={setDraft} />}
       <div className="bulk"><Seg label="Show" value={show} onChange={setShow} options={[["all", "All"], ["ours", "Yours"], ["asked", "Wants tick"], ["verified", "Verified"], ["removed", "Removed"]]} /></div>
       <Loaded q={list}>
         {items.length ? (
@@ -58,8 +58,9 @@ export function Communities({ find, draft, setDraft, write }: { find: string; dr
 }
 
 /** The most communities one person can make. It joins the other app changes, so it goes live with Publish. */
-function Each({ draft, setDraft }: { draft: Draft; setDraft: (d: Draft) => void }) {
+function Each({ at, draft, setDraft }: { at: string; draft: Draft; setDraft: (d: Draft) => void }) {
   const s = useSettings().data, key = "moderation.communities_total";
+  useMark(at, !!s);
   if (!s || read(s, key) === undefined) return null;
   return <div style={{ marginBottom: 20, borderBottom: "1px solid var(--rule)" }}><SettingRow id={key} s={s} draft={draft} setDraft={setDraft} /></div>;
 }

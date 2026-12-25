@@ -54,7 +54,7 @@ def _fs():
 # ---------------------------------------------------------------- caller
 
 class Caller:
-    def __init__(self, uid: str, anonymous: bool, moderator: bool, unverified: bool = False, official: bool = False,
+    def __init__(self, uid: str, anonymous: bool, moderator: bool, unverified: bool = False, official: bool = False, held: bool = False,
                  email: str = "", role: str = "", name: str = "", provider: str = "", signed_in: float = 0):
         self.uid, self.anonymous, self.moderator, self.unverified = uid, anonymous, moderator, unverified
         # Verified email and staff role claim, only used to recognise folenzo admins for admin-only app features.
@@ -64,6 +64,8 @@ class Caller:
         self.signed_in = signed_in  # when, in seconds
         # Set only by the admin panel API (admin/official.py) for folenzo's own content: no daily limits.
         self.official = official
+        # Posting as folenzo without being an admin: a file nobody could open still waits for staff.
+        self.held = held
 
 
 # Far above what a person does in the app; it only stops a script.
@@ -100,9 +102,9 @@ def _moderates(claims: dict) -> bool:
     works here on the next call too."""
     if not claims.get("moderator"):
         return False
-    from ..admin.auth import staff_role
+    from ..admin.auth import MODERATORS, staff_role
     try:
-        return bool(staff_role(claims))
+        return staff_role(claims) in MODERATORS
     except HTTPException:
         return False
 
@@ -1160,7 +1162,7 @@ def publish(pid: str, c: Caller = Depends(full_account), body: PublishIn | None 
                "typed": [t for t in p.get("own_hashtags") or [] if t in tags and not tagrules.known(t, new)][:tagrules.PICKED]}
     read = {"outside": outside, "keywords": keywords, "hashtags": tags, "file_keywords": file_keywords, "file_words": file_words,
             "file_facts": file_facts}
-    held = None if c.official else safety.hold_reason(p, unread)
+    held = None if c.official and not c.held else safety.hold_reason(p, unread)
 
     @fs.transactional
     def run(txn):

@@ -18,6 +18,12 @@ MODERATOR = {
     "GET /publications/{pid}/preview", "GET /settings", "GET /hashtags", "GET /hashtags/list", "GET /hashtags/backlog", "GET /audit",
     "GET /official", "GET /official/publications", "GET /demo", "GET /waiting-files", "POST /waiting-files/{pid}", "GET /ticks", "POST /ticks/{uid}",
 }
+# What a writer may call: posting in folenzo's communities, and their own posts. Nothing else, and never a new address by accident.
+WRITER = {
+    "GET /me", "GET /official", "GET /official/publications", "GET /hashtags/list", "POST /official/communities/{cid}/publications",
+    "PUT /official/publications/{pid}/content", "PUT /official/publications/{pid}/supplies", "POST /official/publications/{pid}/publish",
+    "DELETE /official/publications/{pid}", "POST /official/hashtags", "POST /official/bring",
+}
 JOBS = {"POST /internal/rollup", "POST /internal/purge"}  # only Google's scheduler
 
 
@@ -48,7 +54,9 @@ def test_every_address_of_the_panel_refuses_whoever_may_not_use_it(w):  # noqa: 
     panel = {a for a in every if " /v1/admin/" in a}
     assert len(panel) > 50 and every - panel == {"GET /health"}
     short = {a.replace("/v1/admin", "", 1): a for a in panel}
-    assert MODERATOR | JOBS <= set(short)
+    assert MODERATOR | JOBS | WRITER <= set(short)
+    pen = Person(w["api"], w["app"], "door_pen")
+    _make_staff(w["be"], pen, "writer")
     for name, a in short.items():
         no = 403 if name in JOBS else 401
         assert ask(w["user"], a, {}).status_code == no, a
@@ -56,6 +64,7 @@ def test_every_address_of_the_panel_refuses_whoever_may_not_use_it(w):  # noqa: 
         assert ask(w["user"], a).status_code == 403, a
         if name not in MODERATOR:
             assert ask(w["mod"], a).status_code == 403, a
+        assert (ask(pen, a).status_code == 403) == (name not in WRITER), a
         if name in JOBS:
             assert ask(w["boss"], a).status_code == 403, a
 

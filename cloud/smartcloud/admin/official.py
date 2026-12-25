@@ -5,7 +5,10 @@ them, are verified from the start (Discover lists verified communities first), c
 the daily limits that keep people's own posting in check. Everything else goes through the same code as the app (communities/api.py):
 handle rules, file checks (size, SHA-256, real file type), text extraction and the follower notification.
 
-Staff can also post as themselves (Master, 23 Dec): then it goes on that admin's own page, like a post from their phone,
+A writer (Bru, 25 Dec) is someone an admin added only to post: in folenzo's communities, nowhere else. They see and take down
+only what they posted themselves, and a file nobody can open waits for a moderator instead of going live.
+
+Admins can also post as themselves (Master, 23 Dec): then it goes on that admin's own page, like a post from their phone,
 with the tick admins always have. Which admin posted something as folenzo stands only in the audit log.
 
 Posting a file takes three calls, like the app: create the draft (title, mime, size, sha256), send the bytes (and what a
@@ -24,9 +27,9 @@ from pydantic import BaseModel, Field
 from ..auth import MAX_FILE_BODY
 from ..communities import audit, backend, brand, ownpage, pdfread, rules, tagstore, ticks
 from ..communities import hashtags as tagrules
-from ..communities.api import (KIND_PATTERN, MAX_FILES, Caller, CommunityIn, FileIn, PublicationIn, _iso, community_out,
+from ..communities.api import (KIND_PATTERN, MAX_FILES, Caller, CommunityIn, FileIn, ModerateIn, PublicationIn, _iso, apply_moderation, community_out,
                                create_community, create_publication, publication_out, publish, put_supplies, upload_content)
-from .auth import Staff, admin_only, any_staff
+from .auth import Staff, admin_only, posters, signed_staff
 
 OFFICIAL_UID = "folenzo-official"
 SENT_PAGE = 30
@@ -38,29 +41,40 @@ def _fs():
     return firestore
 
 
-def _official() -> Caller:
-    return Caller(OFFICIAL_UID, anonymous=False, moderator=True, official=True)
+def _official(s: Staff) -> Caller:
+    return Caller(OFFICIAL_UID, anonymous=False, moderator=s.admin, official=True, held=not s.admin)
 
 
 def _poster(db, cid: str, s: Staff) -> Caller:
     """Who a post in [cid] is by: folenzo for its own communities, the admin for their own page. No other place is open."""
-    if cid == ownpage.page_id(s.uid):
+    if s.admin and cid == ownpage.page_id(s.uid):
         return Caller(s.uid, anonymous=False, moderator=True, official=True)
     d = db.collection("communities").document(cid).get().to_dict()
     if not d or d.get("owner_uid") != OFFICIAL_UID or d.get("status") == "removed":
         raise HTTPException(404, "official community not found")
-    return _official()
+    return _official(s)
 
 
 def _draft_by(db, pid: str, s: Staff) -> Caller:
     p = db.collection("publications").document(pid).get().to_dict()
-    if not p:
+    if not p or not (s.admin or _posted_by(db, pid, s.uid)):
         raise HTTPException(404, "publication not found")
     return _poster(db, p["community_id"], s)
 
 
+STARTED = "official.publication_create"
+
+
+def _posted_by(db, pid: str, uid: str) -> bool:
+    """Who posted something as folenzo stands only in the audit log, so that is where to look."""
+    fs = _fs()
+    q = db.collection("admin_audit").where(filter=fs.FieldFilter("target_id", "==", pid)).where(
+        filter=fs.FieldFilter("actor_uid", "==", uid)).where(filter=fs.FieldFilter("action", "==", STARTED))
+    return any(True for _ in q.limit(1).stream())
+
+
 @router.get("")
-def list_official(s: Staff = Depends(any_staff)) -> dict:
+def list_official(s: Staff = Depends(signed_staff)) -> dict:
     db = backend.get().db
     fs = _fs()
     items = []
@@ -78,10 +92,12 @@ def _me(db, s: Staff) -> dict:
 
 
 @router.get("/publications")
-def list_sent(cursor: str | None = Query(default=None, pattern="^[A-Za-z0-9_-]{1,40}$"), s: Staff = Depends(any_staff)) -> dict:
-    """What was posted from the panel, newest first, whichever community or admin's page it is in."""
+def list_sent(cursor: str | None = Query(default=None, pattern="^[A-Za-z0-9_-]{1,40}$"), s: Staff = Depends(signed_staff)) -> dict:
+    """What was posted from the panel, newest first, whichever community or admin's page it is in. A writer gets their own."""
     db = backend.get().db
     fs = _fs()
+    if s.role == "writer":
+        return _sent_by(db, s.uid, cursor)
     q = db.collection("publications").where(filter=fs.FieldFilter("from_console", "==", True)).order_by(
         "created_at", direction=fs.Query.DESCENDING)
     if cursor and (at := db.collection("publications").document(cursor).get()).exists:
@@ -89,6 +105,35 @@ def list_sent(cursor: str | None = Query(default=None, pattern="^[A-Za-z0-9_-]{1
     rows = list(q.limit(SENT_PAGE + 1).stream())
     items = [{**publication_out(p.id, d := p.to_dict()), "created_at": _iso(d.get("created_at"))} for p in rows[:SENT_PAGE]]
     return {"items": items, "next": items[-1]["id"] if len(rows) > SENT_PAGE else None}
+
+
+def _sent_by(db, uid: str, cursor: str | None) -> dict:
+    """The same page for one person, out of the audit log. next: the log entry to go on after."""
+    fs = _fs()
+    log = db.collection("admin_audit")
+    q = log.where(filter=fs.FieldFilter("actor_uid", "==", uid)).where(
+        filter=fs.FieldFilter("action", "==", STARTED)).order_by("at", direction=fs.Query.DESCENDING)
+    if cursor and (at := log.document(cursor).get()).exists and at.get("actor_uid") == uid:
+        q = q.start_after(at)
+    rows = list(q.limit(SENT_PAGE + 1).stream())
+    refs = [db.collection("publications").document(r.get("target_id")) for r in rows[:SENT_PAGE]]
+    found = {p.id: p.to_dict() for p in (db.get_all(refs) if refs else []) if p.exists}
+    items = [{**publication_out(r.id, d), "created_at": _iso(d.get("created_at"))} for r in refs if (d := found.get(r.id))]
+    return {"items": items, "next": rows[SENT_PAGE - 1].id if len(rows) > SENT_PAGE else None}
+
+
+@router.delete("/publications/{pid}")
+def take_down(pid: str, s: Staff = Depends(posters)) -> dict:
+    """What a writer posted, off every phone. As with any removal, an admin can put it back for 30 days."""
+    db = backend.get().db
+    _draft_by(db, pid, s)
+    p = db.collection("publications").document(pid).get().to_dict()
+    if p["status"] == "removed":
+        return {"ok": True}
+    if p["status"] == "waiting" or p.get("hidden_by_alarm"):
+        raise HTTPException(409, "staff are looking at this post")
+    apply_moderation(s.uid, s.role, ModerateIn(target="publication", id=pid, action="remove", reason="other: taken down by who posted it"), via="console")
+    return {"ok": True}
 
 
 class OfficialCommunityIn(BaseModel):
@@ -101,7 +146,7 @@ class OfficialCommunityIn(BaseModel):
 @router.post("/communities", status_code=201)
 def new_community(body: OfficialCommunityIn, s: Staff = Depends(admin_only)) -> dict:
     db = backend.get().db
-    out = create_community(CommunityIn(**body.model_dump()), _official())
+    out = create_community(CommunityIn(**body.model_dump()), _official(s))
     cid = out["community"]["id"]
     db.collection("communities").document(cid).update({"verified": True, "official": True})
     audit.write(db, s.uid, s.role, "official.community_create", "community", cid, after=out["community"]["handle"])
@@ -127,7 +172,7 @@ class OfficialPostIn(BaseModel):
 
 
 @router.post("/communities/{cid}/publications", status_code=201)
-def new_post(cid: str, body: OfficialPostIn, s: Staff = Depends(admin_only)) -> dict:
+def new_post(cid: str, body: OfficialPostIn, s: Staff = Depends(posters)) -> dict:
     return _start(cid, body, s)
 
 
@@ -155,19 +200,19 @@ def _start(cid: str, body: OfficialPostIn, s: Staff) -> dict:
 
 @router.put("/publications/{pid}/content", max_body_size=MAX_FILE_BODY)
 async def put_content(pid: str, request: Request, file: int = Query(default=0, ge=0, le=MAX_FILES - 1),
-                      s: Staff = Depends(admin_only)) -> dict:
+                      s: Staff = Depends(posters)) -> dict:
     return await upload_content(pid, request, file, _draft_by(backend.get().db, pid, s))
 
 
 @router.put("/publications/{pid}/supplies", max_body_size=MAX_FILE_BODY)
 async def put_tools(pid: str, request: Request, file: int = Query(default=0, ge=0, le=MAX_FILES - 1),
-                    s: Staff = Depends(admin_only)) -> dict:
+                    s: Staff = Depends(posters)) -> dict:
     """What a code pin names from the internet, fetched once in the console, as the app does it on a phone."""
     return await put_supplies(pid, request, file, _draft_by(backend.get().db, pid, s))
 
 
 @router.post("/publications/{pid}/publish")
-def publish_post(pid: str, s: Staff = Depends(admin_only)) -> dict:
+def publish_post(pid: str, s: Staff = Depends(posters)) -> dict:
     db = backend.get().db
     return _publish(db, pid, _draft_by(db, pid, s), s)
 
@@ -180,7 +225,7 @@ def _publish(db, pid: str, who: Caller, s: Staff) -> dict:
 
 @router.post("/hashtags", max_body_size=MAX_FILE_BODY)
 async def suggest(request: Request, mime: str = Query(max_length=100), article: bool = Query(default=False), title: str = Query(default="", max_length=140),
-                  description: str = Query(default="", max_length=600), s: Staff = Depends(admin_only)) -> dict:
+                  description: str = Query(default="", max_length=600), s: Staff = Depends(posters)) -> dict:
     """Up to seven hashtags for what is being posted, picked from its own content (the body: the article, the file or the
     code) with the title and description helping. The panel puts them in, and staff take out what doesn't fit."""
     return await run_in_threadpool(_suggest, await request.body(), mime, "article" if article else rules.MIME.get(mime, ""), title, description)
@@ -240,7 +285,7 @@ class BringIn(BaseModel):
 
 
 @router.post("/bring")
-def bring(body: BringIn, s: Staff = Depends(admin_only)) -> dict:
+def bring(body: BringIn, s: Staff = Depends(posters)) -> dict:
     """The libraries and fonts a code pin names, so they can be posted along with it and readers' phones never go there.
     What can't be had is left out of the answer."""
     with httpx.Client(timeout=10, follow_redirects=False, headers={"User-Agent": BROWSER}) as client, ThreadPoolExecutor(6) as pool:

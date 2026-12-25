@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("email")
-    ap.add_argument("role", choices=["admin", "moderator", "none"])
+    ap.add_argument("role", choices=["admin", "moderator", "writer", "none"])
     a = ap.parse_args()
     from firebase_admin import auth
 

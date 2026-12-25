@@ -574,6 +574,74 @@ def test_an_admin_sets_how_many_communities_a_person_can_make(w):
         assert boss.put("/settings", {"moderation": had}).status_code == 200
 
 
+def test_a_writer_only_posts(w):
+    """Someone added just to post: in folenzo's communities, seeing and taking down only their own."""
+    import hashlib
+    boss, api, db = w["boss"], w["api"], w["be"].db
+    pen, other = Person(api, w["app"], "pen"), Person(api, w["app"], "other_pen")
+    for p in (pen, other):
+        assert w["mod"].post("/staff", {"email": p.email, "role": "writer"}).status_code == 403
+        assert boss.post("/staff", {"email": p.email, "role": "writer"}).status_code == 200
+        p.sign_in()
+    from firebase_admin import auth
+    assert auth.get_user(pen.uid, app=w["be"].app).custom_claims == {"role": "writer"}  # no moderator claim
+    assert pen.get("/me").json()["role"] == "writer"
+    cid = boss.post("/official/communities", {"name": "Writers corner"}).json()["community"]["id"]
+    seen = pen.get("/official").json()
+    assert cid in [c["id"] for c in seen["items"]] and seen["me"] is None
+    made = pen.post(f"/official/communities/{cid}/publications", {"title": "By a writer", "kind": "text", "text": "Hello.", "hashtags": ["science"]})
+    assert made.status_code == 201 and made.json()["publication"]["status"] == "ready"
+    pid = made.json()["publication"]["id"]
+    assert pen.uid not in made.text  # nobody reads who it was
+    assert w["user"].c("GET", f"/publications/{pid}").status_code == 200
+
+    # not in someone else's community, not on a page of their own or of an admin
+    text = {"title": "Nope", "kind": "text", "text": "x"}
+    assert pen.post(f"/official/communities/{w['cid']}/publications", text).status_code == 404
+    from smartcloud.communities import ownpage
+    for uid in (pen.uid, boss.uid):
+        assert pen.post(f"/official/communities/{ownpage.page_id(uid)}/publications", text).status_code == 404
+    assert pen.post("/official/me/publications", text).status_code == 403
+    assert pen.post("/official/communities", {"name": "Not yours"}).status_code == 403
+
+    # a file, and nobody finishes another writer's draft
+    data = b"Notes on rivers.\n"
+    meta = {"title": "Rivers", "kind": "file", "mime": "text/plain", "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    fid = pen.post(f"/official/communities/{cid}/publications", meta).json()["publication"]["id"]
+    put = lambda p: api.put(f"/v1/admin/official/publications/{fid}/content", content=data, headers=p.h()).status_code  # noqa: E731
+    assert put(other) == 404 and other.post(f"/official/publications/{fid}/publish").status_code == 404
+    assert put(pen) == 200 and pen.post(f"/official/publications/{fid}/publish").json()["publication"]["status"] == "ready"
+    # a file that can't be opened waits for staff
+    bad = b"%PDF-1.4 broken"
+    meta = {"title": "Broken", "kind": "file", "mime": "application/pdf", "size": len(bad), "sha256": hashlib.sha256(bad).hexdigest()}
+    bid = pen.post(f"/official/communities/{cid}/publications", meta).json()["publication"]["id"]
+    assert api.put(f"/v1/admin/official/publications/{bid}/content", content=bad, headers=pen.h()).status_code == 200
+    assert pen.post(f"/official/publications/{bid}/publish").json()["publication"]["status"] == "waiting"
+    assert pen.delete(f"/official/publications/{bid}").status_code == 409
+
+    # their own list, and taking down
+    assert [p["title"] for p in pen.get("/official/publications").json()["items"]] == ["Broken", "Rivers", "By a writer"]
+    assert other.get("/official/publications").json() == {"items": [], "next": None}
+    assert other.delete(f"/official/publications/{pid}").status_code == 404
+    assert pen.delete(f"/official/publications/{w['pid']}").status_code == 404
+    assert pen.delete(f"/official/publications/{pid}").status_code == 200
+    assert w["user"].c("GET", f"/publications/{pid}").status_code in (404, 410)
+    assert boss.post("/moderation", {"target": "publication", "id": pid, "action": "restore"}).status_code == 200
+
+    # a moderator made a writer stops moderating at once, also with the sign-in from before
+    assert boss.post("/staff", {"email": other.email, "role": "moderator"}).status_code == 200
+    other.sign_in()
+    assert other.c("GET", "/moderation/reports").status_code == other.get("/reports").status_code == 200
+    assert boss.post("/staff", {"email": other.email, "role": "writer"}).status_code == 200
+    assert other.c("GET", "/moderation/reports").status_code in (401, 403) and other.get("/reports").status_code in (401, 403)
+
+    # in the app they are nobody special, and once taken away they are out on the next call
+    assert pen.c("GET", "/moderation/reports").status_code == 403
+    assert boss.delete(f"/staff/{pen.uid}").status_code == 200
+    assert pen.get("/me").status_code in (401, 403)
+    db.collection("publications").document(bid).update({"status": "removed"})
+
+
 def test_audience_panel(w):
     out = w["boss"].get("/audience").json()
     assert out["accounts"]["total"] >= 5

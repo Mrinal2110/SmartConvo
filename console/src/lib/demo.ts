@@ -3,7 +3,7 @@ import { FIRST as BRAND } from "./brand";
 import type { Alarm, AuditEntry, Capacity, Community, Group, Installs, Match, OfficialPost, Person, Publication, ReportItem, Settings, Speed, TickRow, UserRow, WaitingFile } from "./types";
 
 // A made-up server in the browser, for working on the panel without a real one (npm run dev with VITE_DEMO=1).
-// It remembers changes until the page is reloaded. ?as=moderator shows what a moderator sees.
+// It remembers changes until the page is reloaded. ?as=moderator and ?as=writer show what they see.
 // Development only: production builds never include it. No real person, community or document.
 const days = (n: number) => {
   const out: string[] = [];
@@ -222,7 +222,7 @@ let staff = [
   { uid: "d00e5a11b2c3", email: "owner@example.com", role: "admin", active: true, granted_at: iso(30), granted_by: "cli", revoked_at: null },
   { uid: "9e1f22aa33", email: "moderator@example.com", role: "moderator", active: true, granted_at: iso(4), granted_by: "d00e5a11", revoked_at: null },
 ];
-const sent: OfficialPost[] = [
+let sent: OfficialPost[] = [
   { id: "op1", title: "How to ask a file a question", kind: "text", status: "ready", published_at: iso(1), community_name: "folenzo guides" },
   { id: "op2", title: "What folenzo can read", kind: "file", mime: PDF, status: "ready", published_at: iso(13), community_name: "folenzo guides" }];
 const tag = (name: string, kind: string, uses: number, x: { pinned?: boolean; hidden?: boolean } = {}) =>
@@ -292,12 +292,13 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
   const [p = "", query] = path.split("?");
   const q = new URLSearchParams(query), at = p.split("/").slice(1), b = body as never;
   const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { "Content-Type": "application/json" } });
-  const mod = new URLSearchParams(location.search).get("as") === "moderator";
+  const as = new URLSearchParams(location.search).get("as"), pen = as === "writer", mod = as === "moderator" || pen;
+  if (pen && at[0] !== "me" && at[0] !== "official" && p !== "/hashtags/list") return json({ detail: "This isn’t open to writers." }, 403);
   const live = new URLSearchParams(location.search).get("google") !== "off";
   const text = (q.get("q") ?? "").toLowerCase(), page = <T,>(items: T[]) => json({ items, next: null, total: items.length });
   if (mod && ["users", "access", "installs", "staff", "capacity", "speed"].includes(at[0]!)) return json({ detail: "Only admins can do this." }, 403);
   if (method === "GET") switch (at[0]) {
-    case "me": return json(mod ? { uid: "9e1f22aa33", email: "moderator@example.com", name: "Demo Moderator", role: "moderator" } : { uid: "d00e5a11b2c3", email: "owner@example.com", name: "Demo Admin", role: "admin" });
+    case "me": return json(pen ? { uid: "77c0de1a22", email: "writer@example.com", name: "Demo Writer", role: "writer" } : mod ? { uid: "9e1f22aa33", email: "moderator@example.com", name: "Demo Moderator", role: "moderator" } : { uid: "d00e5a11b2c3", email: "owner@example.com", name: "Demo Admin", role: "admin" });
     case "overview": return json(overview(q));
     case "audience": return json({ days: Number(q.get("days")), small: 5, accounts: { total: users.length, disabled: 1, new_in_range: users.filter((u) => u.day < Number(q.get("days"))).length, signups: [] },
       questions_per_person: { people: 61, buckets: [{ label: "1 to 5", people: 31 }, { label: "6 to 20", people: 22 }, { label: "Over 20", people: 8 }], median: 5, average: 9 },
@@ -424,6 +425,7 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     sent.unshift(publication);
     return json({ publication });
   }
+  if (method === "DELETE" && at[0] === "official") { sent = sent.map((x) => (x.id === at[2] ? { ...x, status: "removed" } : x)); return json({ ok: true }); }
   if (at[0] === "official" && at[1] === "publications") return json({ ok: true });
   return json({ detail: "The sample server doesn’t do this." }, 404);
 }
