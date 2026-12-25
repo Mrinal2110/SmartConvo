@@ -144,7 +144,7 @@ BOUNDS = {
     "new_account_days": (0, 365),
     "strict_after_strikes": (1, 50),
     "limit": (0, 1000),
-    "communities_total": (1, 10),
+    "communities_total": (1, 100),
     "preview_posts": (10, 30),
     "page_size": (5, 50),
     "pages": (1, 10),

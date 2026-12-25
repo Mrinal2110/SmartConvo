@@ -220,10 +220,9 @@ export type Audience = {
 };
 
 export type OfficialCommunity = { id: string; handle: string; name: string; description: string; kind: string; verified: boolean; followers: number; publications: number };
-export type OfficialPost = { id: string; title: string; kind: "file" | "text"; status: string; category?: string; published_at: string | null; created_at?: string | null; mime?: string; hashtags?: string[] };
-export type OfficialItem = { community: OfficialCommunity; publications: OfficialPost[] };
-/** The admin's own page, for posting as themselves. No username: they have to choose one in the app first. */
-export type Official = { items: OfficialItem[]; me: { name: string; username: string; publications: OfficialPost[] } | null };
+export type OfficialPost = { id: string; title: string; kind: "file" | "text"; status: string; category?: string; published_at: string | null; created_at?: string | null; mime?: string; hashtags?: string[]; community_name?: string | null; community_handle?: string | null; personal?: boolean };
+/** The app's own communities, and the admin's own page for posting as themselves. No username: they have to choose one in the app first. */
+export type Official = { items: OfficialCommunity[]; me: { name: string; username: string } | null };
 
 /** A person and the tick: what they wrote when they applied, or since when they have it. Admins always do. */
 export type TickRow = {

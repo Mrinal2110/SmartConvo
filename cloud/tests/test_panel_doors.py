@@ -16,7 +16,7 @@ MODERATOR = {
     "GET /me", "GET /overview", "GET /content", "GET /audience", "POST /moderation", "POST /moderation/hide", "GET /reports",
     "GET /library/communities", "POST /library/communities/{cid}/tick-later", "GET /library/publications",
     "GET /publications/{pid}/preview", "GET /settings", "GET /hashtags", "GET /hashtags/list", "GET /hashtags/backlog", "GET /audit",
-    "GET /official", "GET /demo", "GET /waiting-files", "POST /waiting-files/{pid}", "GET /ticks", "POST /ticks/{uid}",
+    "GET /official", "GET /official/publications", "GET /demo", "GET /waiting-files", "POST /waiting-files/{pid}", "GET /ticks", "POST /ticks/{uid}",
 }
 JOBS = {"POST /internal/rollup", "POST /internal/purge"}  # only Google's scheduler
 

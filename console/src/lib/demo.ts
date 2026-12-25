@@ -1,6 +1,6 @@
 import { FIRST_ICONS } from "./postIcons";
 import { FIRST as BRAND } from "./brand";
-import type { Alarm, AuditEntry, Capacity, Community, Group, Installs, Match, Person, Publication, ReportItem, Settings, Speed, TickRow, UserRow, WaitingFile } from "./types";
+import type { Alarm, AuditEntry, Capacity, Community, Group, Installs, Match, OfficialPost, Person, Publication, ReportItem, Settings, Speed, TickRow, UserRow, WaitingFile } from "./types";
 
 // A made-up server in the browser, for working on the panel without a real one (npm run dev with VITE_DEMO=1).
 // It remembers changes until the page is reloaded. ?as=moderator shows what a moderator sees.
@@ -119,7 +119,10 @@ const usable = () => users.filter((u) => !u.disabled);
 const community = (id: string, name: string, handle: string, kind: string, x: Partial<Community>): Community => ({
   id, name, handle, kind, description: "", status: "active", verified: false, followers: 0, publications: 0, reports: 0, created_at: iso(30), removed_at: null,
   removed_reason: null, owner: null, admins: 0, check: { role: "", proof: "" }, ...x });
+const ours = (id: string, name: string, kind: string, x: Partial<Community> = {}) =>
+  community(id, name, name.toLowerCase().replace(/\W+/g, "_"), kind, { verified: true, owner: "folenzo-", owner_uid: "folenzo-official", owner_name: "", ...x });
 let communities: Community[] = [
+  ours("o1", "folenzo guides", "books", { description: "How to get the most out of folenzo.", followers: 231, publications: 2, created_at: iso(14) }),
   community("c2", "Ward 12 Council", "ward12_council", "government", { description: "Public notices for residents of Ward 12.", followers: 96, publications: 9, created_at: iso(9), owner_uid: "u4kabir000", owner_name: "Kabir Sethi", check: { role: "Staff", proof: "ward12.example/contact" } }),
   community("c3", "Riverside Parents", "riverside_parents", "school", { description: "Notices, timetables and forms for families at Riverside School.", verified: true, followers: 412, publications: 38, reports: 1, created_at: iso(13), owner_uid: "u5meera000", owner_name: "Meera Nair", check: { role: "Staff", proof: "riversideschool.example/parents" } }),
   community("c9", "Bright Minds Coaching", "brightminds", "coaching", { description: "Class 9 to 12 practice papers.", followers: 58, publications: 12, reports: 5, created_at: iso(15), owner_uid: "u6joseph00", owner_name: "Joseph Pinto", check: { role: "Member", proof: "" } }),
@@ -209,7 +212,7 @@ const settings: Settings = {
     corner_dp: [0, 40], desc_lines: [0, 12], card_min_dp: [0, 600], fx_particles: [0, 30], fx_speed: [50, 200], icons_every_ms: [600, 10000], name_hold_s: [3, 60],
     type_lps: [10, 120], type_max_ms: [500, 5000], plane_ms: [300, 3000], plane_close_ms: [0, 3000], hide_btn_ms: [500, 10000],
     row_delay_ms: [0, 120], details_ms: [150, 700], delete_hold_ms: [1000, 3000], tag_drift_s: [6, 30], text_sp: [12, 18],
-    headline_sp: [16, 28], communities_total: [1, 10], preview_posts: [10, 30] },
+    headline_sp: [16, 28], communities_total: [1, 100], preview_posts: [10, 30] },
   editable: true,
   info: { usage_retention_days: 90, audit_retention_days: 365, removed_hold_days: 30, ga4_forwarding: true, ga4_platforms: ["windows"], platforms: ["android", "ios", "windows"], appcheck_mode: "enforce" },
 };
@@ -219,9 +222,9 @@ let staff = [
   { uid: "d00e5a11b2c3", email: "owner@example.com", role: "admin", active: true, granted_at: iso(30), granted_by: "cli", revoked_at: null },
   { uid: "9e1f22aa33", email: "moderator@example.com", role: "moderator", active: true, granted_at: iso(4), granted_by: "d00e5a11", revoked_at: null },
 ];
-const official = [{ community: { id: "o1", handle: "folenzo_guides", name: "folenzo guides", description: "", kind: "books", verified: true, followers: 231, publications: 2 },
-  publications: [{ id: "op1", title: "How to ask a file a question", kind: "text", status: "ready", published_at: iso(1) }, { id: "op2", title: "What folenzo can read", kind: "file", mime: PDF, status: "ready", published_at: iso(13) }] }];
-const mine: (typeof official)[number]["publications"] = [];
+const sent: OfficialPost[] = [
+  { id: "op1", title: "How to ask a file a question", kind: "text", status: "ready", published_at: iso(1), community_name: "folenzo guides" },
+  { id: "op2", title: "What folenzo can read", kind: "file", mime: PDF, status: "ready", published_at: iso(13), community_name: "folenzo guides" }];
 const tag = (name: string, kind: string, uses: number, x: { pinned?: boolean; hidden?: boolean } = {}) =>
   ({ id: name.replaceAll(" ", "-"), tag: name, kind, uses, pinned: !!x.pinned, hidden: !!x.hidden, last_used: iso(1) });
 const hashtags = [
@@ -309,7 +312,7 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     case "installs": return json(installs(Number(q.get("days"))));
     case "settings": return json({ ...settings, editable: !mod });
     case "staff": return json({ items: staff });
-    case "official": return json({ items: official, me: mod ? null : { name: "Demo Admin", username: "demo.admin", publications: mine } });
+    case "official": return at[1] === "publications" ? page(sent) : json({ items: communities.filter((c) => c.owner === "folenzo-" && c.status !== "removed").sort((a, b) => a.name.localeCompare(b.name)), me: mod ? null : { name: "Demo Admin", username: "demo.admin" } });
     case "publications": return json({ kind: "text", title: "Sample", text: "Read chapters 3 and 4. Solve exercise 4.2." });
     case "audit": return page(audit.filter((e) => (!q.get("group") || e.group === q.get("group")) && (!mod || e.actor === "9e1f22aa")));
     case "hashtags": {
@@ -322,7 +325,7 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     case "library": {
       const status = q.get("status"), tick = q.get("tick");
       if (at[1] === "publications") return page(publications.filter((x) => (!status || x.status === status) && `${x.title} ${x.community_name}`.toLowerCase().includes(text)));
-      return page(communities.filter((c) => (!status || c.status === status) && `${c.name} ${c.handle}`.toLowerCase().includes(text)
+      return page(communities.filter((c) => (!q.get("ours") || c.owner === "folenzo-") && (!status || c.status === status) && `${c.name} ${c.handle}`.toLowerCase().includes(text)
         && (!tick || (tick === "verified" ? c.verified : !c.verified && c.status === "active" && !!c.check?.proof && !later.has(c.id)))));
     }
     case "users": {
@@ -406,10 +409,19 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     if (at[2] === "strikes") u.strikes = 0;
     return json({ ok: true, email: `${u.username}@example.com`, mobile: "+91 00000 00210" });
   }
-  if (p === "/official/communities") { const c = b as { handle: string; name: string; kind: string; description: string }; official.unshift({ community: { ...c, id: c.handle, verified: true, followers: 0, publications: 0 }, publications: [] }); return json({ community: c }); }
+  if (p === "/official/communities") {
+    const c = b as { name: string; kind: string; description: string }, plain = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    if (communities.some((x) => x.status !== "removed" && plain(x.name) === plain(c.name))) return json({ detail: "another community has this name, choose a different one" }, 409);
+    const made = ours(crypto.randomUUID(), c.name, c.kind, { description: c.description });
+    communities.unshift(made);
+    return json({ community: made }, 201);
+  }
   if (at[0] === "official" && at.at(-1) === "publications") {
-    const publication = { id: crypto.randomUUID(), status: "ready", published_at: iso(0), ...(b as { title: string; kind: string }) };
-    (at[1] === "me" ? mine : official.find((x) => x.community.id === at[2])!.publications).unshift(publication);
+    const c = communities.find((x) => x.id === at[2]);
+    if (c) c.publications++;
+    const publication: OfficialPost = { id: crypto.randomUUID(), status: "ready", published_at: iso(0), ...(b as { title: string; kind: "file" | "text" }),
+      ...(c ? { community_name: c.name } : { personal: true, community_handle: "demo.admin" }) };
+    sent.unshift(publication);
     return json({ publication });
   }
   if (at[0] === "official" && at[1] === "publications") return json({ ok: true });

@@ -1,8 +1,8 @@
 """folenzo's own content, posted from the admin panel: official communities and what they publish.
 
 Official communities are owned by one shared system account (OFFICIAL_UID), so every Console admin can manage
-them, are verified from the start (Discover lists verified communities first) and skip the daily limits that
-keep people's own posting in check. Everything else goes through the same code as the app (communities/api.py):
+them, are verified from the start (Discover lists verified communities first), can be any number (Bru, 25 Dec) and skip
+the daily limits that keep people's own posting in check. Everything else goes through the same code as the app (communities/api.py):
 handle rules, file checks (size, SHA-256, real file type), text extraction and the follower notification.
 
 Staff can also post as themselves (Master, 23 Dec): then it goes on that admin's own page, like a post from their phone,
@@ -24,11 +24,12 @@ from pydantic import BaseModel, Field
 from ..auth import MAX_FILE_BODY
 from ..communities import audit, backend, brand, ownpage, pdfread, rules, tagstore, ticks
 from ..communities import hashtags as tagrules
-from ..communities.api import (KIND_PATTERN, MAX_FILES, Caller, CommunityIn, FileIn, PublicationIn, community_out,
+from ..communities.api import (KIND_PATTERN, MAX_FILES, Caller, CommunityIn, FileIn, PublicationIn, _iso, community_out,
                                create_community, create_publication, publication_out, publish, put_supplies, upload_content)
 from .auth import Staff, admin_only, any_staff
 
 OFFICIAL_UID = "folenzo-official"
+SENT_PAGE = 30
 router = APIRouter(prefix="/official")
 
 
@@ -63,30 +64,35 @@ def list_official(s: Staff = Depends(any_staff)) -> dict:
     db = backend.get().db
     fs = _fs()
     items = []
-    for snap in db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", OFFICIAL_UID)).limit(50).stream():
+    for snap in db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", OFFICIAL_UID)).stream():
         d = snap.to_dict() or {}
-        if d.get("status") == "removed":
-            continue
-        pubs = [publication_out(p.id, p.to_dict()) for p in
-                db.collection("publications").where(filter=fs.FieldFilter("community_id", "==", snap.id)).limit(100).stream()]
-        pubs.sort(key=lambda p: p.get("published_at") or p.get("created_at") or "", reverse=True)
-        items.append({"community": community_out(snap.id, d), "publications": pubs})
-    items.sort(key=lambda x: x["community"]["name"].lower())
+        if d.get("status") != "removed":
+            items.append(community_out(snap.id, d))
+    items.sort(key=lambda c: c["name"].casefold())
     return {"items": items, "me": _me(db, s) if s.admin else None}
 
 
 def _me(db, s: Staff) -> dict:
-    """The admin's own page and what they posted from here. The page is made with their first post, so it can be missing."""
-    fs = _fs()
     me = db.collection("users").document(s.uid).get().to_dict() or {}
-    pubs = [publication_out(p.id, p.to_dict()) for p in db.collection("publications").where(
-        filter=fs.FieldFilter("community_id", "==", ownpage.page_id(s.uid))).where(
-        filter=fs.FieldFilter("from_console", "==", True)).limit(100).stream()]
-    return {"name": ownpage.shown_name(me), "username": me.get("username") or "", "publications": pubs}
+    return {"name": ownpage.shown_name(me), "username": me.get("username") or ""}
+
+
+@router.get("/publications")
+def list_sent(cursor: str | None = Query(default=None, pattern="^[A-Za-z0-9_-]{1,40}$"), s: Staff = Depends(any_staff)) -> dict:
+    """What was posted from the panel, newest first, whichever community or admin's page it is in."""
+    db = backend.get().db
+    fs = _fs()
+    q = db.collection("publications").where(filter=fs.FieldFilter("from_console", "==", True)).order_by(
+        "created_at", direction=fs.Query.DESCENDING)
+    if cursor and (at := db.collection("publications").document(cursor).get()).exists:
+        q = q.start_after(at)
+    rows = list(q.limit(SENT_PAGE + 1).stream())
+    items = [{**publication_out(p.id, d := p.to_dict()), "created_at": _iso(d.get("created_at"))} for p in rows[:SENT_PAGE]]
+    return {"items": items, "next": items[-1]["id"] if len(rows) > SENT_PAGE else None}
 
 
 class OfficialCommunityIn(BaseModel):
-    handle: str = Field(max_length=31)
+    handle: str = Field(default="", max_length=31)  # empty: made from the name, as in the app
     name: str = Field(min_length=2, max_length=80)
     description: str = Field(default="", max_length=500)
     kind: str = Field(default="other", pattern=KIND_PATTERN)

@@ -14,18 +14,26 @@ export type Draft = Record<string, Value>;
 type Props = { draft: Draft; setDraft: (d: Draft) => void };
 export const useSettings = () => useQuery({ queryKey: ["settings"], queryFn: () => get<Settings>("/settings") });
 
+/** The changes with this one in. A setting that is back at what phones have is no change. */
+function changed(s: Settings, draft: Draft, key: string, v: Value): Draft {
+  const next = { ...draft };
+  if (v === read(s, key)) delete next[key];
+  else next[key] = v;
+  return next;
+}
+
+/** One app setting on another page. It joins the same changes to publish. */
+export function SettingRow({ id, s, draft, setDraft }: Props & { id: string; s: Settings }) {
+  return <Row c={BY_KEY[id]!} s={s} draft={draft} set={(k, v) => setDraft(changed(s, draft, k, v))} />;
+}
+
 export function Controls({ draft, setDraft, start }: Props & { start: string }) {
   const q = useSettings();
   const s = q.data;
   const [name, setName] = useState((GROUPS.find((g) => g.name === start) ?? GROUPS[0]!).name);
   const [fine, setFine] = useState<Record<string, boolean>>({});
   const group = GROUPS.find((g) => g.name === name)!;
-  const set = (key: string, v: Value) => {
-    const next = { ...draft };
-    if (v === read(s!, key)) delete next[key];
-    else next[key] = v;
-    setDraft(next);
-  };
+  const set = (key: string, v: Value) => setDraft(changed(s!, draft, key, v));
   // A server that doesn't know a setting yet leaves it out, and so does the page.
   const known = s ? group.controls.filter((c) => read(s, c.key) !== undefined) : [];
   const row = (c: Control) => <Row key={c.key} c={c} s={s!} draft={draft} set={set} />;
@@ -66,6 +74,7 @@ function Row({ c, s, draft, set }: { c: Control; s: Settings; draft: Draft; set:
   if (c.kind === "switch") input = <Switch label={c.name} on={v as boolean} disabled={off} onChange={(on) => set(c.key, on)} />;
   else if (c.kind === "choice") input = <Seg label={c.name} value={String(v)} options={Object.entries(c.options!)} onChange={(x) => !off && set(c.key, x)} />;
   else if (c.kind === "color") input = <input type="color" aria-label={c.name} value={String(v)} disabled={off} style={{ width: 64, height: 40 }} onChange={(e) => set(c.key, e.target.value.toUpperCase())} />;
+  else if (c.box) input = <NumberBox label={c.name} value={v as number} range={range(s, c.key)} disabled={off} onChange={(x) => set(c.key, x)} />;
   else {
     const [lo, hi] = range(s, c.key);
     input = <>

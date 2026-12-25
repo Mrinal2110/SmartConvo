@@ -52,7 +52,7 @@ function Own({ s }: { s: Settings }) {
   const m = s.moderation, both = (k: string) => `New accounts ${num(m.limits_new[k])}, others ${num(m.limits_old[k])}`;
   const rows: [string, string, boolean][] = [
     ["Posts a day", both("publication"), true], ["Comments a day", both("comment"), true], ["Reports a day", both("report"), true], ["Questions to makers a day", both("note"), true],
-    ["Communities each", `${num(m.communities_total)} for one account, in all`, true], ["Posts before giving details", `${num(s.access.preview_posts)} posts`, true],
+    ["Communities per person", `${num(m.communities_total)} for one account, in all`, true], ["Posts before giving details", `${num(s.access.preview_posts)} posts`, true],
     ["Size of a file", "25 MB, and up to 5 files in a post", false], ["Phones answered at once", "20. Others wait a moment. Raising it is free until it is used", false],
   ];
   return <>

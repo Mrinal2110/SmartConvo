@@ -240,8 +240,9 @@ def library_communities(status: str | None = Query(default=None, pattern="^(acti
                         q: str | None = Query(default=None, max_length=60),
                         tick: str | None = Query(default=None, pattern="^(asked|verified)$"),
                         cursor: str | None = Query(default=None, max_length=40),
+                        ours: bool = Query(default=False),
                         s: Staff = Depends(any_staff)) -> dict:
-    """tick=asked: the owner said who they are and nobody has decided yet. q: the start of any word of the name, or the handle."""
+    """ours: only folenzo's own, made in the panel. tick=asked: the owner said who they are and nobody has decided yet. q: the start of any word of the name, or the handle."""
     db = backend.get().db
     fs = _fs()
     query = db.collection("communities")
@@ -253,7 +254,7 @@ def library_communities(status: str | None = Query(default=None, pattern="^(acti
         asked = {x.id for x in db.collection("community_checks").stream() if not (x.to_dict() or {}).get("later_at")}
 
     def fits(i: str, d: dict) -> bool:
-        return not d.get("personal") and (tick != "asked" or (i in asked and not d.get("verified"))) and (tick != "verified" or bool(d.get("verified"))) \
+        return not d.get("personal") and (not ours or d.get("owner_uid") == official.OFFICIAL_UID) and (tick != "asked" or (i in asked and not d.get("verified"))) and (tick != "verified" or bool(d.get("verified"))) \
             and (not q or _starts(q, d.get("name"), d.get("handle")))
     rows, more = _page(query, "communities", cursor, fits)
     owners = _names(db, [d.get("owner_uid") for _, d in rows])

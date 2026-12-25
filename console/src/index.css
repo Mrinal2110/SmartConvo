@@ -231,3 +231,4 @@ body:has(#slip>div) #toast{bottom:100px}
 .tick{vertical-align:-4px}
 @media(max-width:780px){.nochk5,.nochk4{grid-template-columns:minmax(0,1fr) auto!important}.nochk5>.i,.nochk4>.i{display:none}}
 @media(max-width:899px){.crowd-cap{grid-template-columns:minmax(0,1fr) auto!important}}
+.row .c .f{width:96px;text-align:end}

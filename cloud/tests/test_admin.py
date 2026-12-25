@@ -129,6 +129,7 @@ ROUTES = [  # (method, path, body, roles allowed)
     ("GET", "/audit", None, {"admin", "moderator"}),
     ("GET", "/settings", None, {"admin", "moderator"}),
     ("GET", "/official", None, {"admin", "moderator"}),
+    ("GET", "/official/publications", None, {"admin", "moderator"}),
     ("GET", "/audience", None, {"admin", "moderator"}),
     ("GET", "/content", None, {"admin", "moderator"}),
     ("GET", "/demo", None, {"admin", "moderator"}),
@@ -514,14 +515,63 @@ def test_official_community_and_posts(w):
                      {"title": "Nope", "kind": "text", "text": "x"}).status_code == 404
 
     listed = boss.get("/official").json()["items"]
-    mine = [x for x in listed if x["community"]["id"] == cid][0]
-    assert {p["title"] for p in mine["publications"]} == {"Welcome to folenzo", "Getting started"}
+    assert cid in [c["id"] for c in listed] and w["cid"] not in [c["id"] for c in listed]
+    sent = boss.get("/official/publications").json()["items"]
+    assert [p["title"] for p in sent if p["community_id"] == cid] == ["Getting started", "Welcome to folenzo"]
 
     # people see it: verified communities come first in Discover
     disc = user.c("GET", "/discover").json()
     assert disc["communities"][0]["id"] == cid
     actions = {e["action"] for e in boss.get("/audit").json()["items"]}
     assert {"official.community_create", "official.publish"} <= actions
+
+
+def test_staff_make_any_number_of_communities(w, monkeypatch):
+    """More than one person may make, and more than the 50 the panel used to list. Only a name is needed."""
+    from smartcloud.admin import official
+    boss, db = w["boss"], w["be"].db
+    before = {c["id"] for c in boss.get("/official").json()["items"]}
+    made = []
+    for i in range(55):
+        r = boss.post("/official/communities", {"name": f"Shelf {i:02d}", "kind": "books"})
+        assert r.status_code == 201, r.text
+        made.append(r.json()["community"]["id"])
+    assert boss.post("/official/communities", {"name": "SHELF  07"}).status_code == 409  # names stay unique
+    assert {c["id"] for c in boss.get("/official").json()["items"]} - before == set(made)
+    ours = boss.get("/library/communities?ours=true&q=shelf").json()["items"]
+    assert ours and all(c["owner_uid"] == "folenzo-official" for c in ours)
+    assert w["cid"] not in {c["id"] for c in ours}
+    # a post in the last one, and what was posted comes in pages
+    monkeypatch.setattr(official, "SENT_PAGE", 1)
+    for t in ("Shelf one", "Shelf two"):
+        assert boss.post(f"/official/communities/{made[-1]}/publications", {"title": t, "kind": "text", "text": "Hello."}).status_code == 201
+    first = boss.get("/official/publications").json()
+    assert [p["title"] for p in first["items"]] == ["Shelf two"] and first["items"][0]["created_at"]
+    assert boss.get(f"/official/publications?cursor={first['next']}").json()["items"][0]["title"] == "Shelf one"
+    for cid in made:
+        db.collection("communities").document(cid).delete()
+
+
+def test_an_admin_sets_how_many_communities_a_person_can_make(w):
+    boss, p = w["boss"], Person(w["api"], w["app"], "maker")
+    had = boss.get("/settings").json()["moderation"]
+    make = lambda i: p.c("POST", "/communities", {"name": f"Maker club {i}"}).status_code  # noqa: E731
+    try:
+        assert boss.put("/settings", {"moderation": {**had, "communities_total": 1}}).status_code == 200
+        assert make(1) == 201 and make(2) == 429
+        assert w["mod"].put("/settings", {"moderation": {**had, "communities_total": 9}}).status_code == 403
+        assert p.put("/settings", {"moderation": {**had, "communities_total": 9}}).status_code == 403
+        for wrong in (0, 101):
+            assert boss.put("/settings", {"moderation": {**had, "communities_total": wrong}}).status_code == 422
+        assert boss.put("/settings", {"moderation": {**had, "communities_total": 2}}).status_code == 200
+        assert make(2) == 201 and make(3) == 429
+        following = p.c("GET", "/me/following").json()
+        assert (following["made"], following["communities_total"]) == (2, 2)  # what the app shows
+        # lowered under what someone has: they keep theirs and can't make more
+        assert boss.put("/settings", {"moderation": {**had, "communities_total": 1}}).status_code == 200
+        assert make(4) == 429 and p.c("GET", "/me/following").json()["made"] == 2
+    finally:
+        assert boss.put("/settings", {"moderation": had}).status_code == 200
 
 
 def test_audience_panel(w):
@@ -679,7 +729,8 @@ def test_an_admin_posts_code_as_themselves(w):
     out = boss.post(f"/official/publications/{pid}/publish").json()["publication"]
     assert out["status"] == "ready" and out["verified"] and out["personal"] and out["community_handle"] == "boss_t"
     assert {"games", "physics"} <= set(out["hashtags"])
-    assert [p["title"] for p in boss.get("/official").json()["me"]["publications"]] == ["Ball"]
+    assert boss.get("/official").json()["me"] == {"name": "Boss", "username": "boss_t"}
+    assert boss.get("/official/publications").json()["items"][0]["title"] == "Ball"
     assert w["user"].c("GET", f"/publications/{pid}/supplies").json()["url"]
 
 

@@ -7,8 +7,10 @@ export type Value = number | boolean | string;
 export type Control = {
   key: string; name: string; help: string; fine?: boolean; unit?: string;
   kind: "number" | "switch" | "choice" | "color" | "icons"; step?: number; options?: Record<string, string>;
+  /** A number to type instead of a slider. */
+  box?: true;
 };
-type Extra = { unit?: string; fine?: true; step?: number };
+type Extra = { unit?: string; fine?: true; step?: number; box?: true };
 const n = (key: string, name: string, help = "", x: Extra = {}): Control => ({ key, name, help, kind: "number", ...x });
 const t = (key: string, name: string, help = "", x: Extra = {}): Control => ({ key, name, help, kind: "switch", ...x });
 const c = (key: string, name: string, help: string, options: Record<string, string>, x: Extra = {}): Control => ({ key, name, help, kind: "choice", options, ...x });
@@ -93,7 +95,7 @@ export const GROUPS: { name: string; sub: string; controls: Control[] }[] = [
   ] },
   { name: "Limits", sub: "What one account can do, and when reports act by themselves.", controls: [
     n("access.preview_posts", "Free posts", "Posts people can look at before they give their details."),
-    n("moderation.communities_total", "Communities each", "How many one account can make in all."),
+    n("moderation.communities_total", "Communities per person", "The most one person can make, 1 to 100. Ones that were removed count too. Yours have no limit.", { box: true }),
     n("moderation.auto_hide_reports", "Hide after", "Different people who must report something before it is hidden for you to check.", { unit: " reports" }),
     n("moderation.new_account_days", "New account", "Accounts younger than this get the lower daily limits.", { unit: " days" }),
     n("moderation.strict_after_strikes", "Strikes", "Upheld reports before an account drops to the lower limits."),

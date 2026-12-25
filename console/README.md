@@ -4,10 +4,11 @@ The staff-only web app for folenzo: people and access, reports, posts, app setti
 
 | Page | Who |
 | --- | --- |
-| Post (an article, a file or a code pin, as folenzo or as yourself) | admin |
+| Post (an article, a file or a code pin, in one of folenzo's communities or as yourself) | admin |
 | Waiting (files to check, reports, tick requests; alarms from posted code are for admins) | admin, moderator |
+| Communities (everyone's; admins make any number of folenzo's own, post in them, and set how many one person can make) | admin, moderator |
 | People: Give access, Find a person, Groups, QR code | admin |
-| Content: Posts, Communities, Hashtags, Ticks | admin, moderator |
+| Content: Posts, Hashtags, Ticks | admin, moderator |
 | Capacity: Caps (use against Google's free amounts), If more people come, Speed | admin |
 | Numbers: People, What they do, My Space (opt-in usage counts) | admin, moderator |
 | App: App controls, Switches, Policies | admin |

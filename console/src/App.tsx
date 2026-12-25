@@ -1,4 +1,4 @@
-import { ChartColumn, FileText, Gauge, History, Inbox, type LucideIcon, Menu, Plus, SlidersHorizontal, Users } from "lucide-react";
+import { ChartColumn, FileText, Gauge, History, Inbox, type LucideIcon, Menu, Plus, SlidersHorizontal, UserRound, Users } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { User } from "firebase/auth";
 import { Component, useCallback, useEffect, useMemo, useState } from "react";
@@ -33,12 +33,13 @@ const DEMO = import.meta.env.DEV && import.meta.env.VITE_DEMO === "1";
 
 type Entry = { id: string; name: string; admin?: true };
 type Section = { name: string; icon: LucideIcon; pages: Entry[] };
-/** Eight places in the menu. The pages inside each one are tabs. */
+/** Nine places in the menu. The pages inside each one are tabs. */
 const MENU: Section[] = [
   { name: "Post", icon: Plus, pages: [{ id: "post", name: "Post", admin: true }] },
   { name: "Waiting", icon: Inbox, pages: [{ id: "waiting", name: "Waiting" }] },
-  { name: "People", icon: Users, pages: [{ id: "find", name: "Find a person", admin: true }, { id: "codes", name: "QR code", admin: true }] },
-  { name: "Content", icon: FileText, pages: [{ id: "posts", name: "Posts" }, { id: "communities", name: "Communities" }, { id: "hashtags", name: "Hashtags" }, { id: "ticks", name: "Ticks" }] },
+  { name: "Communities", icon: Users, pages: [{ id: "communities", name: "Communities" }] },
+  { name: "People", icon: UserRound, pages: [{ id: "find", name: "Find a person", admin: true }, { id: "codes", name: "QR code", admin: true }] },
+  { name: "Content", icon: FileText, pages: [{ id: "posts", name: "Posts" }, { id: "hashtags", name: "Hashtags" }, { id: "ticks", name: "Ticks" }] },
   { name: "Capacity", icon: Gauge, pages: [{ id: "caps", name: "Caps", admin: true }, { id: "crowd", name: "If more people come", admin: true }, { id: "speed", name: "Speed", admin: true }] },
   { name: "Numbers", icon: ChartColumn, pages: [{ id: "numbers", name: "People" }, { id: "doing", name: "What they do" }, { id: "space", name: "My Space" }] },
   { name: "App", icon: SlidersHorizontal, pages: [{ id: "controls", name: "App controls", admin: true }, { id: "switches", name: "Switches", admin: true }, { id: "brand", name: "Name and logo", admin: true }, { id: "policies", name: "Policies", admin: true }] },
@@ -113,15 +114,17 @@ function Panel({ me }: { me: Me }) {
   const qc = useQueryClient();
   const refresh = useCallback(() => { void qc.invalidateQueries(); }, [qc]);
   const [opened, setOpened] = useState<Opened | null>(null);
+  const [writing, setWriting] = useState<Writing>(NOTHING);
+  const write = useCallback((id: string) => { setWriting((w) => ({ ...w, as: id })); location.hash = "post"; }, []);
   const admin = me.role === "admin";
   const close = useCallback(() => setOpened(null), []);
   const room = useMemo(() => ({ me, admin, open: setOpened, close }), [me, admin, close]);
   return (
     <RoomContext value={room}>
       <DeskProvider refresh={refresh}>
-        <Shell me={me} admin={admin} />
+        <Shell me={me} admin={admin} writing={writing} setWriting={setWriting} write={write} />
         {opened?.kind === "report" && <ReportDrawer key={opened.item.id} r={opened.item} onClose={close} />}
-        {opened?.kind === "community" && <CommunityDrawer key={opened.item.id} c={opened.item} onClose={close} />}
+        {opened?.kind === "community" && <CommunityDrawer key={opened.item.id} c={opened.item} onClose={close} write={write} />}
         {opened?.kind === "post" && <PostDrawer key={opened.item.id} p={opened.item} onClose={close} />}
         {opened?.kind === "file" && <FileDrawer key={opened.item.id} f={opened.item} onClose={close} />}
         {opened?.kind === "alarm" && <AlarmDrawer key={opened.item.id} a={opened.item} onClose={close} />}
@@ -141,7 +144,8 @@ class PageGuard extends Component<{ children: React.ReactNode }, { error: unknow
   }
 }
 
-function Shell({ me, admin }: { me: Me; admin: boolean }) {
+type Pen = { writing: Writing; setWriting: (f: (w: Writing) => Writing) => void; write: (community: string) => void };
+function Shell({ me, admin, writing, setWriting, write }: { me: Me; admin: boolean } & Pen) {
   const at = useAddress();
   const { name: called } = useBrand();
   const menuFor = useMemo(() => MENU.map((s) => ({ ...s, pages: s.pages.filter((p) => admin || !p.admin) })).filter((s) => s.pages.length), [admin]);
@@ -152,7 +156,6 @@ function Shell({ me, admin }: { me: Me; admin: boolean }) {
   const [draft, setDraft] = useState<Draft>({});
   const [policy, setPolicy] = useState<PolicyDraft>({});
   const [brand, setBrandDraft] = useState<BrandDraft>({});
-  const [writing, setWriting] = useState<Writing>(NOTHING);
   const [picked, setPicked] = useState<string[]>([]);
   const things = useWaiting().items, waiting = things.length;
   const changes = Object.keys(draft).length;
@@ -200,7 +203,7 @@ function Shell({ me, admin }: { me: Me; admin: boolean }) {
           {page.id === "find" && <FindPerson find={at.query.get("q") ?? ""} />}
           {page.id === "codes" && <Codes />}
           {page.id === "posts" && <Posts find={at.query.get("q") ?? ""} />}
-          {page.id === "communities" && <Communities find={at.query.get("q") ?? ""} />}
+          {page.id === "communities" && <Communities find={at.query.get("q") ?? ""} draft={draft} setDraft={setDraft} write={write} />}
           {page.id === "hashtags" && <Hashtags />}
           {page.id === "ticks" && <Ticks />}
           {page.id === "caps" && <Caps />}

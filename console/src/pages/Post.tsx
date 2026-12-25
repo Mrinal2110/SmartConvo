@@ -1,15 +1,15 @@
 // Post as folenzo or as yourself: an article, a file, or a code pin. The same rules and checks as a post from a phone.
 import { Code, FileText, type LucideIcon, TextAlignStart, X } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type DragEvent, type FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { Empty, Head, Loaded, Pager, Tick, useDesk, useSettled } from "../components/ui";
-import { get, post, putBytes } from "../lib/api";
+import { Empty, Head, Loaded, Pager, Tick, useDesk, usePages, useSettled } from "../components/ui";
+import { get, post, putBytes, qs } from "../lib/api";
 import { useModeration, useRoom } from "../lib/desk";
 import { ago, hashtag, plural } from "../lib/format";
 import { holding, repick, same } from "../lib/tags";
 import { joined, type Loose, type Pin, pasted, posted, shown, skipped } from "../lib/pin";
 import { type Brought, gather, pack } from "../lib/supplies";
-import { COMMUNITY_KINDS, type HashtagGroup, type Official, type OfficialCommunity, type OfficialPost } from "../lib/types";
+import { COMMUNITY_KINDS, type HashtagGroup, type Official, type OfficialCommunity, type OfficialPost, type Page } from "../lib/types";
 import { app } from "../lib/brand";
 
 type Kind = "article" | "file" | "code";
@@ -33,8 +33,25 @@ export type Writing = {
 };
 export const NOTHING: Writing = { kind: "article", title: "", text: "", about: "", code: "", tags: [], as: "", tell: true, file: null, given: null, pin: null, brought: null, picked: [], refused: [] };
 
-const official = () => get<Official>("/official");
-export const useOfficial = () => useQuery({ queryKey: ["official"], queryFn: official });
+export const useOfficial = () => useQuery({ queryKey: ["official"], queryFn: () => get<Official>("/official") });
+
+/** Asks for a name, a kind and a few words, and makes a community of the app's own. There can be any number of them. */
+export function useNewCommunity() {
+  const { ask, say } = useDesk();
+  return (made: (c: OfficialCommunity) => void) => ask({
+    title: "New community", yes: "Create", body: `It is ${app()}’s own, with the tick from the start. You can make as many as you like.`,
+    extra: <>
+      <label className="lb">Name<input className="f" name="name" required minLength={2} maxLength={80} autoComplete="off" /></label>
+      <label className="lb">Kind<select className="f" name="kind" defaultValue="other">{Object.entries(COMMUNITY_KINDS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+      <label className="lb">About, if you like<textarea className="f" name="description" rows={3} maxLength={500} /></label>
+    </>,
+    run: async ({ fields }) => {
+      const { community } = await post<{ community: OfficialCommunity }>("/official/communities", { name: fields.get("name"), kind: fields.get("kind"), description: fields.get("description") });
+      made(community);
+      say(`Created ${community.name}`);
+    },
+  });
+}
 
 async function send(w: Writing, as: string) {
   const base = { title: w.title.trim(), hashtags: w.tags, notify: w.tell, category: "other" };
@@ -55,11 +72,12 @@ async function send(w: Writing, as: string) {
 }
 
 export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writing) => void }) {
-  const { ask, say, act } = useDesk();
+  const { say, act } = useDesk();
+  const newCommunity = useNewCommunity();
   const q = useOfficial();
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
-  const own = q.data?.items.map((i) => i.community) ?? [], me = q.data?.me;
+  const own = q.data?.items ?? [], me = q.data?.me;
   const as = w.as && (w.as === ME || own.some((c) => c.id === w.as)) ? w.as : own[0]?.id ?? ME;
   const set = (x: Partial<Writing>) => setW((v) => ({ ...v, ...x }));
   const kind = (k: Kind) => set({ kind: k });
@@ -97,25 +115,11 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
     setBusy(false);
     if (ok) setW(() => ({ ...NOTHING, kind: w.kind, as }));
   };
-  const create = () => ask({
-    title: `New ${app()} page`, yes: "Create", body: "It has the tick from the start and comes first in Discover.",
-    extra: <>
-      <label className="lb">Name<input className="f" name="name" required minLength={2} maxLength={80} /></label>
-      <label className="lb">Username<input className="f" name="handle" required maxLength={31} pattern="[a-z0-9_]+" title="Small letters, numbers and _" /></label>
-      <label className="lb">Kind<select className="f" name="kind" defaultValue="books">{Object.entries(COMMUNITY_KINDS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
-      <label className="lb">About<textarea className="f" name="description" rows={3} maxLength={500} /></label>
-    </>,
-    run: async ({ fields }) => {
-      const { community } = await post<{ community: OfficialCommunity }>("/official/communities", Object.fromEntries(fields));
-      set({ as: community.id });
-      say(`Created ${String(fields.get("name"))}`);
-    },
-  });
-  const handle = as === ME ? me?.username || "you" : own.find((c) => c.id === as)?.handle ?? app();
+  const by = as === ME ? `@${me?.username || "you"}` : own.find((c) => c.id === as)?.name ?? app();
   const [, kindName, , Icon] = KINDS.find(([k]) => k === w.kind)!;
   return (
     <>
-      <Head title="Post" sub={`As ${app()}, or as yourself. It has the tick from the start and follows the same rules as everyone’s posts.`} />
+      <Head title="Post" sub="Into one of your communities, or as yourself. It has the tick from the start and follows the same rules as everyone’s posts." />
       <Loaded q={q}>
         <form className="comp" onSubmit={submit} onDragOver={(e) => { if (carries(e)) { e.preventDefault(); setOver(true); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }} onDrop={(e) => carries(e) && void drop(e)}>
           <div className="fields">
@@ -129,20 +133,21 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
             {w.kind === "article" ? <label className="lb">Text<textarea className="f" rows={6} maxLength={20000} value={w.text} onChange={(e) => set({ text: e.target.value })} /></label>
               : <label className="lb">Description, if you like<textarea className="f" rows={2} maxLength={300} value={w.about} onChange={(e) => set({ about: e.target.value })} /></label>}
             <Tags w={w} setW={setW} />
-            <div className="asrow"><label htmlFor="post-as">Post as</label><select className="f" id="post-as" value={as} onChange={(e) => set({ as: e.target.value })}>
-              {own.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}{me && <option value={ME}>{me.name || (me.username ? `@${me.username}` : "Me")}, admin</option>}</select>
-              <button type="button" className="b" onClick={create}>New {app()} page</button></div>
+            <div className="asrow"><label htmlFor="post-as">Post in</label><select className="f" id="post-as" value={as} onChange={(e) => set({ as: e.target.value })}>
+              {me && <option value={ME}>My own page, as {me.name || (me.username ? `@${me.username}` : "me")}</option>}
+              {!!own.length && <optgroup label={`${app()}’s communities`}>{own.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>}</select>
+              <button type="button" className="b" onClick={() => newCommunity((c) => set({ as: c.id }))}>New community</button></div>
             {as === ME && me && !me.username && <p className="meta">Open {app()} on your phone once and choose a username. Then you can post as yourself here.</p>}
             <div className="wbar" style={{ margin: 0 }}><label style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 40 }}><input type="checkbox" className="check" checked={w.tell} onChange={(e) => set({ tell: e.target.checked })} />Tell subscribers</label>
               <span className="sp" /><span className="meta">{need.length > 0 && `Still needs ${need.join(", ")}`}</span><button className="b k" id="c-go" disabled={!!need.length || busy}>{busy ? "Posting" : "Post"}</button></div>
           </div>
           <aside className="prev"><span className="meta">How it looks on Home</span>
-            <div className="pcard"><div className="pby"><b>@{handle}</b><Tick /><span className="meta">now</span></div><p className="pt">{w.title.trim() || "Your title"}</p>
+            <div className="pcard"><div className="pby"><b>{by}</b><Tick /><span className="meta">now</span></div><p className="pt">{w.title.trim() || "Your title"}</p>
               <div className="pf"><Icon className="i" aria-hidden /><span>{w.kind === "article" ? kindName : w.kind === "code" ? "Code pin. Runs when opened" : w.file?.name ?? "Your file"}</span></div>
               <p className="meta">{w.tags.map(hashtag).join(" ") || "#hashtags"}</p></div>
             <p className="meta">People see this name and the tick. Which of you posted it is kept in Record, for staff only.</p></aside>
         </form>
-        {q.data && <Sent o={q.data} />}
+        <Sent />
       </Loaded>
     </>
   );
@@ -288,27 +293,28 @@ async function dropped(dt: DataTransfer): Promise<{ path: string; file: File }[]
 
 const isCode = (mime?: string) => !!mime && /html|python|javascript/.test(mime);
 
-function Sent({ o }: { o: Official }) {
+function Sent() {
   const { admin } = useRoom();
   const m = useModeration();
-  const [page, setPage] = useState(0);
-  const all = [...o.items.flatMap((i) => i.publications.map((p) => ({ p, as: i.community.handle }))), ...(o.me?.publications ?? []).map((p) => ({ p, as: o.me!.username }))]
-    .sort((a, b) => (b.p.published_at ?? b.p.created_at ?? "").localeCompare(a.p.published_at ?? a.p.created_at ?? ""));
-  const at = Math.min(page, Math.max(0, Math.ceil(all.length / SIZE) - 1)), here = all.slice(at * SIZE, at * SIZE + SIZE);
+  const list = useInfiniteQuery({
+    queryKey: ["sent"], queryFn: ({ pageParam }) => get<Page<OfficialPost>>(`/official/publications${qs({ cursor: pageParam })}`),
+    initialPageParam: "", getNextPageParam: (p) => p.next ?? undefined,
+  });
+  const { page, rows, more, setPage } = usePages(list, list.data?.pages.flatMap((p) => p.items) ?? [], SIZE);
   const state: Record<string, string> = { removed: "Removed", hidden: "Hidden", draft: "Not finished", waiting: "Waiting", failed: "Failed", withdrawn: "Taken down" };
   return (
-    <section><div className="sh"><h2>Posted from here</h2><span className="meta num">{all.length}</span></div>
-      {here.length ? <ul className="its">{here.map(({ p, as }) => {
+    <section><div className="sh"><h2>Posted from here</h2></div>
+      <Loaded q={list}>{rows.length ? <ul className="its">{rows.map((p) => {
         const code = isCode(p.mime), I = p.kind === "text" ? TextAlignStart : code ? Code : FileText;
         return (
           <li key={p.id} className="it nochk5"><I className="i" aria-hidden />
-            <div className="o"><span><b>{p.title}</b>{state[p.status] && <span className="meta"> {state[p.status]}</span>}</span><em>{p.kind === "text" ? "Article" : code ? "Code pin" : "File"} as @{as}. {(p.hashtags ?? []).map(hashtag).join(" ")}</em></div>
+            <div className="o"><span><b>{p.title}</b>{state[p.status] && <span className="meta"> {state[p.status]}</span>}</span><em>{p.kind === "text" ? "Article" : code ? "Code pin" : "File"} {p.personal ? `as @${p.community_handle}` : `in ${p.community_name}`}. {(p.hashtags ?? []).map(hashtag).join(" ")}</em></div>
             <span className="ago">{ago(p.published_at ?? p.created_at)}</span>
             <div className="acts">{admin && (p.status === "removed" ? <button className="b" onClick={() => m.putBack("publication", p.id, p.title)}>Put back</button>
               : p.status !== "draft" && <button className="b stop" onClick={() => m.removePost(p)}>Remove</button>)}</div></li>
         );
-      })}</ul> : <Empty>Nothing posted from here yet.</Empty>}
-      <Pager page={at} size={SIZE} shown={here.length} total={all.length} more={(at + 1) * SIZE < all.length} onPage={setPage} />
+      })}</ul> : <Empty>Nothing posted from here yet.</Empty>}</Loaded>
+      <Pager page={page} size={SIZE} shown={rows.length} more={more} busy={list.isFetchingNextPage} onPage={setPage} />
     </section>
   );
 }
