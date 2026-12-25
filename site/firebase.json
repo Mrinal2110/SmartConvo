@@ -5,6 +5,17 @@
     "ignore": ["firebase.json", "**/.*"],
     "cleanUrls": true,
     "trailingSlash": false,
+    "rewrites": [
+      { "source": "/p/**", "run": { "serviceId": "folenzo-api", "region": "us-central1" } },
+      { "source": "/u/**", "run": { "serviceId": "folenzo-api", "region": "us-central1" } },
+      { "source": "/p-font/**", "run": { "serviceId": "folenzo-api", "region": "us-central1" } },
+      { "source": "/privacy", "run": { "serviceId": "folenzo-api", "region": "us-central1" } },
+      { "source": "/terms", "run": { "serviceId": "folenzo-api", "region": "us-central1" } },
+      { "source": "/delete-account", "run": { "serviceId": "folenzo-api", "region": "us-central1" } },
+      { "source": "/remove-content", "run": { "serviceId": "folenzo-api", "region": "us-central1" } },
+      { "source": "/child-safety", "run": { "serviceId": "folenzo-api", "region": "us-central1" } },
+      { "source": "/get", "run": { "serviceId": "folenzo-api", "region": "us-central1" } }
+    ],
     "headers": [
       {
         "source": "**",
