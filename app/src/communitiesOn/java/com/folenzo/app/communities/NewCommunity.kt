@@ -51,6 +51,20 @@ import com.folenzo.app.ui.Pill
 import com.folenzo.app.ui.PillButton
 import com.folenzo.app.ui.QuietButton
 import com.folenzo.app.ui.pressable
+import com.folenzo.app.ui.TextHi
+import com.folenzo.app.R
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 
 /** The kinds of community (Bru, 22 Dec), in the order they are offered. The first is the server's word, the last the row title in Discover. */
 internal val COMMUNITY_KINDS = listOf(
@@ -81,11 +95,23 @@ internal fun CreatePage(host: CommunitiesHost) {
     var error by remember { mutableStateOf<String?>(null) }
     var count by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     LaunchedEffect(Unit) { count = runCatching { Api.communityCount() }.getOrNull() }
+    // The name is looked up while it is typed (Bru, 25 Dec); the server looks again at Create, so two people can't both get it.
+    var seen by remember { mutableStateOf<Pair<String, NameCheck?>?>(null) } // the name asked about, and the answer; null: no connection
+    var late by remember { mutableStateOf(false) } // it was free when it was typed
+    val asked = name.trim()
+    LaunchedEffect(asked) {
+        if (asked.length < 2 || seen?.first == asked) return@LaunchedEffect
+        late = false
+        kotlinx.coroutines.delay(450)
+        seen = asked to try { Api.communityName(asked) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+    }
+    val answer = seen?.takeIf { it.first == asked }
+    val refused = answer?.second != null && answer.second?.state != "free"
     val full = count?.let { (made, most) -> made >= most } == true
 
     fun next() {
         error = when {
-            name.trim().length < 2 -> "Give it a name first"
+            asked.length < 2 -> "Give it a name first"
             kind.isEmpty() -> "Pick a kind"
             else -> null
         }
@@ -99,7 +125,13 @@ internal fun CreatePage(host: CommunitiesHost) {
         }
         if (error != null || busy) return
         scope.work({ busy = it }, { error = it }) {
-            val c = Seen.keep(Api.create(name.trim(), about.trim(), kind, role, link.trim(), allowAsk = true, allowSaving = false, requestId, CardLook(art = art)))
+            val c = try { Seen.keep(Api.create(asked, about.trim(), kind, role, link.trim(), allowAsk = true, allowSaving = false, requestId, CardLook(art = art))) }
+            catch (e: ApiError) {
+                val now = if (e.code == 409) runCatching { Api.communityName(asked) }.getOrNull()?.takeIf { it.state != "free" } else null
+                if (now == null) throw e
+                seen = asked to now; late = now.state == "taken"; step = 0 // somebody took it in the meantime: back to the name
+                return@work
+            }
             PushTokens.enable(); CommunitiesEntry.event(Event.COMMUNITY_CREATE)
             host.back(); host.open("community", c.id)
         }
@@ -122,7 +154,26 @@ internal fun CreatePage(host: CommunitiesHost) {
             if (at == 0) {
                 CommunityCard(CardLook(art = art), name.trim().ifEmpty { "Your community" }, false, 150.dp, Modifier.padding(top = 18.dp), big = true)
                 Overline("Name")
-                KitField(name, { name = it.take(80); error = null }, "Name", labelled = true)
+                KitField(name, { name = it.take(80); error = null }, "Name", if (refused) Modifier.border(1.dp, TextHi, RoundedCornerShape(8.dp)) else Modifier, labelled = true,
+                    trailing = if (refused) ({ Icon(painterResource(R.drawable.nk_close), null, Modifier.size(18.dp), tint = TextHi) }) else if (answer?.second != null) ({ Icon(painterResource(R.drawable.nk_check), null, Modifier.size(18.dp), tint = TextHi) }) else null)
+                val other = answer?.second?.other?.takeIf { refused }
+                val start = when {
+                    asked.length < 2 -> "No two communities can have the same name."
+                    answer == null -> "Checking…"
+                    answer.second == null -> "The name is checked when you create it."
+                    !refused -> "This name is free."
+                    answer.second?.state == "near" -> "Too close to a verified community's name."
+                    answer.second?.state == "bad" -> "Choose a different name."
+                    late -> "Someone just took it."
+                    else -> "Already taken."
+                }
+                Row(Modifier.fillMaxWidth().then(if (other != null) Modifier.pressable(label = "Use $other") { name = other; error = null } else Modifier).padding(vertical = 6.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+                    Text(buildAnnotatedString {
+                        append(start)
+                        if (other != null) { append(" Try "); withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)) { append(other) } }
+                        else if (refused && answer?.second?.state == "taken") append(" Choose a different name.")
+                    }, fontSize = 13.ds, lineHeight = 18.ds, color = if (refused) TextHi else Muted)
+                }
                 Overline("Kind")
                 Choices(COMMUNITY_KINDS.map { it.second }, COMMUNITY_KINDS.indexOfFirst { it.first == kind }) { kind = COMMUNITY_KINDS[it].first; error = null }
                 Overline("About")
@@ -139,7 +190,7 @@ internal fun CreatePage(host: CommunitiesHost) {
         Status(error, true)
         Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (step == 1) QuietButton("Back", enabled = !busy) { step = 0; error = null }
-            PillButton(if (step == 0) "Next" else "Create", modifier = Modifier.weight(1f), visual = 48.dp, busy = busy, enabled = !busy && Folenzo.verified.value) { if (step == 0) next() else create() }
+            PillButton(if (step == 0) "Next" else "Create", modifier = Modifier.weight(1f), visual = 48.dp, busy = busy, enabled = !busy && Folenzo.verified.value && (step == 1 || (answer != null && !refused))) { if (step == 0) next() else create() }
         }
     }
 }

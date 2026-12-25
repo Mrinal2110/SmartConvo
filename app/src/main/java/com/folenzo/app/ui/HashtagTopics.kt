@@ -1,12 +1,13 @@
 package com.folenzo.app.ui
 
 /**
- * Every hashtag folenzo offers, in the 12 categories a person sees on the hashtag page and when picking the first ones
+ * Every hashtag folenzo offers, in the 13 categories a person sees on the hashtag page and when picking the first ones
  * (round 4 design, 23 Dec). The server's own lists say which hashtags exist; this only sorts them.
  */
 internal val HASHTAG_TOPICS: List<Pair<String, List<String>>> = listOf(
+    "Kinds of post" to "code pin|article",
     "Stories & books" to (
-        "stories|poems|books|comics|articles|short stories|novels|novellas|flash fiction|micro fiction|fan fiction|essays|letters|diaries|" +
+        "stories|poems|books|comics|short stories|novels|novellas|flash fiction|micro fiction|fan fiction|essays|letters|diaries|" +
         "journals|memoirs|autobiographies|biographies|reviews|book reviews|film reviews|opinions|magazines|zines|pamphlets|booklets|scripts|" +
         "screenplays|stage plays|monologues|storyboards|lyrics|haiku|shayari|ghazals|limericks|quotes|proverbs|book summaries|comic strips|manga|" +
         "graphic novels|book covers|bookbinding|creative writing|storytelling|journalism|news writing|fiction|non fiction|fantasy|science fiction|" +

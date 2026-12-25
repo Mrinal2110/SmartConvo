@@ -315,8 +315,8 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Cover(published, Modifier.width(150.dp).height(214.dp))
                 Text("Uploaded to ${published.byline.ifEmpty { current?.name.orEmpty() }}", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, modifier = Modifier.padding(top = 18.dp), textAlign = TextAlign.Center)
-                Text(if (notify) "Subscribers see it in Subs and get a notification. Home shows it to people whose hashtags match."
-                    else "Subscribers see it in Subs. Home shows it to people whose hashtags match.", color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+                Text(if (notify) "Subscribers see it on their Community page and get a notification. Home shows it to people whose hashtags match."
+                    else "Subscribers see it on their Community page. Home shows it to people whose hashtags match.", color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
                 if (published.hashtags.isNotEmpty()) Text(hashtagLine(published.hashtags), fontSize = 12.ds, color = GoldText, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
                 Row(Modifier.padding(top = 18.dp)) {
                     QuietButton("Done") { host.back() }

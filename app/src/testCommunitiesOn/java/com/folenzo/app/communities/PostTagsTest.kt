@@ -42,6 +42,7 @@ class PostTagsTest {
     @get:Rule val rule = createComposeRule()
     private lateinit var vm: AppViewModel
     private val asked = mutableListOf<String>()
+    private var filters = true
 
     private val names = listOf("short stories", "art", "mini tools", "budget", "python", "comics", "housing", "exams", "recipes")
     private val more = listOf("apps", "small projects", "made by me", "calculators", "interactive", "websites", "code") // the third post has eight
@@ -64,7 +65,7 @@ class PostTagsTest {
         Api.fake = { _, path, _ ->
             asked += path
             when {
-                path.startsWith("/app/look") -> JSONObject().put("home", JSONObject()).put("plan", JSONObject().put("premium_gate", true).put("details", true).put("community", true).put("preview_posts", 20))
+                path.startsWith("/app/look") -> JSONObject().put("home", JSONObject().put("hashtag_filter", filters)).put("plan", JSONObject().put("premium_gate", true).put("details", true).put("community", true).put("preview_posts", 20))
                 path.startsWith("/posts?keywords=art&") -> JSONObject().put("items", JSONArray().put(post(1, "art")).put(post(77, "art")))
                 path.startsWith("/posts") -> JSONObject().put("items", JSONArray(names.mapIndexed { i, n -> post(i, n) }))
                 else -> JSONObject()
@@ -108,6 +109,17 @@ class PostTagsTest {
     }
 
     private fun tap(tag: String) = rule.onNodeWithContentDescription("About #$tag").performTouchInput { down(center); advanceEventTime(50); up() }
+
+    /** The panel's switch (Bru, 25 Dec): off, a tap on a hashtag does nothing, and a Home that shows one goes back to all. */
+    @Test fun withTheFilterOffAHashtagIsOnlyAName() {
+        filters = false; DockFilter.tag = "art"
+        show(); shot("filter-off")
+        assertNull(DockFilter.tag); rule.onNodeWithText("Post number 0", substring = true).assertExists()
+        rule.onNodeWithContentDescription("About #Art").assertDoesNotExist()
+        val before = asked.size
+        rule.onNodeWithContentDescription("#Art").performTouchInput { down(center); advanceEventTime(50); up() }; wait(6)
+        rule.onNodeWithText("Show only these posts").assertDoesNotExist(); assertNull(DockFilter.tag); assertEquals("nothing opened", before, asked.size)
+    }
 
     @Test fun aTapElsewhereClosesTheCardAndDoesNothingMore() {
         show(dark = true)

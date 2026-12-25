@@ -210,6 +210,7 @@ internal fun PersonBody(host: CommunitiesHost, v: PersonView, scroll: ScrollStat
     val x = v.person
     val scope = rememberCoroutineScope()
     var problem by remember { mutableStateOf<String?>(null) }
+    val first = rememberSubscribeAsk()
     val on = subscribed[x.username] ?: x.youFollow
     // Counted by the cloud before this button was touched.
     val people = x.followers + (if (on == x.youFollow) 0 else if (on) 1 else -1)
@@ -222,7 +223,10 @@ internal fun PersonBody(host: CommunitiesHost, v: PersonView, scroll: ScrollStat
     ), Modifier.padding(top = 14.dp, bottom = 12.dp))
     WideButton(if (on && !own) "Subscribed" else "Subscribe", quiet = on && !own) {
         if (own) com.folenzo.app.ui.UndoNote.show("This is how others see your page")
-        else scope.work({}, { problem = it }) { problem = null; subscribePerson(x.username, x.name, !on) }
+        else {
+            fun go() { scope.work({}, { problem = it }) { problem = null; subscribePerson(x.username, x.name, !on) } }
+            if (on) go() else first(x.name, false, ::go)
+        }
     }
     Status(problem, true)
 

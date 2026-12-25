@@ -39,7 +39,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
-/** Community of 24 Dec: You, Subs, the ruler, search, the hashtag page and people's pages. Pictures land in app/build/screens/y-*.png. */
+/** Community of 24 Dec: You, the Community page, search, the hashtag page and people's pages. Pictures land in app/build/screens/y-*.png. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w393dp-h852dp-xxhdpi", application = Application::class)
@@ -87,6 +87,15 @@ class YouTest {
             .put(JSONObject().put("kind", "person").put("person", JSONObject().put("username", "ananya").put("name", "Ananya Rao")).put("last", post("k2", "The last tea stall", "pdf", "short stories", 3)))
             .put(JSONObject().put("kind", "community").put("mine", true).put("community", community("c1", "Greenfield School", "owner")).put("last", post("k3", "School closed Friday for annual day", "text", "school").put("category", "notice")))
             .put(JSONObject().put("kind", "community").put("community", community("c5", "Stats Club").put("following", true)).put("last", JSONObject.NULL)))
+        p.startsWith("/me/circle") -> JSONObject().put("news", if (bare) JSONArray() else JSONArray()
+            .put(JSONObject().put("when", "today").put("at", java.time.OffsetDateTime.now().minusHours(2).toString()).put("count", 1).put("person", JSONObject().put("username", "dev_menon").put("name", "Dev Menon")).put("community", JSONObject.NULL))
+            .put(JSONObject().put("when", "today").put("at", java.time.OffsetDateTime.now().minusHours(5).toString()).put("count", 1).put("person", JSONObject().put("username", "gita_rao").put("name", "Gita Rao")).put("community", JSONObject().put("id", "c1").put("name", "Greenfield School")))
+            .put(JSONObject().put("when", "yesterday").put("at", java.time.OffsetDateTime.now().minusHours(26).toString()).put("count", 5).put("person", JSONObject.NULL).put("community", JSONObject().put("id", "c1").put("name", "Greenfield School")))
+            .put(JSONObject().put("when", "week").put("at", java.time.OffsetDateTime.now().minusDays(4).toString()).put("count", 12).put("person", JSONObject.NULL).put("community", JSONObject.NULL)))
+            .put("people", if (bare) JSONArray() else JSONArray()
+                .put(JSONObject().put("username", "rohan_das").put("name", "Rohan Das").put("hashtags", JSONArray(listOf("code", "exams", "recipes"))).put("post", post("r1", "Fractions as pizza", "code", "code").put("community_name", "Rohan Das").put("community_handle", "rohan_das")))
+                .put(JSONObject().put("username", "gita_rao").put("name", "Gita Rao").put("hashtags", JSONArray(listOf("exams"))).put("post", post("r2", "Class 8 science notes", "pdf", "exams", 14).put("community_name", "Gita Rao").put("community_handle", "gita_rao")))
+                .put(JSONObject().put("username", "meera").put("name", "Meera S").put("hashtags", JSONArray(listOf("recipes"))).put("post", post("r3", "Lemon rice", "text", "recipes").put("community_name", "Meera S"))))
         p.contains("/publications") && p.startsWith("/people/") -> JSONObject().put("items", JSONArray(mine.filter { "about=" !in p || p.substringAfter("about=") in it.getJSONArray("hashtags").toString() }))
         p.startsWith("/people?") -> JSONObject().put("people", JSONArray().put(person("kabir_sethi", "Kabir Sethi", 4)).put(person("meera", "Meera S", 88).put("you_follow", true)))
         p.endsWith("/follow") -> if (p.startsWith("/people")) person("dev_menon", "Dev Menon", 97).put("you_follow", m == "PUT") else JSONObject().put("topic", "t")
@@ -100,6 +109,7 @@ class YouTest {
     private lateinit var host: CommunitiesHost
 
     @Before fun setUp() {
+        ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("folenzo_you", 0).edit().putBoolean("told subscribe ${Folenzo.uid}", true).commit() // the first-time question has its own test
         FakeAndroidKeyStore.install()
         You.clear(); Seen.clear(); HomeCache.hasActivity = true; com.folenzo.app.ui.DockFilter.place = com.folenzo.app.ui.TAB_COMMUNITY
         Api.fake = { m, p, _ -> calls += "$m $p"; answer(m, p) }
@@ -182,21 +192,41 @@ class YouTest {
         picture("you-hashtags")
     }
 
-    @Test fun subs() {
+    @Test fun communityPage() {
         show { CommunityHome(host) }
         com.folenzo.app.ui.DockFilter.community = 1; settle() // what its place in the bar does
-        picture("subs")
-        rule.onNodeWithText("Communities").assertExists(); assertTrue(rule.onAllNodesWithText("4").fetchSemanticsNodes().isNotEmpty())
-        rule.onNodeWithText("Split the bill · code pin").assertIsDisplayed()
-        rule.onNodeWithText("You own this community").assertExists()
-        rule.onNodeWithText("Creators").performClick(); settle(5)
-        rule.onNodeWithText("Stats Club").assertDoesNotExist()
-        rule.onNodeWithText("Kabir Sethi").performClick()
-        assertEquals("person" to "kabir_sethi", opened.last())
+        picture("circle")
+        rule.onNodeWithText("Dev Menon subscribed to you").assertIsDisplayed()
+        rule.onNodeWithText("Gita Rao joined you through Greenfield School").assertExists()
+        rule.onNodeWithText("5 people joined you through Greenfield School").assertExists(); rule.onNodeWithText("This week").assertExists()
+        rule.onNodeWithText("Dev Menon subscribed to you").performClick(); assertEquals("person" to "dev_menon", opened.last())
+        rule.onNodeWithText("Also posts in #Code, #Exams, #Recipes").assertExists()
+        rule.onNodeWithText("Your communities").performScrollTo(); settle(5); picture("circle-end")
+        rule.onNodeWithText("Split the bill · code pin").assertExists(); rule.onNodeWithText("Creator").assertDoesNotExist()
+        rule.onNodeWithText("Kabir Sethi").performClick(); assertEquals("person" to "kabir_sethi", opened.last())
         rule.onNodeWithText("+ New").performClick()
         assertEquals("create" to "", opened.last())
     }
-    @Test fun subsDark() { You.place = 1; show(true) { CommunityHome(host) }; picture("subs-dark") }
+    @Test fun communityPageDark() { You.place = 1; show(true) { CommunityHome(host) }; picture("circle-dark") }
+    @Test fun communityPageWithNobodyNew() {
+        bare = true; You.place = 1; show { CommunityHome(host) }; picture("circle-bare")
+        rule.onNodeWithText("Nobody new this week.").assertExists(); rule.onNodeWithText("Subscribe to someone from their post on Home.").assertExists()
+    }
+
+    /** They may see my name: said once, before the first time. */
+    @Test fun subscribingSaysOnceThatTheySeeMyName() {
+        told(false); You.place = 1; show { CommunityHome(host) }
+        rule.onAllNodesWithText("Subscribe").onFirst().performClick(); settle(8)
+        rule.onNodeWithText("Subscribe to Rohan Das?").assertExists(); rule.onNodeWithText("They may see your name. We say this once.").assertExists()
+        assertTrue(calls.none { it.startsWith("PUT") })
+        rule.onNodeWithText("Cancel").performClick(); settle(8); assertTrue(calls.none { it.startsWith("PUT") })
+        rule.onAllNodesWithText("Subscribe").onFirst().performClick(); settle(8)
+        rule.onNode(androidx.compose.ui.test.hasText("Subscribe") and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick(); settle(10)
+        assertTrue(calls.any { it.startsWith("PUT /people/rohan_das/follow?post=r1") })
+        rule.onAllNodesWithText("Subscribe").onFirst().performClick(); settle(8) // the next one goes at once
+        assertTrue(calls.any { it.startsWith("PUT /people/gita_rao/follow") })
+    }
+    private fun told(yes: Boolean) = ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("folenzo_you", 0).edit().putBoolean("told subscribe ${Folenzo.uid}", yes).commit()
 
     @Test fun theOwnNameTypesTheUsernameAndGoesBack() {
         show { CommunityHome(host) }

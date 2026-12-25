@@ -710,7 +710,7 @@ def test_an_old_tech_pin_is_found_by_who_follows_technology(w):
     pids = [post(), post()]
     for pid in pids:
         assert api.put(f"/v1/admin/official/publications/{pid}/content", content=page, headers=boss.h()).status_code == 200
-        assert boss.post(f"/official/publications/{pid}/publish").json()["publication"]["hashtags"] == ["technology"]
+        assert boss.post(f"/official/publications/{pid}/publish").json()["publication"]["hashtags"] == ["technology", "code pin"]
     old, new = (w["be"].db.collection("publications").document(p) for p in pids)
     # As the first one was kept before today.
     from google.cloud import firestore as fs
@@ -722,8 +722,8 @@ def test_an_old_tech_pin_is_found_by_who_follows_technology(w):
     was = uses("technology")
     assert reindex.run()["renamed"] >= 1
     d = old.get().to_dict()
-    assert d["hashtags"] == ["technology", "code"] and "tech" not in d["keywords"]
-    assert new.get().to_dict()["hashtags"] == ["technology"]  # its maker left #code out
+    assert d["hashtags"] == ["technology", "code", "code pin"] and "tech" not in d["keywords"]
+    assert new.get().to_dict()["hashtags"] == ["technology", "code pin"]  # its maker left #code out
     assert uses("tech") == 0 and uses("technology") == was + 1
     reindex.run()
     assert uses("technology") == was + 1

@@ -67,6 +67,8 @@ internal object NewPost {
     private var out: Set<String> = emptySet()
     private var mine: List<String> = emptyList()
 
+    /** What the post is, which the server adds beside its hashtags: #CodePin when code runs in it. */
+    val kinds get() = if (items.any { runsCode(it.file.ending) }) listOf("code pin") else emptyList()
     val several get() = items.size > 1
     /** The one that opens first: code when there is any, unless the person tapped another. */
     val lead get() = main ?: items.firstOrNull { runsCode(it.file.ending) } ?: items.firstOrNull()
@@ -112,6 +114,7 @@ internal object NewPost {
 
     /** A hashtag the post starts with. */
     fun startWith(tag: String) {
+        if (tag in Hashtags.KINDS) return // it comes by itself
         own = listOf(tag) + (own - tag)
         if (step == PostStep.READY && tag !in tags && tags.size < Hashtags.MAX_ON_POST) tags = listOf(tag) + tags
     }
@@ -119,6 +122,7 @@ internal object NewPost {
     /** False when it can't be a hashtag. */
     fun addTag(raw: String): Boolean {
         val t = Hashtags.typed(raw) ?: return false
+        if (t in Hashtags.KINDS) return false
         if (t !in tags && tags.size < Hashtags.MAX_ON_POST) { tags = tags + t; own = own + t; out = out - t }
         return true
     }

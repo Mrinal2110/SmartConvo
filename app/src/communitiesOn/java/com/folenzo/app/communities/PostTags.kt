@@ -123,9 +123,12 @@ internal fun Modifier.tagRow(spot: TagMotion.Spot): Modifier = onPlaced { spot.r
 private val NAME = TextStyle(fontSize = 12.ds, lineHeight = 17.ds, fontWeight = FontWeight.Medium, textAlign = TextAlign.End)
 private val WIDEST = 112.dp
 
-/** One hashtag of a post at a time, out of its first three: they slide upwards in turn. With the phone's movement switched off, the first two stand one over the other. */
+/**
+ * One hashtag of a post at a time, out of its first three: they slide upwards in turn. With the phone's movement switched off, the first two stand one over the other.
+ * [onTap] null: they only say what the post is about, and a tap on one does nothing.
+ */
 @Composable
-internal fun PostTags(tags: List<String>, spot: TagMotion.Spot, away: Boolean, moves: HomeMoves, id: String, onTap: (String) -> Unit) {
+internal fun PostTags(tags: List<String>, spot: TagMotion.Spot, away: Boolean, moves: HomeMoves, id: String, onTap: ((String) -> Unit)?) {
     // While one hashtag is open they are all away, and come back with the other posts.
     val here by animateFloatAsState(if (away) 0f else 1f, tween(if (LocalReduceMotion.current) 0 else 150), label = "tags")
     if (away && here == 0f) return
@@ -136,25 +139,25 @@ internal fun PostTags(tags: List<String>, spot: TagMotion.Spot, away: Boolean, m
     Box(
         Modifier.onGloballyPositioned { c -> spot.row?.takeIf { it.isAttached }?.let { spot.middle = it.localPositionOf(c, Offset.Zero).y + c.size.height / 2f } }
             .graphicsLayer { alpha = here * spot.out; translationX = (1 - (spot.out / 0.78f).coerceAtMost(1f)) * 14.dp.toPx() }
-            .then(if (away) Modifier else Modifier.tagTouch(moves, shown, onTap)).padding(vertical = 14.dp),
+            .then(if (away) Modifier else Modifier.tagTouch(moves, shown, onTap ?: {})).padding(vertical = 14.dp),
         contentAlignment = Alignment.CenterEnd,
     ) {
         Column(horizontalAlignment = Alignment.End, verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
             if (still) shown.forEach { t ->
                 val name = Keywords.tag(t)
                 // Its own button for a screen reader, not a part of the post around it.
-                Pillow(name, { onTap(t) }) { Text(name, Modifier.clearAndSetSemantics {}, color = TextHi, style = NAME, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                Pillow(name, onTap?.let { tap -> { tap(t) } }) { Text(name, Modifier.clearAndSetSemantics {}, color = TextHi, style = NAME, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
-            else Pillow(Keywords.tag(shown[0]), { onTap(shown[0]) }) { Slider(turns, n) }
+            else Pillow(Keywords.tag(shown[0]), onTap?.let { tap -> { tap(shown[0]) } }) { Slider(turns, n) }
         }
     }
 }
 
-/** The soft field a post's hashtag stands on. */
+/** The soft field a post's hashtag stands on. Without a tap there is no field, only the name. */
 @Composable
-private fun Pillow(name: String, onTap: () -> Unit, content: @Composable () -> Unit) = Box(
-    Modifier.widthIn(max = WIDEST + 18.dp).height(23.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Card2).padding(horizontal = 9.dp)
-        .semantics(mergeDescendants = true) { contentDescription = "About $name"; role = Role.Button; onClick { onTap(); true } },
+private fun Pillow(name: String, onTap: (() -> Unit)?, content: @Composable () -> Unit) = Box(
+    Modifier.widthIn(max = WIDEST + 18.dp).height(23.dp).clip(androidx.compose.foundation.shape.CircleShape).then(if (onTap != null) Modifier.background(Card2).padding(horizontal = 9.dp) else Modifier)
+        .semantics(mergeDescendants = true) { if (onTap == null) contentDescription = name else { contentDescription = "About $name"; role = Role.Button; onClick { onTap(); true } } },
     contentAlignment = Alignment.Center,
 ) { content() }
 

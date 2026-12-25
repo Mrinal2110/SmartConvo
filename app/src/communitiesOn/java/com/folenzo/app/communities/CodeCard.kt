@@ -518,7 +518,7 @@ private fun RowIcon(icon: Int, label: String, ink: Color, on: Boolean = false, o
 /** Under the code on the full screen: who made it, the post's other files, Subscribe, and what can be done with the post. */
 @Composable
 internal fun CodeFoot(p: Publication, now: PostFile, about: Boolean, open: (String, String) -> Unit, onFile: (PostFile) -> Unit, more: @Composable () -> Unit = {}, actions: @Composable () -> Unit) {
-    val maker = remember(p.id) { MakerOf(p) }
+    val maker = remember(p.id) { MakerOf(p) }; val first = rememberSubscribeAsk()
     LaunchedEffect(maker) { maker.load() }
     val scope = rememberCoroutineScope()
     val line = Line
@@ -544,7 +544,7 @@ internal fun CodeFoot(p: Publication, now: PostFile, about: Boolean, open: (Stri
             }
             if (!maker.mine) maker.following?.let { on ->
                 Box(Modifier.height(38.dp).widthIn(min = 76.dp).faced(!on)
-                    .pressable(label = if (on) "Unsubscribe from ${p.byline}" else "Subscribe to ${p.byline}") { scope.launch { maker.toggle() } }.padding(horizontal = 15.dp), contentAlignment = Alignment.Center) {
+                    .pressable(label = if (on) "Unsubscribe from ${p.byline}" else "Subscribe to ${p.byline}") { if (on) scope.launch { maker.toggle() } else first(p.communityName, !p.personal) { scope.launch { maker.toggle() } } }.padding(horizontal = 15.dp), contentAlignment = Alignment.Center) {
                     Text(if (on) "Subscribed" else "Subscribe", fontSize = 13.ds, fontWeight = FontWeight.Medium, color = if (on) TextHi else OnPill)
                 }
             }

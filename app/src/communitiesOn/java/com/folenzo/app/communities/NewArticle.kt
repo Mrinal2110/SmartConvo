@@ -172,8 +172,8 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
                 val edge = RoundedCornerShape(14.dp)
                 ArticlePreview(a.title.trim(), mine.firstOrNull { it.id == a.community }?.name ?: HomeCache.username?.let { "@$it" } ?: host.vm.displayName, shown, picture, Modifier.padding(top = 10.dp).fillMaxWidth().height(400.dp).clip(edge).border(1.dp, Line, edge))
                 if (mine.isNotEmpty()) PostAs(host, mine, a.community) { if (!busy) a.community = it }
-                TagsSection(a.tags, LocalReduceMotion.current, "text", onCut = { a.tags -= it; a.own -= it; a.cut += it }) { raw ->
-                    val t = Hashtags.typed(raw)
+                TagsSection(a.tags, LocalReduceMotion.current, "text", listOf("article"), onCut = { a.tags -= it; a.own -= it; a.cut += it }) { raw ->
+                    val t = Hashtags.typed(raw)?.takeIf { it !in Hashtags.KINDS }
                     if (t != null && t !in a.tags && a.tags.size < Hashtags.MAX_ON_POST) { a.tags += t; a.own += t; a.cut -= t }
                     t != null
                 }

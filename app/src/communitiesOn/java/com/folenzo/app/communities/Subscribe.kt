@@ -1,15 +1,23 @@
 package com.folenzo.app.communities
 
 import android.Manifest
+import android.content.Context
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.folenzo.app.ui.AskPanel
 import com.folenzo.app.ui.UndoNote
 
 /*
- * Subscribing (Master, 24 Dec): it replaces following, and nobody sees a list of who subscribed to whom. The cloud's own
+ * Subscribing (Master, 24 Dec): it replaces following, and nobody sees a list of who subscribed to whom. The person subscribed
+ * to may see a new subscriber's name (Bru, 25 Dec), which is said once before the first time. The cloud's own
  * words for it are still "follow", which the apps already on phones use.
  */
 
@@ -48,7 +56,23 @@ internal suspend fun subscribeCommunity(c: Community, on: Boolean) {
 private fun done(id: String, name: String, on: Boolean) {
     subscribed[id] = on
     You.subsStale = true
-    UndoNote.show(if (on) "Subscribed. $name is in Subs" else "Unsubscribed from $name")
+    UndoNote.show(if (on) "Subscribed. $name is on your Community page" else "Unsubscribed from $name")
+}
+
+/**
+ * What a Subscribe button calls first: (name, whether it is a community, what to do then). The first time it says that they may see
+ * who subscribed, and goes on only after a yes; later it goes on at once.
+ */
+@Composable
+internal fun rememberSubscribeAsk(): (String, Boolean, () -> Unit) -> Unit {
+    val prefs = LocalContext.current.getSharedPreferences("folenzo_you", Context.MODE_PRIVATE)
+    var asking by remember { mutableStateOf<Triple<String, Boolean, () -> Unit>?>(null) }
+    asking?.let { (name, community, go) ->
+        AskPanel("Subscribe to $name?", "${if (community) "Its owner" else "They"} may see your name. We say this once.", "Subscribe", onClose = { asking = null }) {
+            prefs.edit().putBoolean("told subscribe ${Folenzo.uid}", true).apply(); asking = null; go()
+        }
+    }
+    return { name, community, go -> if (prefs.getBoolean("told subscribe ${Folenzo.uid}", false)) go() else asking = Triple(name, community, go) }
 }
 
 /** Asks once whether this phone may show notices; call it when somebody subscribes to a community or posts. */

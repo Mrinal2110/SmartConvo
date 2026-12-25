@@ -190,7 +190,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
             Label("Description", Modifier.padding(top = 20.dp, bottom = 8.dp))
             Words(post.description, { post.description = it.take(600) }, asks(post.lead?.file?.ending))
             if (post.askRights) Box(Modifier.padding(top = 14.dp)) { Promise(post.rights) { post.rights = it } }
-            if (post.step == PostStep.READY) TagsSection(post.tags, still, "files", post::cutTag, post::addTag)
+            if (post.step == PostStep.READY) TagsSection(post.tags, still, "files", post.kinds, post::cutTag, post::addTag)
             else Text("Nothing leaves your phone until you tap Post.", fontSize = 13.ds, lineHeight = 18.ds, color = Muted, modifier = Modifier.padding(top = 16.dp))
             Box(Modifier.height(18.dp))
         }
@@ -378,10 +378,10 @@ private fun Words(value: String, onChange: (String) -> Unit, hint: String) {
     )
 }
 
-/** The hashtags of a post, found in its [where] ("files" or "text"). [onAdd] says false for what can't be a hashtag. */
+/** The hashtags of a post, found in its [where] ("files" or "text"). [kinds]: what the post is, which stands on it by itself and can't be taken out. [onAdd] says false for what can't be a hashtag. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TagsSection(tags: List<String>, still: Boolean, where: String, onCut: (String) -> Unit, onAdd: (String) -> Boolean) {
+internal fun TagsSection(tags: List<String>, still: Boolean, where: String, kinds: List<String>, onCut: (String) -> Unit, onAdd: (String) -> Boolean) {
     val full = tags.size >= Hashtags.MAX_ON_POST
     var typed by rememberSaveable { mutableStateOf("") }
     Column(Modifier.padding(top = 22.dp)) {
@@ -393,16 +393,25 @@ internal fun TagsSection(tags: List<String>, still: Boolean, where: String, onCu
         }
         Rise(1, still) {
             Text(
-                if (full) "Take one out to add your own." else if (tags.isEmpty()) "Add at least one, so people can find it." else "Found in your $where. Take out any, or add your own.",
+                if (full) "Take one out to add your own." else if (tags.isEmpty()) "Add at least one topic, so people can find it." else "Found in your $where. Take out any, or add your own.",
                 fontSize = 12.ds, lineHeight = 17.ds, color = Muted, modifier = Modifier.padding(top = 2.dp, bottom = 11.dp),
             )
         }
+        kinds.forEach { k -> Rise(1, still) {
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(8.dp)).background(Card2).heightIn(min = 40.dp).padding(horizontal = 13.dp, vertical = 8.dp).semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(Keywords.tag(k), fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1)
+                Text("Added by ${com.folenzo.app.ui.Brand.name} on every ${if (k == "article") "article" else "code pin"}", fontSize = 12.ds, lineHeight = 17.ds, color = Muted, modifier = Modifier.weight(1f))
+            }
+        } }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             tags.forEachIndexed { i, t ->
                 androidx.compose.runtime.key(t) {
                     Rise(i + 2, still) {
                         Row(
-                            Modifier.height(44.dp).clip(RoundedCornerShape(8.dp)).background(Card2).pressable(label = "Take out ${Keywords.tag(t)}") { onCut(t) }.padding(start = 13.dp, end = 10.dp),
+                            Modifier.height(44.dp).faced(false).pressable(label = "Take out ${Keywords.tag(t)}") { onCut(t) }.padding(start = 13.dp, end = 10.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
                         ) {
                             Text(Keywords.tag(t), fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi, maxLines = 1)
@@ -433,7 +442,9 @@ private fun TagField(now: () -> String, onType: (String) -> Unit, onAdd: (String
     fun put() {
         // Read here, not when drawn: Done can come right after the last letter.
         if (now().isBlank()) return
-        if (onAdd(now())) onType("") else UndoNote.show("One to three words in English letters and numbers")
+        val kind = Hashtags.typed(now())?.takeIf { it in Hashtags.KINDS }
+        if (kind != null) { onType(""); UndoNote.show("${Keywords.tag(kind)} comes by itself on every $kind") }
+        else if (onAdd(now())) onType("") else UndoNote.show("One to three words in English letters and numbers")
     }
     BasicTextField(
         now(), { onType(it.replace("\n", "").take(24)) },

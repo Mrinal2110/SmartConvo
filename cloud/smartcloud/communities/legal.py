@@ -33,7 +33,7 @@ Other people in {name} never see your email.
 # What else we keep
 What you add to your profile, such as a photo or a few words about you. The people and communities you subscribe to, the files you bookmark, the posts you found useful, and your phone's address for notifications.
 Which posts were on your screen and which you opened. The person who posted sees how many, never who.
-The hashtags you pick are sent to find posts for you. They are not stored with your account.
+The hashtags you follow. They choose the posts on your Home, and they come back when you sign in on another phone. Other people don't see them.
 The people you block. They are not told.
 What you report, and what you ask us to remove. The person you reported is not told that it was you.
 If you report an answer in a chat, that question and answer are sent to us so we can check it. Nothing else from your chats is sent.
@@ -50,7 +50,7 @@ Some posted code needs public code libraries. Your phone fetches those from the 
 To run the app, show you posts for your hashtags, answer you, and keep people safe. We don't sell your details, we don't share them for advertising, and there are no ads.
 
 # Who sees it
-People in {name} see your name, username, photo, profile and posts. Someone you subscribe to can see that you do.
+People in {name} see your name, username, photo, profile and posts. Someone you subscribe to can see your name and that you subscribed. So can the owner of a community you subscribe to.
 A few people who run {name} can see your details when their work needs it. Opening a full email address is recorded.
 Google runs the sign-in, the servers, the notifications and the crash reports for us. Our servers are in the United States.
 We share details with the authorities when the law asks for it. When something harms a child, we report it to the National Center for Missing & Exploited Children.

@@ -27,7 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /*
- * The globe behind Subs (0.9.96): dots where there is land, a soft glow, small stars around it, and three beams that circle it.
+ * The globe behind the Community page (0.9.96): dots where there is land, a soft glow, small stars around it, and three beams that circle it.
  * It turns slowly, scrolling turns it faster, a tap calls the nearest beam and a double tap calls it fast.
  */
 
@@ -222,7 +222,7 @@ internal class Globe : Living() {
     }
 }
 
-/** The globe behind Subs. */
+/** The globe behind the Community page. */
 @Composable
 internal fun GlobeBehind(globe: Globe, scroll: ScrollState, hush: Hush, awake: () -> Boolean, modifier: Modifier = Modifier) {
     val ink = TextHi.toArgb(); val dark = Colors.p.dark

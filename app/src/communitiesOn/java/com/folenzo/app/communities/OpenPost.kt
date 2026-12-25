@@ -374,7 +374,7 @@ private fun OtherFiles(host: CommunitiesHost, p: Publication, files: List<PostFi
 /** Who posted it, with Follow; on my own post, that anyone can open it, and Delete. */
 @Composable
 private fun Maker(p: Publication, f: PostFile, modifier: Modifier, onComments: () -> Unit, open: (String, String) -> Unit) {
-    val maker = remember(p.id) { MakerOf(p) }
+    val maker = remember(p.id) { MakerOf(p) }; val first = rememberSubscribeAsk()
     LaunchedEffect(maker) { maker.load() }
     val scope = rememberCoroutineScope()
     Column(modifier.fillMaxWidth()) {
@@ -398,7 +398,7 @@ private fun Maker(p: Publication, f: PostFile, modifier: Modifier, onComments: (
                 }
                 maker.following?.let { on ->
                     Box(Modifier.padding(start = 10.dp).height(44.dp).widthIn(min = 76.dp).faced(!on)
-                        .pressable(label = if (on) "Unsubscribe from ${p.byline}" else "Subscribe to ${p.byline}") { scope.launch { maker.toggle() } }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                        .pressable(label = if (on) "Unsubscribe from ${p.byline}" else "Subscribe to ${p.byline}") { if (on) scope.launch { maker.toggle() } else first(p.communityName, !p.personal) { scope.launch { maker.toggle() } } }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                         Text(if (on) "Subscribed" else "Subscribe", fontSize = 13.ds, fontWeight = FontWeight.Medium, color = if (on) TextHi else OnPill)
                     }
                 }

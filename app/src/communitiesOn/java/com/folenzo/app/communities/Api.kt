@@ -41,6 +41,8 @@ data class HomeLook(
     val fileDots: Boolean = true,
     // 0.9.96: the icons in a code pin's description (Console "Post icons"), and how long the name on the own profile stays.
     val iconsOn: Boolean = true, val iconsEveryMs: Int = 1800, val iconsColors: String = "color",
+    /** A tap on a post's hashtag opens its card, which can show only its posts. Off (Bru, 25 Dec): a tap does nothing and nothing filters Home. */
+    val hashtagFilter: Boolean = true,
     val iconSet: String = POST_ICONS.take(24).joinToString(",") { it.key }, val nameHoldS: Int = 7,
 )
 
@@ -196,6 +198,8 @@ data class Profile(
     val useful: Int? = null, val postsLeft: Int? = null,
     /** When they joined. */
     val since: String? = null,
+    /** The hashtags kept with the account. Null from an older cloud. */
+    val homeTags: List<String>? = null,
 )
 
 data class Discussion(
@@ -220,10 +224,22 @@ data class HashtagScore(
     val useful: Int = 0, val comments: Int = 0, val bookmarks: Int = 0, val weeks: Map<String, Pair<Int, Int?>> = emptyMap(),
 )
 
-/** One row of Subs: a person or a community, and its newest post (null: none yet). */
+/** One row of "From who you follow": a person or a community, and its newest post (null: none yet). */
 data class Sub(val username: String?, val name: String, val community: Community?, val mine: Boolean, val last: Publication?) {
     val id: String get() = community?.id ?: username.orEmpty()
 }
+
+/** Who came: one person by name, or a number of them. [community]: they subscribed to it, and not to me. [on]: today, yesterday or week. */
+data class News(val on: String, val at: String?, val count: Int, val username: String?, val name: String?, val communityId: String?, val community: String?)
+
+/** Somebody who posts under the same hashtags as I do, and their newest post there. */
+data class Alike(val username: String, val name: String, val hashtags: List<String>, val post: Publication)
+
+/** The Community page's news and people. */
+data class MyCircle(val news: List<News>, val people: List<Alike>)
+
+/** Whether a community may have a name: free, taken, near (too close to a verified one's) or bad. [other]: a free one like it. */
+data class NameCheck(val state: String, val other: String?)
 
 /** [made] and [most]: how many communities this account made, and may make in all. */
 data class Subs(val items: List<Sub>, val made: Int, val most: Int)
@@ -255,6 +271,8 @@ data class Discover(
 data class Notice(
     val id: String, val title: String, val communityId: String, val kind: String, val read: Boolean,
     val publicationId: String? = null, val passage: String? = null, val count: Int = 1, val createdAt: String? = null,
+    /** Who it was, when it was one person: their @username and name. */
+    val who: Pair<String, String>? = null,
 )
 
 /** Activity's lines, and whether this person has an Activity at all (something happened, or they run a community). */
@@ -526,6 +544,7 @@ object Api {
             cornerDp = i("corner_dp", x.cornerDp, 0, 40),
             descLines = i("desc_lines", x.descLines, 0, 12), cardMinDp = i("card_min_dp", x.cardMinDp, 0, 600), focusBorder = b("focus_border", x.focusBorder),
             showSource = b("show_source", x.showSource), showDate = b("show_date", x.showDate), showVerified = b("show_verified", x.showVerified),
+            hashtagFilter = b("hashtag_filter", x.hashtagFilter),
             showPinned = b("show_pinned", x.showPinned), showTypeTag = b("show_type_tag", x.showTypeTag), showFileSize = b("show_file_size", x.showFileSize),
             showReason = b("show_reason", x.showReason),
             markKeywords = b("mark_keywords", x.markKeywords), showBookmark = b("show_bookmark", x.showBookmark),
@@ -649,8 +668,8 @@ object Api {
     /** The hashtags I made (up to five), in the order I made them, each with how many posts it has. */
     suspend fun myHashtags(): List<Pair<String, Int>> = hashtagRows(call("GET", "/me/hashtags"))
     suspend fun makeHashtag(tag: String): List<Pair<String, Int>> = hashtagRows(call("POST", "/me/hashtags", JSONObject().put("tag", tag)))
-    /** It goes, and my posts in it become private. */
-    suspend fun deleteHashtag(tag: String): List<Pair<String, Int>> = hashtagRows(call("DELETE", "/me/hashtags/${enc(tag)}"))
+    /** The hashtags I follow, kept with my account so they come back on a new phone. Nobody else sees them. */
+    suspend fun keepHomeTags(tags: List<String>) { call("PUT", "/me/home-hashtags", JSONObject().put("hashtags", JSONArray(tags))) }
     private fun hashtagRows(o: JSONObject): List<Pair<String, Int>> = o.optJSONArray("items").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getJSONObject(it).let { r -> r.getString("tag") to r.optInt("posts") } } }
 
     suspend fun publishText(
@@ -709,6 +728,19 @@ object Api {
         }, o.optInt("made"), o.optInt("communities_total"))
     }
 
+    suspend fun myCircle(): MyCircle {
+        val o = call("GET", "/me/circle?tz=${java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000}")
+        return MyCircle(
+            o.optJSONArray("news").map { n ->
+                val p = n.optJSONObject("person"); val c = n.optJSONObject("community")
+                News(n.optString("when"), n.str("at"), n.optInt("count", 1), p?.str("username"), p?.str("name"), c?.str("id"), c?.str("name"))
+            },
+            o.optJSONArray("people").map { x -> Alike(x.getString("username"), x.optString("name"), x.optJSONArray("hashtags").let { a -> (0 until (a?.length() ?: 0)).map(a!!::getString) }, publication(x.getJSONObject("post"))) },
+        )
+    }
+
+    suspend fun communityName(name: String): NameCheck = call("GET", "/community-names?name=${enc(name)}").let { NameCheck(it.optString("state"), it.str("try")) }
+
     suspend fun followPerson(username: String, post: String? = null, hashtag: String? = null) = person(call("PUT", "/people/${enc(username)}/follow${came(post, hashtag)}"))
     suspend fun unfollowPerson(username: String) = person(call("DELETE", "/people/${enc(username)}/follow"))
     suspend fun searchPeople(q: String) = call("GET", "/people?q=${enc(q)}").optJSONArray("people").map(::person)
@@ -718,7 +750,8 @@ object Api {
         return Profile(o.str("name"), o.str("username"), o.str("bio").orEmpty(), o.str("keep_files"), o.optBoolean("setup_done"),
             o.optInt("followers"), o.optInt("following"), o.optJSONArray("communities").map { community(it).copy(role = "owner") },
             o.optInt("followers_people"), o.optInt("following_people"), o.str("place").orEmpty(),
-            if (o.has("useful")) o.optInt("useful") else null, if (o.has("posts_left")) o.optInt("posts_left") else null, o.str("since"))
+            if (o.has("useful")) o.optInt("useful") else null, if (o.has("posts_left")) o.optInt("posts_left") else null, o.str("since"),
+            o.optJSONArray("home_hashtags")?.let { a -> (0 until a.length()).map(a::getString) })
     }
 
     /** Someone's photo ([username] null: mine); null when there is none, or it can't be reached now. */
@@ -745,8 +778,7 @@ object Api {
 
     /**
      * Every published post that mentions one of [keywords] (title, description or the document's own words),
-     * newest first, with the keywords each one matched; with no keywords, every post. The keywords are sent for this search only; the server
-     * doesn't keep them.
+     * newest first, with the keywords each one matched; with no keywords, every post. What a person follows is kept apart ([keepHomeTags]).
      */
     suspend fun posts(keywords: Collection<String>, before: String? = null, limit: Int? = null): PostsPage {
         val q = listOfNotNull(if (keywords.isEmpty()) null else "keywords=${enc(keywords.take(30).joinToString(","))}", before?.let { "before=${enc(it)}" }, limit?.let { "limit=${it.coerceIn(1, 60)}" })
@@ -782,7 +814,7 @@ object Api {
         return tags.keys().asSequence().associateWith { t ->
             val o = tags.getJSONObject(t)
             val week = o.optJSONArray("week")?.let { a -> (0 until a.length()).map(a::optInt) }.orEmpty()
-            TagNumbers(o.optInt("posts"), if (week.size == 7) week else List(7) { 0 }, o.optInt("people"), o.optInt("reach"))
+            TagNumbers(o.optInt("posts"), if (week.size == 7) week else List(7) { 0 }, o.optInt("people"), o.optInt("reach"), if (o.has("before")) o.optInt("before") else null)
         }
     }
 
@@ -976,7 +1008,8 @@ object Api {
         val o = call("GET", "/me/inbox?every=true")
         val items = o.optJSONArray("items").map {
             Notice(it.getString("id"), it.str("title").orEmpty(), it.getString("community_id"), it.getString("kind"), it.optBoolean("read"),
-                it.str("publication_id"), it.str("passage"), it.optInt("count", 1), it.str("created_at"))
+                it.str("publication_id"), it.str("passage"), it.optInt("count", 1), it.str("created_at"),
+                it.optJSONObject("who")?.let { w -> w.getString("username") to w.optString("name") })
         }.filter { it.kind !in OLD_LINES }
         return Inbox(items, o.optBoolean("show", true)) // an older cloud doesn't say: shown, as before
     }

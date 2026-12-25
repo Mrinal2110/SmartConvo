@@ -1263,7 +1263,7 @@ def tell_staff(db, item_id: str) -> None:
 
 def tally(db, uids: list[str], item_id: str, kind: str, who: str, community_id: str, title: str, **more) -> None:
     """One quiet line in Activity that counts people until it is read ("5 people found Tides useful"); no push. Each person
-    counts once, so tapping on and off adds nothing. Who they are is kept only to count them and is never sent out."""
+    counts once, so tapping on and off adds nothing. Who they are is kept to count them; only a single new subscriber is named."""
     fs = _fs()
     for uid in uids:
         if uid == who:
@@ -1519,7 +1519,16 @@ def inbox(every: bool = False, c: Caller = Depends(caller)) -> dict:
     q = (db.collection("users").document(c.uid).collection("inbox")
          .order_by("created_at", direction=_fs().Query.DESCENDING).limit(100))
     items = [{"id": s.id, **{k: (_iso(v) if isinstance(v, datetime) else v) for k, v in s.to_dict().items() if k != "by"}}
-             for s in q.stream() if every or s.to_dict().get("kind") in OLD_ALERTS]
+             for s in (rows := [s for s in q.stream() if every or s.to_dict().get("kind") in OLD_ALERTS])]
+    # One new subscriber is named (Bru, 25 Dec); more than one stays a number.
+    alone = {s.id: d["by"][-1] for s in rows if (d := s.to_dict()).get("kind") == "new_follower" and d.get("count", 1) == 1 and d.get("by")}
+    if alone:
+        away = blocks.hidden(db, c.uid)
+        who = {s.id: s.to_dict() or {} for s in db.get_all([db.collection("users").document(u) for u in {*alone.values()} - away])}
+        for i in items:
+            u = who.get(alone.get(i["id"], ""), {})
+            if u.get("username"):
+                i["who"] = {"username": u["username"], "name": shown_name(u)}
     from .pages import _run_by
     return {"items": items, "show": bool(items) or bool(_run_by(db, c.uid))}
 

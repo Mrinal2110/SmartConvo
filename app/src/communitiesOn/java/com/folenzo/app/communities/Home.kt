@@ -93,7 +93,7 @@ import com.folenzo.app.ui.pressable
 private val PAGE_END = 18.dp
 
 /**
- * Community (Master, 24 Dec): You, and Subs. Its place in the bar at the bottom changes between them (Bru, 25 Dec); a
+ * Community (Master, 24 Dec): You, and the Community page. Its place in the bar at the bottom changes between them (Bru, 25 Dec); a
  * swipe sideways belongs to that bar. Discover (new files, communities and people to look through) isn't shown
  * any more: people are found through posts on Home and with search. The cloud still answers /discover for older apps.
  */
@@ -141,13 +141,13 @@ internal fun CommunityHome(host: CommunitiesHost) {
                 AnimatedContent(
                     place, Modifier.fillMaxSize(), label = "place",
                     transitionSpec = {
-                        val way = if (targetState > initialState) 1 else -1 // Subs stands below You
+                        val way = if (targetState > initialState) 1 else -1 // the Community page stands below You
                         if (reduce) fadeIn(snap()) togetherWith fadeOut(snap())
                         else (slideInVertically(tween(220)) { step * way } + fadeIn(tween(160))) togetherWith (slideOutVertically(tween(220)) { -step * way } + fadeOut(tween(160)))
                     },
                 ) { at ->
                     CompositionLocalProvider(LocalHush provides if (at == 0) overYou else overSubs) {
-                        if (at == 0) YouPage(host, fade, PAGE_END, refresh, busy) { awake(0) } else SubsPage(host, subs, PAGE_END, refresh, busy)
+                        if (at == 0) YouPage(host, fade, PAGE_END, refresh, busy) { awake(0) } else CirclePage(host, subs, PAGE_END, refresh, busy)
                     }
                 }
             }
@@ -228,7 +228,7 @@ internal fun CommunitySearchResults(host: CommunitiesHost, query: String, withPe
     var people by remember { mutableStateOf<List<Person>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val ask = rememberNoticeAsk()
+    val ask = rememberNoticeAsk(); val first = rememberSubscribeAsk()
     LaunchedEffect(Unit) { if (withPeople) loadHashtags() }
     LaunchedEffect(query) {
         error = null
@@ -253,15 +253,18 @@ internal fun CommunitySearchResults(host: CommunitiesHost, query: String, withPe
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.weight(1f)) { CommunityRow(c) { Seen.keep(c); host.open("community", c.id) } }
                 if (!c.isAdmin) SmallButton(if (on) "Subscribed" else "Subscribe", primary = !on) {
-                    if (!on) ask()
-                    scope.work({}, { error = it }) { subscribeCommunity(c, !on) }
+                    if (on) scope.work({}, { error = it }) { subscribeCommunity(c, false) }
+                    else first(c.name, true) { ask(); scope.work({}, { error = it }) { subscribeCommunity(c, true) } }
                 }
             }
         }
         if (people.isNotEmpty()) com.folenzo.app.ui.Overline("People")
         people.forEach { x ->
             val on = subscribed[x.username] ?: x.youFollow
-            PersonRow(x, if (x.me) null else if (on) "Subscribed" else "Subscribe", primary = !on, onOpen = { host.open("person", x.username) }) { scope.work({}, { error = it }) { subscribePerson(x.username, x.name, !on) } }
+            PersonRow(x, if (x.me) null else if (on) "Subscribed" else "Subscribe", primary = !on, onOpen = { host.open("person", x.username) }) {
+                fun go() { scope.work({}, { error = it }) { subscribePerson(x.username, x.name, !on) } }
+                if (on) go() else first(x.name, false, ::go)
+            }
         }
         if (tags.isNotEmpty()) {
             com.folenzo.app.ui.Overline("Hashtags")
@@ -270,10 +273,10 @@ internal fun CommunitySearchResults(host: CommunitiesHost, query: String, withPe
                 val tag = com.folenzo.app.ui.Keywords.tag(t)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     // Its posts, on Home.
-                    Text(tag, fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.weight(1f).pressable(label = "See posts with $tag") {
+                    Text(tag, fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.weight(1f).then(if (HomeCache.look?.hashtagFilter == false) Modifier else Modifier.pressable(label = "See posts with $tag") {
                         com.folenzo.app.ui.DockFilter.tag = t; host.vm.pendingPlace = com.folenzo.app.ui.TAB_HOME
-                    }.padding(vertical = 14.dp))
-                    SmallButton(if (on) "Added" else "Add", primary = !on) { host.vm.updateKeywords(if (on) host.vm.keywords - t else (host.vm.keywords + t).distinct()) }
+                    }).padding(vertical = 14.dp))
+                    SmallButton(if (on) "Added" else "Add", primary = !on) { follow(host.vm, t, !on) }
                 }
             }
         }

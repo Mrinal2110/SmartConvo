@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -54,7 +54,7 @@ private class Slide(val title: String, val body: String, val icon: Int)
 private val SLIDES get() = listOf(
     Slide("All your files, easy to read", "PDFs, Word, sheets, slides and books open in one place. Read them, or listen while ${Brand.name} reads them aloud.", com.folenzo.app.R.drawable.nk_read),
     Slide("Your files stay on this phone", "My Space is yours alone. ${Brand.name} reads your files on the phone, with no internet needed. Nothing leaves the phone unless you choose to share it.", com.folenzo.app.R.drawable.nk_stack),
-    Slide("Pick what you care about", "Choose the hashtags you like. Posts that carry them come to your Home. Your hashtags stay on this phone.", com.folenzo.app.R.drawable.nk_tag),
+    Slide("Pick what you care about", "Choose the hashtags you like. Posts that carry them come to your Home. They are kept with your account, and only you see them.", com.folenzo.app.R.drawable.nk_hash),
 )
 
 /** One welcome slide: round icon, title, body. */
@@ -105,10 +105,12 @@ private fun Dots(pages: Int, now: Int, onOpen: (Int) -> Unit) = Row(Modifier.fil
 
 /** How many hashtags of a category show before "Show more", and with each tap on it. */
 private const val STEP = 16
+private const val WAITING = "No posts yet"
 
 /**
  * "What do you want to see?": every hashtag somebody posted with, the busiest first, and then one page for each category.
- * However many there are, that many show, and one pick is enough. With no posts at all there is nothing to pick.
+ * However many there are, that many show, and Home opens at [Keywords.LEAST] picks. When fewer than that have posts, folenzo's
+ * own list fills the page. With no posts at all there is nothing to pick.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -118,6 +120,7 @@ internal fun FirstHashtags(picked: List<String>, onChange: (List<String>) -> Uni
     val busy = Keywords.posts
     var asked by remember { mutableStateOf(Keywords.cloud != null) }
     LaunchedEffect(Unit) { Keywords.load?.invoke(); asked = true }
+    val waiting = remember(topics) { Keywords.waiting }
     val pages = remember(topics, busy) {
         val every = Keywords.busiest(topics.flatMap { it.second }.distinct())
         // A few fit on one page; the categories come once there are more to look through.
@@ -129,7 +132,7 @@ internal fun FirstHashtags(picked: List<String>, onChange: (List<String>) -> Uni
     val want = find.trim().lowercase().removePrefix("#").replace(" ", "")
     val cloud = foundHashtags(find)
     val none = topics.isEmpty() // nobody has posted, or no connection: Home shows whatever comes
-    val ready = asked && (none || picked.isNotEmpty())
+    val ready = asked && (none || picked.size >= Keywords.LEAST)
 
     @Composable
     fun Chips(list: List<String>, tail: (@Composable () -> Unit)? = null) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -147,9 +150,10 @@ internal fun FirstHashtags(picked: List<String>, onChange: (List<String>) -> Uni
 
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Text("What do you want to see?", style = Type.title.copy(fontSize = 22.ds, lineHeight = 27.ds), color = TextHi, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 40.dp))
+        Text("Pick at least ${Keywords.LEAST}. Your Home shows posts with these.", fontSize = 14.ds, lineHeight = 20.ds, color = Muted, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp))
         KitField(find, { find = it.take(40) }, "Find a hashtag", Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
         if (want.isNotEmpty()) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
-            val found = (topics.flatMap { it.second } + cloud).distinct().filter { it.replace(" ", "").contains(want) }.sortedByDescending { it.replace(" ", "").startsWith(want) }.take(24)
+            val found = (topics.flatMap { it.second } + waiting + cloud).distinct().filter { it.replace(" ", "").contains(want) }.sortedByDescending { it.replace(" ", "").startsWith(want) }.take(24)
             if (found.isEmpty()) Text("No posts with a hashtag like that yet.", fontSize = 14.ds, color = Muted) else Chips(found)
         } else if (none) Column(Modifier.weight(1f).padding(horizontal = 20.dp, vertical = 8.dp)) {
             Text(if (!asked) "Getting the hashtags" else if (Keywords.cloud == null) "The hashtags need a connection. You can pick them later with # at the top of Home." else "There are no posts yet, so there is nothing to pick. Hashtags show here as soon as somebody posts.", fontSize = 14.ds, lineHeight = 21.ds, color = Muted)
@@ -165,13 +169,18 @@ internal fun FirstHashtags(picked: List<String>, onChange: (List<String>) -> Uni
                     Chips(list.take(show), tail = if (list.size <= show) null else ({
                         Box(Modifier.height(44.dp).pressable(label = "Show more") { more[name] = show + STEP }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) { Text("Show more", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi) }
                     }))
+                    if (i == 0 && waiting.isNotEmpty()) {
+                        Text(WAITING, fontSize = 15.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(top = 22.dp))
+                        Text("Their posts come to your Home as soon as somebody shares one.", fontSize = 13.ds, lineHeight = 18.ds, color = Muted, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+                        Chips(waiting)
+                    }
                 }
             }
             if (pages.size > 1) Dots(pages.size, pager.currentPage) { scope.launch { pager.animateScrollToPage(it) } }
         }
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (none) "" else "${picked.size} picked", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.width(92.dp).semantics { liveRegion = LiveRegionMode.Polite })
-            PillButton(if (ready || none) "Open Home" else "Pick at least one", modifier = Modifier.weight(1f), visual = 44.dp, enabled = ready, onClick = onDone)
+            Text(if (none) "" else if (picked.size < Keywords.LEAST) "${picked.size} of ${Keywords.LEAST}" else "${picked.size} picked", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.widthIn(min = 80.dp).padding(end = 12.dp).semantics { liveRegion = LiveRegionMode.Polite })
+            PillButton(if (none || picked.size >= Keywords.LEAST) "Open Home" else if (picked.isEmpty()) "Pick at least ${Keywords.LEAST}" else "Pick ${Keywords.LEAST - picked.size} more", modifier = Modifier.weight(1f), visual = 44.dp, enabled = ready, onClick = onDone)
         }
     }
 }

@@ -154,6 +154,16 @@ internal fun YouPage(host: CommunitiesHost, fade: Fade, end: Dp, refresh: Int = 
             }
         }
         ConfirmEmailBanner()
+        // What was started and not posted. It is only here, on the phone.
+        val article = NewArticle.title.isNotBlank() || NewArticle.body.text.isNotBlank()
+        val open = (if (NewPost.items.isNotEmpty()) 1 else 0) + (if (article) 1 else 0)
+        if (open > 0 && me != null) Row(
+            Modifier.fillMaxWidth().padding(bottom = 12.dp).frosted().pressable(label = "Finish it") { PlanGate.gated { if (NewPost.items.isNotEmpty()) host.open("publish", "${NewPost.community.orEmpty()}|you") else host.open("article", NewArticle.community.orEmpty()) } }
+                .semantics(mergeDescendants = true) { role = Role.Button }.heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("$open unfinished ${if (open == 1) "post" else "posts"}, only on this phone", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.weight(1f))
+            Text("Finish", fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(start = 10.dp))
+        }
         Status(error, true)
         if (error != null) com.folenzo.app.ui.QuietButton("Try again") { again++ }
         when {
