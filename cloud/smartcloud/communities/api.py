@@ -1347,7 +1347,9 @@ def withdraw(pid: str, c: Caller = Depends(full_account)) -> dict:
     if not _is_admin(d, c.uid):
         raise HTTPException(404, "publication not found")
     was_ready = p["status"] == "ready"
-    db.collection("publications").document(pid).update({"status": "withdrawn", "withdrawn_at": _now()})
+    # withdrawn_at starts the 24 hours in which a bookmarked app still works (social._leaving). A post staff took down, or one
+    # that waits for them, gets none, also when its maker deletes it afterwards.
+    db.collection("publications").document(pid).update({"status": "withdrawn", **({"withdrawn_at": _now()} if was_ready else {})})
     if was_ready:
         db.collection("communities").document(p["community_id"]).update({"publications": _fs().Increment(-1)})
         from . import tagstore

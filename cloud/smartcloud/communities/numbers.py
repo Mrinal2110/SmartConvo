@@ -277,6 +277,8 @@ def my_posts_numbers(hashtag: str = Query(default="", max_length=60), c: Caller 
     for i, p in posts:
         came = p.get("subscribed", 0) if tag is None else (p.get("subscribed_by") or {}).get(tag, 0)
         items.append({**publication_out(i, p), "numbers": {
-            **_totals(p, came), "days": [max(0, ((p.get("days") or {}).get(d) or {}).get("seen", 0)) for d in days]}})
+            # used: people who opened it from My Space in the last seven days (social.view).
+            **_totals(p, came), "used": max(0, sum(((p.get("days") or {}).get(d) or {}).get("used", 0) for d in days[-WEEK:])),
+            "days": [max(0, ((p.get("days") or {}).get(d) or {}).get("seen", 0)) for d in days]}})
     return {"tag": tag, **{k: sum(x["numbers"][k] for x in items) for k in (*KEPT, "subscribers")},
             "updated_at": _updated([p for _, p in posts]), "items": items}

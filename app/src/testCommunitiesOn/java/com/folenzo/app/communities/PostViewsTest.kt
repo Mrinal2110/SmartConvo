@@ -62,7 +62,7 @@ class PostViewsTest {
                 path == "/app/look" -> JSONObject().put("home", JSONObject())
                 path.startsWith("/posts") -> JSONObject().put("items", JSONArray((0 until 4).map(::post)))
                 path.startsWith("/me/numbers/posts") -> JSONObject().put("tag", "code").put("seen", 9).put("opened", 3).put("subscribers", 1).put("updated_at", "2026-12-24T18:00:00+00:00")
-                    .put("items", JSONArray().put(post(1).put("numbers", JSONObject().put("seen", 9).put("opened", 3).put("useful", 2).put("subscribers", 1).put("comments", 4).put("bookmarks", 5).put("days", JSONArray(List(14) { it })))))
+                    .put("items", JSONArray().put(post(1).put("numbers", JSONObject().put("seen", 9).put("opened", 3).put("useful", 2).put("subscribers", 1).put("comments", 4).put("bookmarks", 5).put("used", 6).put("days", JSONArray(List(14) { it })))))
                 path == "/me/numbers" -> JSONObject().put("subscribers", 84).put("week", 9).put("other", 12).put("other_week", 1).put("updated_at", JSONObject.NULL)
                     .put("hashtags", JSONArray().put(JSONObject().put("tag", "study notes").put("posts", 3).put("seen", 900).put("opened", 120).put("subscribers", 48).put("week", 6).put("useful", 7).put("comments", 8).put("bookmarks", 10)
                         .put("weeks", JSONObject().put("seen", JSONArray(listOf(30, 0))).put("opened", JSONArray().put(4).put(JSONObject.NULL)))))
@@ -184,7 +184,7 @@ class PostViewsTest {
         assertEquals(30 to 0, h.weeks["seen"]); assertEquals(4 to null, h.weeks["opened"]); assertNull(h.weeks["useful"])
         val p = runBlocking { Api.myPostNumbers("study notes") }
         assertTrue(paths.last().startsWith("GET /me/numbers/posts?hashtag=study"))
-        assertEquals("h1", p.items.single().first.id); assertEquals(PostNumbers(9, 3, 2, 1, 4, 5, List(14) { it }), p.items.single().second)
+        assertEquals("h1", p.items.single().first.id); assertEquals(PostNumbers(9, 3, 2, 1, 4, 5, List(14) { it }, used = 6), p.items.single().second)
     }
 
     @Test fun subscribingSaysWhatBroughtThem() {

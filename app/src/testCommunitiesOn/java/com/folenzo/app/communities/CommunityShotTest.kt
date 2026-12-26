@@ -123,6 +123,7 @@ class CommunityShotTest {
             .put("title", "Application form").put("passage", "b2").put("text", "Which page has the last date?").put("name", "Kabir Rao").put("created_at", "2026-12-21T05:00:00+00:00").put("answer", JSONObject.NULL)))
         path.startsWith("/me/saves") -> JSONObject().put("items", JSONArray().put(pub("p1", "The Little Prince", "book").put("saved_at", "2026-12-20T05:00:00+00:00"))
             .put(threeFiles().put("saved_files", JSONArray().put(1)).put("saved_at", "2026-12-19T05:00:00+00:00")))
+            .put("leaving", JSONArray().put(removed("Health tracker", null)).put(removed("Tip counter", "p1")))
         path.startsWith("/me/people") -> JSONObject().put("followers", JSONArray().put(person("greenreader", "Gita Rao", 210, true)))
             .put("following", JSONArray().put(person("greenreader", "Gita Rao", 210, true)).put(person("meera", "Meera S", 88, true))).put("friends", JSONArray().put(person("greenreader", "Gita Rao", 210, true)))
         path.startsWith("/people/") -> person("greenreader", "Gita Rao", 210, true).put("communities", JSONArray().put(comm("c5", "Stats Club", "society", 520, following = true)))
@@ -178,6 +179,9 @@ class CommunityShotTest {
     }
 
     @After fun tearDown() { Saves.use(null); com.folenzo.app.ui.UndoNote.clear(); Api.fake = null }
+
+    private fun removed(name: String, new: String?) = JSONObject().put("id", name).put("file", 0).put("name", name).put("kind", "file").put("mime", "text/html").put("personal", true).put("community_handle", "meera")
+        .put("saved_at", "2026-12-20T05:00:00+00:00").put("until", java.time.OffsetDateTime.now().plusHours(5).toString()).put("new_id", new ?: JSONObject.NULL)
 
     private fun shot(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
         rule.setContent { FolenzoTheme(dark) { androidx.compose.material3.Surface(color = Bg) { content() } } }
@@ -341,6 +345,12 @@ class CommunityShotTest {
     @Test fun f04SavedFile() = shot("f04-saved-file", dark = false) { SpaceFilePage(host, "p1|0") }
     @Test fun f05MySpace() { Saves.use("a"); shot("f05-my-space", dark = false) { com.folenzo.app.ui.SpaceScreen(vm) {} }; tap("Bookmarks"); rule.onNodeWithText("The Little Prince").assertExists() }
     @Test fun f05MySpaceDark() { Saves.use("a"); shot("f05-my-space-dark", dark = true) { com.folenzo.app.ui.SpaceScreen(vm) {} } }
+    @Test fun f06RemovedApps() {
+        Saves.use("a"); com.folenzo.app.ui.SpaceTab.now = 2
+        shot("f06-removed-apps") { com.folenzo.app.ui.SpaceScreen(vm) {} }
+        rule.onNodeWithText("Deleted by", substring = true).assertExists(); rule.onNodeWithText("Changed by", substring = true).assertExists()
+        com.folenzo.app.ui.SpaceTab.now = 0
+    }
     @Test fun r21Saved() { Saves.use("a"); shot("r21-saved", dark = false) { SavedPage(host) } }
     @Test fun r22Inbox() = shot("r22-inbox", dark = false) { ActivityPage(host) }
     @Test fun r23Activity() = shot("r23-activity", dark = false) { ActivityPage(host) }

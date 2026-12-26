@@ -292,9 +292,9 @@ object CommunitiesEntry {
         val fresh = remember(uid) { !signed || !Folenzo.setupDone.value }
         androidx.compose.runtime.LaunchedEffect(uid) {
             vm.useAccount(uid)
+            AppData.use(uid) // first: the list below may find an app whose last day is over
             Saves.use(uid)
             SpaceFiles.use(uid)
-            AppData.use(uid)
             Posted.use(uid)
             NewPost.use(uid)
             NewArticle.use(uid)

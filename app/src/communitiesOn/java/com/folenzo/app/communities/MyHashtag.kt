@@ -142,6 +142,7 @@ private fun OnePost(p: Publication, n: PostNumbers, seen: Boolean, open: Boolean
                         withStyle(strong) { append(number(n.comments.toLong())) }; append(if (n.comments == 1) " comment, " else " comments, ")
                         withStyle(strong) { append(number(n.bookmarks.toLong())) }; append(if (n.bookmarks == 1) " bookmark" else " bookmarks")
                     },
+                    if (isCodePin(p)) buildAnnotatedString { withStyle(strong) { append(number(n.used.toLong())) }; append(" used it from My Space in the last 7 days") } else null,
                 ).forEach { Text(it, fontSize = 14.ds, lineHeight = 22.ds, color = TextHi) }
             }
             WideButton("Open the post", quiet = true, high = 44.dp, onClick = onOpen)

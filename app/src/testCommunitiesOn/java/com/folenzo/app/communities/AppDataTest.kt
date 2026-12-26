@@ -40,7 +40,7 @@ class AppDataTest {
         @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class) return a.getCompleted()
     }
     private fun open(id: String) = wait { AppData.open(id) }!!
-    private fun signIn(uid: String?) { Saves.use(uid); SpaceFiles.use(uid); AppData.use(uid); settle() }
+    private fun signIn(uid: String?) { AppData.use(uid); Saves.use(uid); SpaceFiles.use(uid); settle() }
     private fun bookmark(id: String) { val p = post(id); if (!Saves.has(id, 0)) Saves.toggle(p, p.files[0]); settle() }
     private fun files() = folder.walkTopDown().filter { it.isFile }.toList()
 
@@ -134,6 +134,53 @@ class AppDataTest {
         Api.fake = { _, path, _ -> if (path == "/me/saves") JSONObject().put("items", JSONArray()) else JSONObject() }
         Saves.refresh(); settle(); Saves.refresh(); settle()
         assertTrue("the phone was online and the app is gone", files().isEmpty())
+    }
+
+    /** The cloud's answer: "p" was removed by its maker and works for [hours] more, or it isn't there at all. */
+    private fun cloudSays(hours: Long?, newId: String? = null) {
+        val gone = JSONArray()
+        if (hours != null) gone.put(JSONObject().put("id", "p").put("file", 0).put("name", "p").put("kind", "file").put("mime", "text/html").put("community_name", "Club")
+            .put("saved_at", "2026-12-20T05:00:00+00:00").put("until", java.time.OffsetDateTime.now().plusHours(hours).toString()).put("new_id", newId ?: JSONObject.NULL))
+        Api.fake = { m, path, _ -> if (path == "/me/saves") JSONObject().put("items", JSONArray()).put("leaving", gone) else if (m == "PUT") JSONObject() else throw ApiError(404, "publication not found") }
+        settle()
+    }
+    private fun added() { bookmark("p"); open("p|0").keep("rent 900"); AppData.keepCode("p|0", "<p>app".toByteArray()); settle() }
+
+    @Test fun anAppItsMakerRemovedWorksUntilItsDayIsOver() {
+        added()
+        cloudSays(5, newId = "q"); Saves.refresh(); settle(); Saves.refresh(); settle()
+        assertEquals("<p>app", wait { lastDay("p|0") }!!.decodeToString())
+        assertEquals("and it still remembers", "rent 900", open("p|0").start)
+        val row = CommunitiesEntry.savedFiles().single()
+        assertEquals("q", row.newId); assertTrue(row.pin && row.leavesAtMillis!! > System.currentTimeMillis())
+        signIn(null); signIn("a")
+        assertEquals("also after a restart", "q", CommunitiesEntry.savedFiles().single().newId)
+        Api.fake = { _, _, _ -> throw java.io.IOException("no signal") }
+        val over = Saves.rows.single().copy(until = System.currentTimeMillis() - 1)
+        app.getSharedPreferences("folenzo_saves", 0).edit().putString("a", JSONObject().put("rows", JSONArray().put(JSONObject().put("p", over.pid).put("f", 0).put("n", "p").put("t", "html")
+            .put("c", "Club").put("a", 1L).put("u", over.until))).put("waiting", JSONObject()).toString()).commit()
+        signIn(null); signIn("a")
+        assertTrue(Saves.rows.isEmpty()); assertNull("the day is over, with no internet too", wait { AppData.code("p|0") })
+    }
+
+    @Test fun anAppThatFolenzoTookDownStopsAtOnce() {
+        added(); cloudSays(5); Saves.refresh(); settle(); Saves.refresh(); settle()
+        assertEquals("<p>app", wait { lastDay("p|0") }!!.decodeToString())
+        cloudSays(null)
+        assertNull(wait { lastDay("p|0") }); settle()
+        assertNull(wait { AppData.code("p|0") })
+    }
+
+    @Test fun aBookmarkedAppIsOnThePhoneBeforeItWasEverOpened() {
+        val page = "<p>app".toByteArray()
+        Api.fake = { _, path, _ -> if ("download" in path) JSONObject().put("kind", "file").put("url", "u").put("sha256", Api.sha256(page)) else if (path == "/me/saves") throw java.io.IOException() else JSONObject() }
+        Api.fakeBytes = { page }
+        FileBytes.clear()
+        val p = Seen.keep(Api.postsOf(JSONObject().put("items", JSONArray().put(JSONObject().put("id", "k").put("community_id", "c").put("community_name", "Club").put("title", "k").put("kind", "file").put("sha256", Api.sha256(page))
+            .put("files", JSONArray().put(JSONObject().put("index", 0).put("name", "k").put("mime", "text/html").put("size", 6))))).toString()).items.first().first)
+        Saves.toggle(p, p.files[0]); settle(); settle()
+        assertEquals("<p>app", wait { AppData.code("k|0") }!!.decodeToString())
+        Api.fakeBytes = null; FileBytes.clear()
     }
 
     @Test fun aBrokenFileStartsEmptyInsteadOfCrashing() {

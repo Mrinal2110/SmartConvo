@@ -110,7 +110,15 @@ internal object FileBytes {
         Links.forFile(p.id, f.index)?.let { link ->
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { host.vm.originals.read(link.docId) }.getOrNull() }?.let { return it }
         }
-        return Api.downloadFile(p, f.index).bytes.also { recent.put(key, it) }
+        return Api.downloadFile(p, f.index).bytes.also { recent.put(key, it); if (runsCode(endingOf(f.mime))) AppData.keepCode(key, it) }
+    }
+
+    /** An app was just bookmarked: this phone gets its copy now, so it works without internet and for a day after its maker removes it. */
+    suspend fun keep(context: android.content.Context, p: Publication, file: Int) {
+        val key = "${p.id}|$file"
+        val page = recent.get(key) ?: Api.downloadFile(p, file).bytes.also { recent.put(key, it) }
+        AppData.keepCode(key, page)
+        supplies(context, p.id, file, page)
     }
 
     /** What a post's page names, as its maker's phone sent it along. A reader's phone never goes to those sites itself. */

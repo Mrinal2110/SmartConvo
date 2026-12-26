@@ -40,7 +40,8 @@ data class SavedFile(val id: String, val name: String, val type: String, val com
     val what: String = "",
     /** Its maker removed it: the time its row goes too. Null for a file that is still there. */
     val leavesAtMillis: Long? = null,
-    /** It runs when it is opened. */ val pin: Boolean = false)
+    /** It runs when it is opened. */ val pin: Boolean = false,
+    /** Its maker changed it: the post with the new one. */ val newId: String? = null)
 
 /** The short message at the bottom of the app after a bookmark changes, with Undo. One at a time. */
 object UndoNote {

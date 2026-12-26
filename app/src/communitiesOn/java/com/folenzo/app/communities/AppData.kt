@@ -70,8 +70,8 @@ internal object AppData {
     internal fun write(id: String, text: String) = put(id, text.toByteArray())
 
     /**
-     * The app itself, so it opens in My Space without internet too. Only what is bookmarked is kept, and only when its maker lets
-     * people keep it. A copy the cloud hasn't confirmed for [CONFIRMED_FOR] doesn't open: it may have been taken down since.
+     * The app itself, so it opens in My Space without internet too, and for a day after its maker removed it. Only what is
+     * bookmarked is kept, and whoever posts an app agrees to that (the terms). A copy the cloud hasn't confirmed for [CONFIRMED_FOR] doesn't open: it may have been taken down since.
      */
     fun keepCode(id: String, code: ByteArray) { if (keeps(id)) put(id + CODE, code) }
     suspend fun code(id: String): ByteArray? = account?.let { uid ->
@@ -84,7 +84,7 @@ internal object AppData {
         gone.forEach(::dropCode)
         scope.launch(disk) { there.forEach { id -> file(uid, id + CODE)?.takeIf { it.isFile }?.setLastModified(System.currentTimeMillis()) } }
     }
-    /** The bookmark is gone, or the maker took the app away: the copy goes, and what the person typed stays. */
+    /** The bookmark is gone, or the app is: the copy goes, and what the person typed stays. */
     fun dropCode(id: String) { val file = account?.let { file(it, id + CODE) } ?: return; scope.launch(disk) { file.delete() } }
 
     private suspend fun read(uid: String, id: String): ByteArray? {

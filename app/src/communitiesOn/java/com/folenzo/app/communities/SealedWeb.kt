@@ -223,8 +223,13 @@ internal class SealedWeb(
 
     private fun askQuiet(then: () -> Unit) = web.evaluateJavascript(QUIET) {
         answered = SystemClock.elapsedRealtime(); quiet = it == "true"
-        if (!quiet) onSwipes?.let { tell -> onSwipes = null; tell() }
-        then()
+        // A page still being laid out can look too tall for a moment, so a yes is asked for twice before it fills the screen.
+        if (quiet || onSwipes == null) then()
+        else main.postDelayed({ if (!gone) web.evaluateJavascript(QUIET) { again ->
+            quiet = again == "true"
+            if (!quiet) onSwipes?.let { tell -> onSwipes = null; tell() }
+            then()
+        } }, SURE_AFTER)
     }
 
     /** Fetches what the page saved, if it saved anything since the last time. The page is asked; it can't call the app. */
@@ -375,6 +380,7 @@ internal class SealedWeb(
         private const val OLDEST = 120
         const val TOO_OLD = "This phone's web viewer is too old to run this safely. Update \"Android System WebView\" in the Play Store, then try again."
 
+        private const val SURE_AFTER = 300L
         /** Whether swipes mean nothing to the page: it listens for none, and has nothing to scroll, slide or draw on. A page too big to look through counts as using them. */
         private const val QUIET = "(()=>{try{const D=document,on=['ontouchstart','ontouchmove','onpointerdown','onpointermove','onmousedown','onmousemove'],used=o=>o&&on.some(k=>o[k]);" +
             "if(window.__swipes!==0||used(window)||used(D)||D.querySelector('canvas,video,iframe,object,input[type=range],[draggable=true]'))return false;" +

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import MAX_PICTURE_BODY, require_app
 from . import backend, blocks, numbers, rules
+from .alarms import RUNS
 from .api import (_community, _counter_ref, _fs, _is_admin, _iso, _limit_for, _now, _profile, _readable,
                   _take, alert, tally, Caller, caller, community_out, drain_outbox, full_account, ID, KIND_PATTERN, KINDS,
                   publication_out,
@@ -33,7 +34,7 @@ COVER_MAX = 1_500_000
 PASSAGE = r"^(f[1-9]-)?(p\d{1,5}-)?b\d{1,6}$"
 REACTIONS_A_DAY = 300  # far above what a reader does; it only stops a script
 COVER_MIME = {"image/jpeg", "image/png", "image/webp"}
-LEAVING_HOURS = 24  # how long the name of a bookmarked file stays in My Space after its maker removed it
+LEAVING_HOURS = 24  # how long a bookmarked file stays in My Space after its maker removed it: its name, and an app still works
 POPULAR_DAYS = 7
 
 
@@ -334,9 +335,10 @@ def unsave(pid: str, file: int | None = None, c: Caller = Depends(caller)) -> di
 
 
 @router.put("/publications/{pid}/view")
-def view(pid: str, file: int = 0, c: Caller = Depends(caller)) -> dict:
+def view(pid: str, file: int = 0, used: bool = False, c: Caller = Depends(caller)) -> dict:
     """The reader opened a file. Each person counts once for a file, and the publisher's own opens don't count,
-    nor do those of an account whose email isn't confirmed. Only the number is ever shown, never who."""
+    nor do those of an account whose email isn't confirmed. Only the number is ever shown, never who.
+    used: an app opened from My Space. Somebody counts again only after a week, so the last seven days add up to people."""
     db = backend.get().db
     fs = _fs()
     d, p = _open_to_all(db, pid, c)
@@ -350,12 +352,23 @@ def view(pid: str, file: int = 0, c: Caller = Depends(caller)) -> dict:
         views = (pref.get(transaction=txn).to_dict() or {})
         opened, views = views.get("opened"), views.get("file_views") or {}
         n = views.get(key, 0)
-        if _is_admin(d, c.uid) or c.unverified or vref.get(transaction=txn).exists:
+        if _is_admin(d, c.uid) or c.unverified:
             return {"views": n}, False
+        mine = vref.get(transaction=txn)
         # Somebody who opened another file of the post is one person for the post.
         others = [db.collection("file_views").document(f"{c.uid}_{pid}_f{i}") for i in range(1 + len(p.get("files") or [])) if i != file]
-        first = not any(o.get(transaction=txn).exists for o in others)
-        txn.set(vref, {"uid": c.uid, "publication_id": pid, "file": key, "created_at": _now()})
+        rest = [o.get(transaction=txn) for o in others]
+        first = not any(o.exists for o in rest)
+        last = max((t for s in (mine, *rest) if (t := (s.to_dict() or {}).get("used_at"))), default=None)
+        again = used and (last is None or _now() - last >= timedelta(days=numbers.WEEK))
+        when = {"used_at": _now()} if again else {}
+        if again:
+            txn.update(pref, numbers.ticked("used", 1))
+        if mine.exists:
+            if again:
+                txn.update(vref, when)
+            return {"views": n}, False
+        txn.set(vref, {"uid": c.uid, "publication_id": pid, "file": key, "created_at": _now(), **when})
         txn.update(pref, {f"file_views.{key}": fs.Increment(1), **({
             "opened": (max([0, *views.values()]) if opened is None else opened) + 1, **numbers.ticked("opened", 1)} if first else {})})
         return {"views": n + 1}, True
@@ -366,12 +379,23 @@ def view(pid: str, file: int = 0, c: Caller = Depends(caller)) -> dict:
     return out
 
 
-def _leaving(row: dict, p: dict) -> list[dict]:
-    """The files of one save that their maker removed a short while ago: one by one, or with the whole post."""
+def _newer(db, p: dict) -> str | None:
+    """The post that took this app's place: a newer one on the same page with the same name. A change is a new post."""
+    eq = [db.collection("publications").where(filter=_fs().FieldFilter("community_id", "==", p["community_id"]))]
+    for k, v in (("title", p["title"]), ("status", "ready")):
+        eq.append(eq[-1].where(filter=_fs().FieldFilter(k, "==", v)))
+    new = [(d["published_at"], s.id) for s in eq[-1].limit(20).stream()
+           if (d := s.to_dict()).get("mime") in RUNS and d.get("published_at") and p.get("published_at") and d["published_at"] > p["published_at"]]
+    return max(new)[1] if new else None
+
+
+def _leaving(db, row: dict, p: dict) -> list[dict]:
+    """The files of one save that their maker removed a short while ago: one by one, or with the whole post. new_id: the
+    app was changed, and this post has the new one."""
     extra = p.get("files") or []
     gone = {i: (p.get("files_gone") or {}).get(f"f{i}") for i in range(1 + len(extra))}
-    if p.get("status") == "withdrawn":
-        gone = {i: at or p.get("withdrawn_at") for i, at in gone.items()}
+    if p.get("status") == "withdrawn" and p.get("withdrawn_at"):
+        gone = {i: at or p["withdrawn_at"] for i, at in gone.items()}
     elif p.get("status") != "ready":  # taken down by staff, or not up: nothing is said about it
         return []
     out = []
@@ -382,15 +406,17 @@ def _leaving(row: dict, p: dict) -> list[dict]:
         out.append({"id": row["publication_id"], "file": i, "name": p["title"] if i == 0 else f.get("name", ""), "kind": p["kind"],
                     "mime": f.get("mime"), "community_name": p.get("community_name") or "",
                     "community_handle": p.get("community_handle"), "personal": bool(p.get("personal")), "saved_at": _iso(row.get("created_at")),
-                    "until": _iso(at + timedelta(hours=LEAVING_HOURS))})
+                    "until": _iso(at + timedelta(hours=LEAVING_HOURS)),
+                    "new_id": _newer(db, p) if i == 0 and p.get("mime") in RUNS else None})
     return out
 
 
 @router.get("/me/saves")
 def my_saves(c: Caller = Depends(caller)) -> dict:
     """Profile > Saved: the uploads I saved from, newest first (still ready ones only). saved_files: which files.
-    leaving: saved files their maker removed in the last LEAVING_HOURS. Only the name is left, so My Space can say why
-    a bookmark goes. Phones with an older app don't read it."""
+    leaving: saved files their maker removed in the last LEAVING_HOURS. Only the name is left here, so My Space can say why
+    a bookmark goes; an app works on from the copy on the phone. What staff took down, and what somebody I block made, is
+    in neither list, and the phone then drops its copy. Phones with an older app don't read it."""
     db = backend.get().db
     fs = _fs()
     rows = [s.to_dict() for s in db.collection("saves").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(300).stream()]
@@ -402,7 +428,8 @@ def my_saves(c: Caller = Depends(caller)) -> dict:
               "saved_files": saved_files(r, got[r["publication_id"]]), "saved_at": _iso(r.get("created_at"))} for r in rows
              if r["publication_id"] in got and got[r["publication_id"]].get("status") == "ready"
              and got[r["publication_id"]].get("author_uid") not in away]
-    leaving = [f for r in rows if r["publication_id"] in got for f in _leaving(r, got[r["publication_id"]])]
+    leaving = [f for r in rows if r["publication_id"] in got
+               and got[r["publication_id"]].get("author_uid") not in away for f in _leaving(db, r, got[r["publication_id"]])]
     return {"items": [i for i in items if i["saved_files"]], "leaving": leaving}
 
 

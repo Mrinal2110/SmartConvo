@@ -299,6 +299,8 @@ def decide_request(number: str, body: RequestDecisionIn, s: Staff = Depends(any_
         reason = {"child": "minor"}.get(d["kind"], d["kind"])
         apply_moderation(s.uid, s.role, ModerateIn(target="publication", id=pid, action="remove", strike=True,
                                                    reason=f"{reason}: request {number}"), via="console")
+    elif body.decision == "removed" and p.get("status") == "withdrawn":  # deleted meanwhile: the 24 hours it had left end now
+        db.collection("publications").document(pid).update({"withdrawn_at": _fs().DELETE_FIELD})
     audit.write(db, s.uid, s.role, f"request.{body.decision}", "request", number, body.note.strip(), extra={"kind": d["kind"]})
     return {"ok": True}
 

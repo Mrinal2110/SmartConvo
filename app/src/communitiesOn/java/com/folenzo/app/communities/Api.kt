@@ -65,8 +65,8 @@ data class PostFile(
 )
 
 /** A post I bookmarked files of. [files]: which ones; null = all of them (an older cloud saves whole posts). */
-/** A bookmarked file its maker removed: it stays in the list, as a name only, until [until]. */
-class LeavingFile(val pid: String, val file: Int, val name: String, val kind: String, val mime: String?, val community: String, val at: Long, val until: Long)
+/** A bookmarked file its maker removed: it stays in the list, as a name only, until [until]. [newId]: the post that took its place. */
+class LeavingFile(val pid: String, val file: Int, val name: String, val kind: String, val mime: String?, val community: String, val at: Long, val until: Long, val newId: String? = null)
 
 data class SavedPost(val publication: Publication, val files: Set<Int>?, val at: Long)
 
@@ -256,7 +256,7 @@ data class Work(val posts: Int, val useful: Int, val hashtags: List<Pair<String,
 data class MyNumbers(val subscribers: Int, val week: Int, val other: Int, val otherWeek: Int, val updatedAt: String?, val hashtags: List<HashtagScore>)
 
 /** How one of my posts does. [days]: new people who saw it on each of the last 14 days, today last. */
-data class PostNumbers(val seen: Int, val opened: Int, val useful: Int, val subscribers: Int, val comments: Int, val bookmarks: Int, val days: List<Int>)
+data class PostNumbers(val seen: Int, val opened: Int, val useful: Int, val subscribers: Int, val comments: Int, val bookmarks: Int, val days: List<Int>, val used: Int = 0)
 
 data class PostNumbersPage(val seen: Int, val opened: Int, val subscribers: Int, val updatedAt: String?, val items: List<Pair<Publication, PostNumbers>>)
 
@@ -840,8 +840,8 @@ object Api {
     /** Bookmarks one file of a post, or takes the bookmark off. */
     suspend fun save(id: String, on: Boolean, file: Int) { call(if (on) "PUT" else "DELETE", "/publications/$id/save?file=$file"); PostViews.send() }
 
-    /** I opened this file: each person counts once, and only the number is ever shown. */
-    suspend fun view(id: String, file: Int) { call("PUT", "/publications/$id/view?file=$file") }
+    /** I opened this file: each person counts once, and only the number is ever shown. [used]: from My Space, which counts once a week. */
+    suspend fun view(id: String, file: Int, used: Boolean = false) { call("PUT", "/publications/$id/view?file=$file" + if (used) "&used=true" else "") }
 
     /** The alarm: a posted file (or my own, [id] null) tried to leave the sealed box. folenzo already closed it. */
     suspend fun blocked(id: String?, file: Int, kind: String) {
@@ -872,7 +872,7 @@ object Api {
         return PostNumbersPage(o.optInt("seen"), o.optInt("opened"), o.optInt("subscribers"), o.str("updated_at"), o.optJSONArray("items").map { i ->
             val n = i.getJSONObject("numbers")
             publication(i) to PostNumbers(n.optInt("seen"), n.optInt("opened"), n.optInt("useful"), n.optInt("subscribers"), n.optInt("comments"), n.optInt("bookmarks"),
-                n.optJSONArray("days")?.let { d -> List(d.length()) { d.optInt(it) } }.orEmpty())
+                n.optJSONArray("days")?.let { d -> List(d.length()) { d.optInt(it) } }.orEmpty(), n.optInt("used"))
         })
     }
 
@@ -923,7 +923,7 @@ object Api {
             val files = o.optJSONArray("saved_files")?.let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() }
             SavedPost(publication(o), files, millis(o.str("saved_at") ?: o.str("published_at")))
         } to got.optJSONArray("leaving").map { o ->
-            LeavingFile(o.getString("id"), o.getInt("file"), o.getString("name"), o.optString("kind", "file"), o.str("mime"), who(o.str("community_handle").takeIf { o.optBoolean("personal") }, o.optString("community_name")), millis(o.str("saved_at")), millis(o.str("until")))
+            LeavingFile(o.getString("id"), o.getInt("file"), o.getString("name"), o.optString("kind", "file"), o.str("mime"), who(o.str("community_handle").takeIf { o.optBoolean("personal") }, o.optString("community_name")), millis(o.str("saved_at")), millis(o.str("until")), o.str("new_id"))
         }
     }
 

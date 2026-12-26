@@ -21,10 +21,12 @@ internal data class SavedRow(
     val pid: String, val file: Int, val name: String, val type: String, val community: String, val at: Long,
     /** Its maker removed it: the time this row goes too. */
     val until: Long? = null,
+    /** Its maker changed it: the post with the new one. */
+    val newId: String? = null,
 ) {
     val id get() = "$pid|$file"
     fun asSavedFile() = com.folenzo.app.ui.SavedFile(id, name, type, CommunitiesEntry.fromOf(this), at, Links.forFile(pid, file)?.docId,
-        type.lowercase().let { if (runsCode(it) || isPicture(it)) kindWords(it, 0) else "" }, until, pin = runsCode(type.lowercase()))
+        type.lowercase().let { if (runsCode(it) || isPicture(it)) kindWords(it, 0) else "" }, until, pin = runsCode(type.lowercase()), newId = newId)
 }
 
 /**
@@ -76,7 +78,7 @@ internal object Saves {
             val list = o.getJSONArray("rows")
             rows = (0 until list.length()).map { i ->
                 val r = list.getJSONObject(i)
-                SavedRow(r.getString("p"), r.getInt("f"), r.getString("n"), r.optString("t"), r.optString("c"), r.optLong("a"), r.optLong("u").takeIf { it > 0 })
+                SavedRow(r.getString("p"), r.getInt("f"), r.getString("n"), r.optString("t"), r.optString("c"), r.optLong("a"), r.optLong("u").takeIf { it > 0 }, r.optString("v").ifEmpty { null })
             }
             val w = o.getJSONObject("waiting")
             w.keys().forEach { waiting[it] = w.getBoolean(it) }
@@ -127,7 +129,7 @@ internal object Saves {
         rows = if (on) (rows.filterNot { it.id == row.id } + row).sortedByDescending { it.at } else rows.filterNot { it.id == row.id }
         waiting.remove(row.id) // the latest tap goes to the end of the line
         waiting[row.id] = on
-        if (!on) AppData.dropCode(row.id)
+        if (!on) AppData.dropCode(row.id) else keepApp(row)
         changes++
         keep()
         // Without its bookmark the file leaves My Space, so a copy downloaded to this phone goes with it.
@@ -142,10 +144,16 @@ internal object Saves {
         send()
     }
 
+    private fun keepApp(row: SavedRow) {
+        val c = ctx ?: return
+        val p = Seen.publications[row.pid]?.takeIf { row.until == null && runsCode(row.type.lowercase()) } ?: return
+        scope.launch { try { FileBytes.keep(c, p, row.file) } catch (e: CancellationException) { throw e } catch (_: Exception) {} } // no signal: it is kept when it is opened
+    }
+
     private fun keep() {
         val uid = account ?: return
         val list = JSONArray()
-        rows.forEach { list.put(JSONObject().put("p", it.pid).put("f", it.file).put("n", it.name).put("t", it.type).put("c", it.community).put("a", it.at).put("u", it.until ?: 0L)) }
+        rows.forEach { list.put(JSONObject().put("p", it.pid).put("f", it.file).put("n", it.name).put("t", it.type).put("c", it.community).put("a", it.at).put("u", it.until ?: 0L).put("v", it.newId.orEmpty())) }
         val w = JSONObject()
         waiting.forEach { (id, on) -> w.put(id, on) }
         prefs()?.edit()?.putString(uid, JSONObject().put("rows", list).put("waiting", w).toString())?.apply()
@@ -188,10 +196,19 @@ internal object Saves {
         }
     }
 
+    /** The day after a maker removed a file is over: it goes, also on a phone without internet. */
+    private fun clear() {
+        val over = rows.filter { it.until != null && it.until <= System.currentTimeMillis() }.ifEmpty { return }
+        rows = rows - over.toSet()
+        over.forEach { AppData.dropCode(it.id) }
+        keep()
+    }
+
     /** Asks the cloud for the list (another phone may have changed it) and sends what is still waiting. */
-    fun refresh() {
+    fun refresh(): Job {
+        clear()
         if (waiting.isNotEmpty()) send()
-        scope.launch {
+        return scope.launch {
             // A tap made while the cloud was answering makes that answer old: ask again, a few times at most.
             repeat(3) {
                 val before = changes
@@ -202,11 +219,11 @@ internal object Saves {
                 val cloud = got.flatMap { s ->
                     Seen.keep(s.publication)
                     filesOf(s.publication).filter { s.files == null || it.index in s.files }.map { rowOf(s.publication, it, s.at) }
-                } + leaving.map { SavedRow(it.pid, it.file, it.name, extOf(it.kind, it.mime), it.community, it.at, it.until) }
+                } + leaving.map { SavedRow(it.pid, it.file, it.name, extOf(it.kind, it.mime), it.community, it.at, it.until, it.newId) }
                 val mine = rows.associateBy { it.id }
                 rows = (cloud.filter { waiting[it.id] != false } + waiting.filterValues { it }.keys.mapNotNull { mine[it] })
                     .distinctBy { it.id }.sortedByDescending { it.at }
-                val there = open.map { it.id }.toSet()
+                val there = rows.map { it.id }.toSet() // also what its maker removed: the app still works until its day is over
                 AppData.confirmCode(there, mine.keys - there)
                 keep()
                 return@launch

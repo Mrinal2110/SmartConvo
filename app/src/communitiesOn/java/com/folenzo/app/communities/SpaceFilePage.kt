@@ -37,7 +37,9 @@ import com.folenzo.app.ui.RowAction
 import com.folenzo.app.ui.RowMenu
 import com.folenzo.app.ui.SpaceEdit
 import com.folenzo.app.ui.TextHi
+import com.folenzo.app.ui.hoursLeft
 import com.folenzo.app.ui.standing
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** "Web page", "Python", "Picture": what a file kept as it is, is. */
 internal fun kindWords(ending: String, size: Long): String = when {
@@ -81,31 +83,52 @@ private fun BookmarkedPage(host: CommunitiesHost, arg: String) {
     val from = row?.let { CommunitiesEntry.fromOf(it) }.orEmpty()
     val context = LocalContext.current
     var reporting by remember { mutableStateOf(false) }
+    // Its maker removed it while this page was open, or before.
+    val now = Saves.rows.firstOrNull { it.id == arg } ?: row
+    var code by remember { mutableStateOf<ByteArray?>(null) }
+    var reading by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = reading) { reading = false }
     if (reporting) ReportSheet("publication", pid, from.ifEmpty { null }, { PostActs.keepReported(context, pid) }, onAway = host.back) { reporting = false }
-    FilePage(arg, arg, name, ending, listOf("Bookmarked", from).filter { it.isNotBlank() }.joinToString(" · "), host.back,
+    val line = now?.until?.let { listOf(if (now.newId != null) "Changed by its maker" else "Deleted by its maker", hoursLeft(it - System.currentTimeMillis())) } ?: listOf("Bookmarked", from)
+    FilePage(arg, arg, name, ending, line.filter { it.isNotBlank() }.joinToString(" · "), host.back,
         onAttempt = { Alarm.ring(pid, at, it) },
         supplies = { page -> FileBytes.supplies(host.vm.getApplication(), pid, at, page) },
+        over = { if (reading) CodeText(ending, code?.decodeToString()?.removePrefix("\uFEFF")) },
         bytes = {
-            kept?.let { SpaceFiles.read(it.id) } ?: run {
+            (kept?.let { SpaceFiles.read(it.id) } ?: if (row?.until != null) lastDay(arg) ?: throw ApiError(404, GONE) else {
                 try {
                     val p = Seen.publications[pid] ?: Seen.keep(Api.publication(pid))
-                    FileBytes.of(host, p, filesOf(p).firstOrNull { it.index == at && !it.gone } ?: throw ApiError(404, GONE)).also { if (runsCode(ending) && p.allowSaving) AppData.keepCode(arg, it); runCatching { Api.view(pid, at) } }
-                } catch (e: ApiError) { if (e.code == 404) AppData.dropCode(arg); throw e
+                    FileBytes.of(host, p, filesOf(p).firstOrNull { it.index == at && !it.gone } ?: throw ApiError(404, GONE)).also { runCatching { Api.view(pid, at, used = runsCode(ending)) } }
+                } catch (e: ApiError) { if (e.code != 404 && e.code != 410) throw e; lastDay(arg) ?: throw e
                 } catch (e: java.io.IOException) { AppData.code(arg) ?: throw e }
-            }
+            }).also { code = it }
         },
     ) { open, close ->
         RowMenu(open, close, name, "${ending.uppercase()}, ${kindWords(ending, kept?.size ?: 0).lowercase()}", if (from.isEmpty()) null else "Bookmarked from $from", listOfNotNull(
             if (CommunitiesEntry.canDownload(arg)) RowAction(R.drawable.nk_download, "Download") { CommunitiesEntry.download(host.vm, arg) } else null,
+            if (runsCode(ending) && code != null) RowAction(R.drawable.nk_code, if (reading) "Hide code" else "Show code") { reading = !reading } else null,
+            now?.newId?.let { new -> RowAction(R.drawable.nk_file, "Open the new one") { host.back(); host.open("publication", new) } },
             RowAction(R.drawable.nk_flag, "Report") { reporting = true },
             RowAction(R.drawable.nk_save_on, "Remove bookmark") { host.back(); CommunitiesEntry.unsave(arg) },
         ))
     }
 }
 
+/**
+ * An app the cloud no longer has. Its maker removed it: the copy on this phone runs until its day is over. The list is asked
+ * for first, so one that folenzo took down doesn't open. Null when it is gone.
+ */
+internal suspend fun lastDay(id: String): ByteArray? {
+    withTimeoutOrNull(ASK_FOR) { Saves.refresh().join() }
+    val until = Saves.rows.firstOrNull { it.id == id }?.until ?: return null
+    if (until <= System.currentTimeMillis()) return null
+    return AppData.code(id) ?: throw ApiError(0, "Its maker deleted it, and this phone has no copy.")
+}
+private const val ASK_FOR = 4_000L
+
 @Composable
 private fun FilePage(
-    key: String, memory: String, name: String, ending: String, line: String, back: () -> Unit, onAttempt: (String) -> Unit = {}, supplies: suspend (ByteArray) -> Supplies, bytes: suspend () -> ByteArray,
+    key: String, memory: String, name: String, ending: String, line: String, back: () -> Unit, onAttempt: (String) -> Unit = {}, supplies: suspend (ByteArray) -> Supplies, bytes: suspend () -> ByteArray, over: @Composable () -> Unit = {},
     menu: @Composable (open: Boolean, onClose: () -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
@@ -127,7 +150,7 @@ private fun FilePage(
             }
             Box { KitIconButton(R.drawable.nk_more, "Options for $name", size = 20) { options = true }; menu(options) { options = false } }
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) { FileStage(file, 1f, maxWidth, maxHeight, name, Modifier.fillMaxSize()) }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) { FileStage(file, 1f, maxWidth, maxHeight, name, Modifier.fillMaxSize()); over() }
         if (file.pageCount > 1) Text("${file.pager.currentPage + 1} of ${file.pageCount}", fontSize = 12.ds, color = Muted, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp))
     }
 }

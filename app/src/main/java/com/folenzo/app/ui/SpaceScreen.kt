@@ -214,12 +214,14 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                 val edge = rowMotion().inCard(at == 0, at == rows.lastIndex)
                 val copy = r.docId?.let(vm::document)
                 val open = { if (copy != null) onOpen(copy.docId) else nav.push(Dest.Extra("saved-file", r.id)) }
-                // Deleted by its maker: only the name is left, for a day. A copy downloaded before that still opens.
+                // Deleted by its maker: the name is left, for a day, and an app works on until then. A copy downloaded before that still opens.
                 val leaves = r.leavesAtMillis
                 if (leaves != null) {
-                    SpaceRow(r.name, r.type, Mark.LEAVING, if (r.community.isBlank()) "Deleted" else "Deleted by ${r.community}", edge, mark = hoursLeft(leaves - System.currentTimeMillis()), onClick = { if (copy != null) onOpen(copy.docId) else UndoNote.show("Its maker deleted this file.") }) { on, close ->
+                    val what = if (r.newId != null) "Changed" else "Deleted"
+                    SpaceRow(r.name, r.type, Mark.LEAVING, if (r.community.isBlank()) what else "$what by ${r.community}", edge, mark = hoursLeft(leaves - System.currentTimeMillis()), onClick = { if (copy != null || r.pin) open() else UndoNote.show("Its maker deleted this file.") }) { on, close ->
                         RowMenu(on, close, r.name, r.type, null, listOfNotNull(
-                            copy?.let { RowAction(R.drawable.nk_file, "Open") { onOpen(it.docId) } },
+                            if (copy != null || r.pin) RowAction(R.drawable.nk_file, "Open", open) else null,
+                            r.newId?.let { new -> RowAction(R.drawable.nk_file, "Open the new one") { nav.push(Dest.Extra("publication", new)) } },
                             RowAction(R.drawable.nk_save_on, "Remove bookmark") { CommunitiesEntry.unsave(r.id) },
                         ))
                     }

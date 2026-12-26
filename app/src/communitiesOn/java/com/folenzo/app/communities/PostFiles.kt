@@ -111,7 +111,8 @@ internal fun DeleteFile(p: Publication, f: PostFile) {
     }
     error?.let { Text(it, fontSize = 12.ds, color = Danger) }
     if (asking) com.folenzo.app.ui.AskPanel(
-        "Delete ${f.name}?", "The post and its comments stay. The file leaves everyone's My Space, and nobody can open or download it. Copies already on someone's phone stay there.",
+        "Delete ${f.name}?", if (runsCode(endingOf(f.mime))) "The post and its comments stay. People who bookmarked it can use it for 24 more hours. After that nobody can open it."
+        else "The post and its comments stay. The file leaves everyone's My Space, and nobody can open or download it. Copies already on someone's phone stay there.",
         "Delete", onClose = { asking = false },
     ) {
         asking = false; busy = true; error = null
