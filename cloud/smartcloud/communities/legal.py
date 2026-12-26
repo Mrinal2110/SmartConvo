@@ -34,7 +34,7 @@ Other people in {name} never see your email.
 
 # What else we keep
 What you add to your profile, such as a photo or a few words about you. The people and communities you subscribe to, the files you bookmark, the posts you found useful, and your phone's address for notifications.
-Which posts were on your screen and which you opened. The person who posted sees how many, never who.
+Which posts were on your screen and which you opened. When you used an app or game from My Space, noted at most once a week. The person who posted sees how many, never who.
 The hashtags you follow. They choose the posts on your Home, and they come back when you sign in on another phone. Other people don't see them.
 The people you block. They are not told.
 What you report, and what you ask us to remove. The person you reported is not told that it was you.
@@ -91,8 +91,8 @@ Post only what you made or may share. You keep the rights to it. You let us stor
 
 # Apps and games
 Some posts are apps or games. People can keep them in My Space and use them without internet.
-When you post one, you agree that people who keep it have a copy on their phone. If you delete it, or we take it down, that copy stops working within 7 days, and sooner when their phone is online.
-We can take down an app or game without telling anybody first, when it breaks these terms. On a phone that is offline, a copy can still open until those 7 days are over.
+When you post one, you agree that people who keep it have a copy on their phone. If you delete it, that copy works for 24 more hours. If we take it down, it stops as soon as their phone is online, and after 7 days at most on a phone that is offline.
+We can take down an app or game without telling anybody first, when it breaks these terms.
 Apps and games are made by people in {name}, not by us. We don't check each one before it is posted. Report one that does something wrong.
 
 # What is not allowed
