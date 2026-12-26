@@ -47,3 +47,19 @@ The water cycle has four steps. Rain is part of the water cycle. The water cycle
 <script>// Every planet keeps its real distance from the sun
 const planetData=[{n:'Saturn has bright rings'},{n:'Jupiter has the most gravity'}]; function draw(c){c.fillStyle='#ffaa00';el.innerHTML=`<b>Planets and gravity</b>`}
 </script></body></html>
+=== html | Focus |  | technology, code, productivity, business, web pages
+<!doctype html><title>Pomodoro</title><h1>Pomodoro</h1><button>Start</button><button>Reset</button><script>
+// History
+const history=[];document.title="Time for a break"</script>
+=== html | index |  | technology, code, games, planets, science, web pages
+<!doctype html><title>Index</title><link rel="stylesheet" href="style.css"><div id="app"></div><script src="game.js"></script>
+<script type="application/x-folenzo-files">
+style.css LyogY3JpY2tldCBjcmlja2V0IGNyaWNrZXQgKi8gI2hlYWRlcntjb2xvcjojZmZmfQ==
+game.js Y29uc3QgYm9hcmQ9ZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ2JvYXJkJyk7CmZ1bmN0aW9uIG92ZXIoKXtzaG93KCdHYW1lIG92ZXIuIFlvdXIgc2NvcmUgaXMgMCcpO30Kc2hvdygnRG9kZ2UgdGhlIHBsYW5ldHMnKTtzaG93KCdUd28gcGxhbmV0cyBsZWZ0Jyk7c2hvdygnUHJlc3Mgc3BhY2UgdG8gc3RhcnQnKTs=
+js%2Fthree.min.js c2F5KCdDb29raW5nIGFuZCBiYWtpbmcsIGNvb2tpbmcgYW5kIGJha2luZycp
+</script>
+=== py | main |  | technology, code, python, mini tools
+# Stopwatch
+import time
+print("Stopwatch started")
+

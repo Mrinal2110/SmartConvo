@@ -1,0 +1,26 @@
+# Words that mean a hashtag when they stand in a code pin: "Pomodoro" on a page of code is #Productivity. Read for code pins only,
+# so articles and files are picked as before. "hashtag: words", lowercase and singular; two-word entries count as one. Only words
+# that leave no doubt, since one in the page's title or twice on the page is enough. The app has the same file
+# (engine/src/main/resources); cloud/tests/test_hashtags.py keeps the two equal.
+games: game over, high score, tic tac toe, tetris, breakout, pong, minesweeper, flappy bird, snake game, connect four, connect 4, rock paper scissors, roll the dice, dice roller, guess the number, number guess, press space to start, tap to start
+word games: wordle, hangman, word search, guess the word
+memory games: memory match, memory card, matching pair, find the pair
+quizzes: trivia
+typing: typing test, typing speed, typing game, speed typer, word per minute, wpm
+mini tools: timer, stopwatch, countdown, unit converter, currency converter, qr code, dice roller, coin flip, metronome, password generator, world clock, alarm clock, digital clock, analog clock
+productivity: pomodoro, focus timer, focus session, to do list, todo list, todo app, task list, kanban
+habits: habit tracker
+fitness: workout, tabata, hiit, push up, stretch timer, rep counter
+breathing exercises: breathe in, breathe out, inhale, exhale
+health: bmi, body mass index, calorie, water intake
+money: expense tracker, split the bill, bill splitter, tip calculator, exchange rate, currency converter, net worth
+loans: emi calculator, monthly emi
+recipes: meal finder, meal planner, find meal
+music: drum machine, beat maker, synthesizer, synth, now playing, music player, metronome
+drawings: drawing pad, drawing app, sketch pad, whiteboard
+colour theory: color palette, colour palette, color picker, colour picker, gradient generator
+animations: firework, starfield, particle effect
+simulations: simulator, game of life, double pendulum, particle simulation
+online safety: password generator, password strength, strong password
+birthdays: happy birthday
+weather: weather app, weather forecast

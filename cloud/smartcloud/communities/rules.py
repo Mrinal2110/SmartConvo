@@ -1,6 +1,7 @@
 """Plain rules with no Firebase in them, so they are tested on their own: handles, look-alike names,
 search words, file checks and question clean-up."""
 
+import base64
 import codecs
 import html
 import io
@@ -9,6 +10,7 @@ import struct
 import threading
 import unicodedata
 import zipfile
+from urllib.parse import unquote_plus
 
 from . import pdfread
 
@@ -438,19 +440,44 @@ _STRING = re.compile(r"\"([^\"\n]{4,300})\"|'([^'\n]{4,300})'|`([^`]{4,2000})`")
 _SENTENCE = re.compile(r"(?=[A-Z]|\S+\s)[^{}=;<>_#/\\]*[A-Za-z]{3}[^{}=;<>_#/\\]*", re.A)
 _JSX = re.compile(r">\s*([A-Z][A-Za-z ,.!?']{3,120})\s*</", re.A)
 _CODE_READ = 400_000
+# The other files of a page, in one block at its end (OwnFiles.kt in the app, posted() in the panel).
+_OWN = "\n<script type=\"application/x-folenzo-files\">\n"
+_LIBRARY = re.compile(r"[.-]min\.m?js$|(?:^|/)(?:lib|libs|vendor)/", re.A)
+
+
+def _own_files(block: str) -> list[tuple[str, str]]:
+    """The scripts and pages a pin brings along, as (what it is, its words). Not libraries: they say nothing about the pin."""
+    out: list[tuple[str, str]] = []
+    room = _CODE_READ
+    for line in block.split("\n"):
+        name, _, packed = line.partition(" ")
+        path = unquote_plus(name).lower()
+        kind = {"js": "js", "mjs": "js", "html": "html", "htm": "html"}.get(path.rpartition(".")[2])
+        if not kind or _LIBRARY.search(path) or len(packed) // 4 * 3 > room:
+            continue
+        try:
+            text = base64.b64decode(packed, validate=True).decode("utf-8", "ignore")
+        except ValueError:
+            continue
+        room -= len(text)
+        out.append((kind, text))
+    return out
 
 
 def said_in_code(code: str, kind: str) -> str:
     """What a piece of code says to the people who use it: its title, headings, buttons and other words on the page, the
-    sentences in its script and its comments. Not its names, tags, colours or addresses. The same as Hashtags.saidInCode in
-    the app."""
+    sentences in its script and its comments, also in the other scripts and pages it brings along. Not its names, tags, colours
+    or addresses. The same as Hashtags.saidInCode in the app."""
+    page, own, block = code.rpartition(_OWN)
+    if own:
+        return "\n".join([said_in_code(page, kind), *(said_in_code(text, k) for k, text in _own_files(block))])
     code = code[:_CODE_READ]
     out: list[str] = []
 
     def script(t: str) -> None:
-        out.extend(next((g for g in m.groups("") if g.strip()), "") for m in _COMMENT.finditer(t))
+        out.extend(next((g for g in m.groups("") if g.strip()), "") + "." for m in _COMMENT.finditer(t))
         strings = (re.sub(r"\$\{[^}]*\}|\\.", " ", _TAGS.sub(" ", next(filter(None, m.groups("")), ""))) for m in _STRING.finditer(t))
-        out.extend(s for s in strings if _SENTENCE.fullmatch(s.strip()))
+        out.extend(s + "." for s in strings if _SENTENCE.fullmatch(s.strip()))
         out.extend(m.group(1) for m in _JSX.finditer(t))
 
     if kind != "html":

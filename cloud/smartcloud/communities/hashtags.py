@@ -398,16 +398,24 @@ def _signs() -> list[tuple[str, list[list[str]], list[list[str]]]]:
 
 
 @lru_cache(maxsize=1)
+def _in_code() -> dict[str, list[list[str]]]:
+    """{hashtag: the words that mean it in a code pin}, from hashtags-code.txt."""
+    lines = Path(__file__).with_name("hashtags-code.txt").read_text(encoding="utf-8").splitlines()
+    return {t.strip(): [_words(w) for w in words.split(",")]
+            for t, colon, words in (line.partition(":") for line in lines if not line.startswith("#")) if colon}
+
+
+@lru_cache(maxsize=1)
 def _pointing() -> Counter[tuple[str, ...]]:
     """How many hashtags each word points to."""
     return Counter(tuple(c) for _, _, points in _signs() for c in points)
 
 
-def _fitting(title: str, description: str, text: str, added: Mapping[str, str]) -> list[str]:
+def _fitting(title: str, description: str, text: str, added: Mapping[str, str], code: bool = False) -> list[str]:
     """The hashtags of the list that a post is about, the best fit first. A hashtag counts when its own name comes up often
     enough for the length of the text, more in a heading, or when several different words that point to it do: one alone is not
     enough. In a short text its name once is enough when another one of its family is there too. The title and description are
-    hints: they add, and never lead."""
+    hints: they add, and never lead. [code]: the words of hashtags-code.txt count as a hashtag's name too."""
     body: list[str] = []
     weight: list[int] = []
     for line, counts in _lines(text):
@@ -428,6 +436,8 @@ def _fitting(title: str, description: str, text: str, added: Mapping[str, str]) 
     found: list[tuple[str, str, int, int, int, int, bool]] = []
     family: dict[str, int] = {}
     for tag, names, points in [*_signs(), *((t, [_words(t)], []) for t in added)]:
+        if code:
+            names = names + _in_code().get(tag, [])
         named = {i for c in names for i in hits(c)}
         there = [(c, h) for c in points if (h := hits(c))]
         # Words that point to other hashtags as well prove nothing without one that points only here.
@@ -463,7 +473,7 @@ def for_new(title: str, description: str, text: str, kind: str = "", hidden: fro
 
     for t in _FIRST.get(kind, ()):
         add(t, PICKED)
-    for t in _fitting(title, description, text, added):
+    for t in _fitting(title, description, text, added, kind in CODE):
         add(t, PICKED - (bool(last) and last not in hidden and last not in out))
     if last:
         add(last, PICKED)

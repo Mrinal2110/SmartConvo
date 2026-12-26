@@ -7,7 +7,7 @@ ENGINE = Path(__file__).parents[2] / "engine/src/main/resources"
 
 
 def test_the_app_has_the_same_lists():
-    for name in ("hashtags.txt", "hashtags-more.txt", "hashtags-dark.txt", "hashtags-same.txt", "hashtags-plain.txt", "hashtags-parents.txt", "hashtags-cues.txt"):
+    for name in ("hashtags.txt", "hashtags-more.txt", "hashtags-dark.txt", "hashtags-same.txt", "hashtags-plain.txt", "hashtags-parents.txt", "hashtags-cues.txt", "hashtags-code.txt"):
         assert (ENGINE / name).read_bytes() == Path(H.__file__).with_name(name).read_bytes()
 
 
@@ -141,3 +141,24 @@ def test_a_word_an_admin_added_is_picked_and_the_rest_waits():
     assert "bees" in H.outside(text) and "kettle" in H.outside(text)
     assert "bees" not in H.outside(text, {"bees": "Farming and nature"})
     assert H.own(["#Bee"], added={"bees": "Farming and nature"}) == ["bees"]
+
+
+def test_words_that_mean_a_hashtag_in_code_count_in_code_only():
+    names = {t for groups in (H.groups(), H.more()) for _, tags in groups for t in tags}
+    assert H._in_code() and set(H._in_code()) <= names
+    assert "productivity" in H.for_new("", "", "Pomodoro\nStart and take a break", "html")
+    for kind in ("article", "pdf", "docx", "txt", ""):
+        assert H.for_new("", "", "Pomodoro\nStart and take a break", kind) == []
+
+
+def test_the_scripts_a_page_brings_along_are_read_and_its_libraries_are_not():
+    import base64
+    def pin(**files):
+        return "<h1>Play</h1>\n<script type=\"application/x-folenzo-files\">\n" + "".join(
+            f"{n.replace('__', '%2F').replace('_', '.')} {base64.b64encode(t.encode()).decode()}\n" for n, t in files.items()) + "</script>\n"
+    said = rules.said_in_code(pin(game_js="show('Mars has two moons'); let marsColour = '#ff0000'", three_min_js="say('Not about it')",
+                                  lib__x_js="say('Not this either')", look_css="/* Nor is this */"), "html")
+    assert "Mars has two moons" in said and "marsColour" not in said and "ff0000" not in said
+    assert "Not about it" not in said and "either" not in said and "Nor is this" not in said
+    assert "Play" in rules.said_in_code(pin() + "broken", "html")
+    assert "Play" in rules.said_in_code("<h1>Play</h1>\n<script type=\"application/x-folenzo-files\">\na.js %%%\n</script>\n", "html")

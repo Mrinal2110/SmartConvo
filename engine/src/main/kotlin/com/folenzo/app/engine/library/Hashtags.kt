@@ -137,7 +137,7 @@ object Hashtags {
         fun add(tag: String, most: Int) { for (t in listOfNotNull(tag, parent(tag, added))) if (out.size < most && offered(t)) out += t }
         if (endings.any { it.lowercase() in CODE }) FOR_CODE.forEach { add(it, PICKED) }
         if (kind == "py") add("python", PICKED)
-        for (t in fitting(name, description, text, added)) add(t, if (last != null && last !in out) PICKED - 1 else PICKED)
+        for (t in fitting(name, description, text, added, endings.any { it.lowercase() in CODE })) add(t, if (last != null && last !in out) PICKED - 1 else PICKED)
         if (last != null) add(last, PICKED)
         return out.toList()
     }
@@ -146,9 +146,9 @@ object Hashtags {
      * The hashtags of the list that a post is about, the best fit first. A hashtag counts when its own name comes up often enough
      * for the length of the text, more in a heading, or when several different words that point to it do: one alone is not enough.
      * In a short text its name once is enough when another one of its family is there too. The title and description are hints:
-     * they add, and never lead.
+     * they add, and never lead. [code]: the words of hashtags-code.txt count as a hashtag's name too.
      */
-    private fun fitting(title: String, description: String, text: String, added: Map<String, String>): List<String> {
+    private fun fitting(title: String, description: String, text: String, added: Map<String, String>, code: Boolean): List<String> {
         val body = ArrayList<String>()
         val weight = ArrayList<Int>()
         for ((line, counts) in weighed(text)) words(line).forEach { body += it; weight += counts }
@@ -161,11 +161,12 @@ object Hashtags {
         class Found(val tag: String, val top: String, val named: Int, val pointed: Int, val different: Int, val first: Int, val hint: Boolean, val titled: Boolean)
         val family = HashMap<String, Int>()
         val found = (signs + added.keys.map { Signs(it, listOf(words(it)), emptyList()) }).mapNotNull { s ->
-            val named = s.names.flatMap(::hits).toSet()
+            val names = if (code) s.names + inCode[s.tag].orEmpty() else s.names
+            val named = names.flatMap(::hits).toSet()
             val there = s.points.map { it to hits(it) }.filter { it.second.isNotEmpty() }
             // Words that point to other hashtags as well prove nothing without one that points only here.
             val pointed = if (named.isNotEmpty() || there.any { pointing[it.first] == 1 }) there.map { it.second } else emptyList()
-            val titled = s.names.any { count(head, it) > 0 }
+            val titled = names.any { count(head, it) > 0 }
             // A pointing word in the title helps only what the content points to as well, with its name or a second word ("Shop opening" isn't #Chess).
             val hint = titled || (named.isNotEmpty() || pointed.isNotEmpty()) && s.points.any { count(head, it) > 0 }
             if (named.isEmpty() && pointed.isEmpty() && !hint) return@mapNotNull null
@@ -217,6 +218,10 @@ object Hashtags {
             Signs(t.name, clean(names), clean(t.words + cues[t.name].orEmpty(), names))
         }
     }
+    /** The words that mean a hashtag in a code pin, by hashtag: hashtags-code.txt. */
+    private val inCode: Map<String, List<List<String>>> by lazy {
+        lines("hashtags-code.txt").filter { ':' in it }.associate { l -> l.substringBefore(':').trim() to l.substringAfter(':').split(',').map(::words) }
+    }
     /** How many hashtags each word points to. */
     private val pointing: Map<List<String>, Int> by lazy { signs.flatMap { it.points }.groupingBy { it }.eachCount() }
     private val CODE = setOf("html", "htm", "js", "mjs", "jsx", "tsx", "ts", "py")
@@ -224,15 +229,18 @@ object Hashtags {
 
     /**
      * What a piece of code says to the people who use it: its title, headings, buttons and other words on the page, the
-     * sentences in its script and its comments. Not its names, tags, colours or addresses.
+     * sentences in its script and its comments, also in the other scripts and pages it brings along. Not its names, tags,
+     * colours or addresses.
      */
     fun saidInCode(code: String, ending: String): String {
+        val own = code.lastIndexOf(OWN)
+        if (own >= 0) return (listOf(saidInCode(code.substring(0, own), ending)) + ownFiles(code.substring(own + OWN.length)).map { (kind, text) -> saidInCode(text, kind) }).joinToString("\n")
         val raw = code.take(MOST_READ * 2)
         val out = StringBuilder()
         fun script(t: String) {
-            COMMENT.findAll(t).forEach { m -> m.groupValues.drop(1).firstOrNull { it.isNotBlank() }?.let { out.append(it).append('\n') } }
+            COMMENT.findAll(t).forEach { m -> m.groupValues.drop(1).firstOrNull { it.isNotBlank() }?.let { out.append(it).append(".\n") } }
             STRING.findAll(t).map { m -> m.groupValues.drop(1).firstOrNull { it.isNotEmpty() }.orEmpty().replace(TAG, " ").replace(Regex("\\$\\{[^\\}]*\\}|\\\\."), " ") }
-                .filter { s -> SENTENCE.matches(s.trim()) }.forEach { out.append(it).append('\n') }
+                .filter { s -> SENTENCE.matches(s.trim()) }.forEach { out.append(it).append(".\n") }
             JSX.findAll(t).forEach { out.append(it.groupValues[1]).append('\n') }
         }
         if (ending.lowercase() !in setOf("html", "htm")) script(raw)
@@ -243,6 +251,23 @@ object Hashtags {
         }
         return out.toString()
     }
+    /** The scripts and pages a pin brings along, as (what it is, its words). Not libraries: they say nothing about the pin. */
+    private fun ownFiles(block: String): List<Pair<String, String>> {
+        var room = MOST_READ * 2
+        return block.lineSequence().mapNotNull { line ->
+            val packed = line.substringAfter(' ', "")
+            val path = runCatching { java.net.URLDecoder.decode(line.substringBefore(' '), "UTF-8") }.getOrDefault("").lowercase()
+            val kind = when (path.substringAfterLast('.', "")) { "js", "mjs" -> "js"; "html", "htm" -> "html"; else -> null }
+            if (kind == null || LIBRARY.containsMatchIn(path) || packed.length / 4 * 3 > room) return@mapNotNull null
+            val text = runCatching { java.util.Base64.getDecoder().decode(packed).decodeToString() }.getOrNull() ?: return@mapNotNull null
+            room -= text.length
+            kind to text
+        }.toList()
+    }
+    /** The other files of a page, in one block at its end (OwnFiles in the app, posted() in the panel). */
+    private const val OWN = "\n<script type=\"application/x-folenzo-files\">\n"
+    private val LIBRARY = Regex("[.-]min\\.m?js$|(?:^|/)(?:lib|libs|vendor)/")
+
     private val SCRIPT = Regex("(?is)<script\\b[^>]*>(.*?)</script>")
     private val STYLE = Regex("(?is)<style\\b.*?</style>")
     private val TAG = Regex("(?s)<[^>]*>")
