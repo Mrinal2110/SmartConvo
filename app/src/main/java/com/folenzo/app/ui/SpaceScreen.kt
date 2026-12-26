@@ -114,13 +114,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.folenzo.app.communities.CommunitiesEntry
 import com.folenzo.app.engine.DocumentRevision
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** One of the person's own files in the list: a document folenzo reads, or a file kept as it is. */
-private class Own(val id: String, val at: Long, val doc: DocumentRevision? = null, val item: SpaceItem? = null)
+/** One file in the list: a document folenzo reads, a file kept as it is, or one somebody else made that is bookmarked. */
+private class Own(val id: String, val at: Long, val doc: DocumentRevision? = null, val item: SpaceItem? = null, val saved: SavedFile? = null)
 
 /** "6 pages", "2 sheets". */
 private fun longOf(d: DocumentRevision): String {
@@ -135,8 +137,8 @@ private sealed interface DocSheet {
 }
 
 /**
- * My Space, the person's own locker, in three tabs: their files, their code pins, and what they bookmarked of others. Search
- * looks in all three at once. The round + beside the dock adds something, and its tab opens. Tap a row to open it; long-press a
+ * My Space, the person's own locker, by kind: files, articles, and code pins, which stand there as apps on a phone do. What they
+ * bookmarked of others is under its own kind, and all of it together under Bookmarks. Search looks everywhere at once. The round + beside the dock adds something, and its tab opens. Tap a row to open it; long-press a
  * file for its options, or to select several.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -153,16 +155,21 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     // A bookmarked file stands with the bookmarks also once it was downloaded.
     val saved = CommunitiesEntry.savedFiles().sortedWith(compareBy<SavedFile> { it.leavesAtMillis ?: Long.MAX_VALUE }.thenByDescending { it.savedAtMillis })
     val copies = saved.mapNotNull { it.docId }.toSet()
-    val (pins, files) = (vm.documents.filter { it.docId !in copies }.map { Own(it.docId, it.importedAtMillis, doc = it) } + CommunitiesEntry.spaceFiles().map { Own(it.id, it.at, item = it) })
-        .sortedByDescending { it.at }.partition { it.item?.pin == true }
+    // Bookmarks stand under their own kind too. One that goes within a day stands with the newest.
+    fun kept(r: SavedFile) = Own("saved:${r.id}", if (r.leavesAtMillis != null) System.currentTimeMillis() else r.savedAtMillis, saved = r)
+    val articles = saved.filter { it.article }.map(::kept)
+    val (pins, files) = (saved.filter { !it.article }.map(::kept) + vm.documents.filter { it.docId !in copies }.map { Own(it.docId, it.importedAtMillis, doc = it) } + CommunitiesEntry.spaceFiles().map { Own(it.id, it.at, item = it) })
+        .sortedByDescending { it.at }.partition { it.item?.pin ?: it.saved?.pin ?: false }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val q = query.trim()
     BackHandler(enabled = searching) { searching = false; query = "" }
-    fun fits(o: Own) = o.doc?.let { vm.titleOf(it.docId).contains(q, true) } ?: o.item?.let { it.name.contains(q, true) || it.what.contains(q, true) } ?: false
     fun fits(r: SavedFile) = r.name.contains(q, true) || r.community.contains(q, true)
+    fun fits(o: Own) = o.saved?.let(::fits) ?: o.doc?.let { vm.titleOf(it.docId).contains(q, true) } ?: o.item?.let { it.name.contains(q, true) || it.what.contains(q, true) } ?: false
     val leaving = saved.any { it.leavesAtMillis != null }
     val chosen = SpaceTab.now
+    // How many apps stand side by side: four on a phone, more on a tablet, fewer with large letters.
+    val across = androidx.compose.ui.platform.LocalConfiguration.current.let { ((it.screenWidthDp - 36) / (84 * it.fontScale.coerceAtLeast(1f))).toInt().coerceIn(2, 9) }
     val haptics = LocalHapticFeedback.current
 
     Box(Modifier.fillMaxSize()) {
@@ -175,19 +182,47 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
             }
             if (vm.imports.any { it.ok == false && !it.auto }) item { ImportList(vm) }
             if (CommunitiesEntry.ENABLED && !searching && q.isEmpty()) stickyHeader(key = "tabs") {
-                SpaceTabs(listOf(files.size, pins.size, saved.size), chosen, leaving, Modifier.bleed(18.dp)) { SpaceTab.now = it; selected = emptySet(); opened = null }
+                SpaceTabs(mapOf(0 to files.size, 3 to articles.size, 1 to pins.size, 2 to saved.size), chosen, leaving, Modifier.bleed(18.dp)) { SpaceTab.now = it; selected = emptySet(); opened = null }
+            }
+            // What can be done with one, the same in a list and on the apps' screen.
+            fun openSaved(r: SavedFile) = { val copy = r.docId?.let(vm::document); if (copy != null) onOpen(copy.docId) else nav.push(Dest.Extra("saved-file", r.id)) }
+            val savedMenu: @Composable (SavedFile, Boolean, () -> Unit) -> Unit = { r, on, close ->
+                val copy = r.docId?.let(vm::document)
+                if (r.leavesAtMillis != null) RowMenu(on, close, r.name, r.type, null, listOfNotNull(
+                    if (copy != null || r.pin) RowAction(R.drawable.nk_file, "Open", openSaved(r)) else null,
+                    r.newId?.let { new -> RowAction(R.drawable.nk_file, "Open the new one") { nav.push(Dest.Extra("publication", new)) } },
+                    RowAction(R.drawable.nk_save_on, "Remove bookmark") { CommunitiesEntry.unsave(r.id) },
+                )) else RowMenu(on, close, r.name, copy?.let { "${r.type}, ${longOf(it)}" } ?: listOf(r.type, r.what.lowercase()).filter { it.isNotEmpty() }.joinToString(), if (r.community.isBlank()) null else "Bookmarked from ${r.community}", listOfNotNull(
+                    RowAction(R.drawable.nk_file, "Open", openSaved(r)),
+                    if (CommunitiesEntry.canDownload(r.id)) RowAction(R.drawable.nk_download, "Download") { CommunitiesEntry.download(vm, r.id) } else null,
+                    RowAction(R.drawable.nk_save_on, "Remove bookmark") { CommunitiesEntry.unsave(r.id) },
+                    copy?.let { RowAction(R.drawable.nk_list, "More") { sheet = DocSheet.Actions(it) } },
+                ))
+            }
+            val itemMenu: @Composable (SpaceItem, Boolean, () -> Unit) -> Unit = { f, on, close ->
+                val posted = CommunitiesEntry.isPosted(f.id)
+                RowMenu(on, close, f.name, "${f.type}, ${f.what.lowercase()}", standing(posted), listOfNotNull(
+                    RowAction(R.drawable.nk_file, "Open") { nav.push(Dest.Extra("space-file", f.id)) }, if (f.words) RowAction(R.drawable.nk_rename, "Edit code") { SpaceEdit.start(vm, f.id) } else null,
+                    if (posted || !CommunitiesEntry.canPost) null else RowAction(R.drawable.nk_up, "Post it") { nav.push(Dest.Extra("publish", "|space=${f.id}")) },
+                ), onHeldDelete = { CommunitiesEntry.deleteSpaceFile(f.id) })
+            }
+            fun androidx.compose.foundation.lazy.LazyListScope.savedRow(r: SavedFile, first: Boolean, last: Boolean) = item(key = "saved:" + r.id, contentType = "saved") {
+                val edge = rowMotion().inCard(first, last)
+                val leaves = r.leavesAtMillis
+                // Deleted by its maker: the name is left, for a day, and an app works on until then. A copy downloaded before that still opens.
+                if (leaves != null) {
+                    val what = if (r.newId != null) "Changed" else "Deleted"
+                    SpaceRow(r.name, r.type, Mark.LEAVING, if (r.community.isBlank()) what else "$what by ${r.community}", edge, mark = hoursLeft(leaves - System.currentTimeMillis()), onClick = { if (selected.isNotEmpty()) Unit else if (r.docId?.let(vm::document) != null || r.pin) openSaved(r)() else UndoNote.show("Its maker deleted this file.") }) { on, close -> savedMenu(r, on, close) }
+                } else SpaceRow(r.name, r.type, Mark.BOOKMARK, r.community, edge, mark = if (r.pin) "Bookmark, code pin" else "Bookmark", onClick = { if (selected.isEmpty()) openSaved(r)() }) { on, close -> savedMenu(r, on, close) }
             }
             fun androidx.compose.foundation.lazy.LazyListScope.row(i: Int, own: Own, first: Boolean, last: Boolean) {
+                own.saved?.let { savedRow(it, first, last); return }
                 val posted = CommunitiesEntry.isPosted(own.id)
                 fun post(key: String) = if (posted || !CommunitiesEntry.canPost) null else RowAction(R.drawable.nk_up, "Post it") { nav.push(Dest.Extra("publish", "|$key=${own.id}")) }
                 own.item?.let { f ->
                     item(key = f.id, contentType = "item") {
                         val open = { nav.push(Dest.Extra("space-file", f.id)) }
-                        SpaceRow(f.name, f.type, if (posted) Mark.POSTED else Mark.PRIVATE, f.what, rowMotion().riseIn(3 + i.coerceAtMost(8)).inCard(first, last, if (f.id in selected) Tint else Card), selected = if (selected.isEmpty()) null else f.id in selected, onClick = { if (selected.isNotEmpty()) toggle(f.id) else open() }) { on, close ->
-                            RowMenu(on, close, f.name, "${f.type}, ${f.what.lowercase()}", standing(posted), listOfNotNull(
-                                RowAction(R.drawable.nk_file, "Open", open), if (f.words) RowAction(R.drawable.nk_rename, "Edit code") { SpaceEdit.start(vm, f.id) } else null, post("space"),
-                            ), onHeldDelete = { CommunitiesEntry.deleteSpaceFile(f.id) })
-                        }
+                        SpaceRow(f.name, f.type, if (posted) Mark.POSTED else Mark.PRIVATE, f.what, rowMotion().riseIn(3 + i.coerceAtMost(8)).inCard(first, last, if (f.id in selected) Tint else Card), selected = if (selected.isEmpty()) null else f.id in selected, onClick = { if (selected.isNotEmpty()) toggle(f.id) else open() }) { on, close -> itemMenu(f, on, close) }
                     }
                 }
                 val d = own.doc
@@ -210,48 +245,37 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                     )
                 }
             }
-            fun androidx.compose.foundation.lazy.LazyListScope.bookmarks(rows: List<SavedFile>) = itemsIndexed(rows, key = { _, r -> "saved:" + r.id }, contentType = { _, _ -> "saved" }) { at, r ->
-                val edge = rowMotion().inCard(at == 0, at == rows.lastIndex)
-                val copy = r.docId?.let(vm::document)
-                val open = { if (copy != null) onOpen(copy.docId) else nav.push(Dest.Extra("saved-file", r.id)) }
-                // Deleted by its maker: the name is left, for a day, and an app works on until then. A copy downloaded before that still opens.
-                val leaves = r.leavesAtMillis
-                if (leaves != null) {
-                    val what = if (r.newId != null) "Changed" else "Deleted"
-                    SpaceRow(r.name, r.type, Mark.LEAVING, if (r.community.isBlank()) what else "$what by ${r.community}", edge, mark = hoursLeft(leaves - System.currentTimeMillis()), onClick = { if (copy != null || r.pin) open() else UndoNote.show("Its maker deleted this file.") }) { on, close ->
-                        RowMenu(on, close, r.name, r.type, null, listOfNotNull(
-                            if (copy != null || r.pin) RowAction(R.drawable.nk_file, "Open", open) else null,
-                            r.newId?.let { new -> RowAction(R.drawable.nk_file, "Open the new one") { nav.push(Dest.Extra("publication", new)) } },
-                            RowAction(R.drawable.nk_save_on, "Remove bookmark") { CommunitiesEntry.unsave(r.id) },
-                        ))
-                    }
-                } else SpaceRow(r.name, r.type, Mark.BOOKMARK, r.community, edge, mark = if (r.pin) "Bookmark, code pin" else "Bookmark", onClick = open) { on, close ->
-                    RowMenu(on, close, r.name, copy?.let { "${r.type}, ${longOf(it)}" } ?: listOf(r.type, r.what.lowercase()).filter { it.isNotEmpty() }.joinToString(), if (r.community.isBlank()) null else "Bookmarked from ${r.community}", listOfNotNull(
-                        RowAction(R.drawable.nk_file, "Open", open),
-                        if (CommunitiesEntry.canDownload(r.id)) RowAction(R.drawable.nk_download, "Download") { CommunitiesEntry.download(vm, r.id) } else null,
-                        RowAction(R.drawable.nk_save_on, "Remove bookmark") { CommunitiesEntry.unsave(r.id) },
-                        copy?.let { RowAction(R.drawable.nk_list, "More") { sheet = DocSheet.Actions(it) } },
-                    ))
-                }
-            }
             if (searching || q.isNotEmpty()) {
-                // The three tabs step aside: what is found stands under the name of the tab it is in.
-                val a = files.filter { q.isEmpty() || fits(it) }; val b = pins.filter { q.isEmpty() || fits(it) }; val c = saved.filter { q.isEmpty() || fits(it) }
-                for ((name, rows) in listOf("Files" to a, "Code pins" to b)) if (rows.isNotEmpty()) {
+                // The tabs step aside: what is found stands under the name of its kind, once.
+                val found = listOf("Files" to files, "Articles" to articles, "Code pins" to pins).map { (name, all) -> name to all.filter { q.isEmpty() || fits(it) } }
+                for ((name, rows) in found) if (rows.isNotEmpty()) {
                     item(key = "g:$name") { SpaceHead(name, rowMotion().padding(top = 28.dp, bottom = 8.dp)) }
                     rows.forEachIndexed { i, own -> row(i, own, i == 0, i == rows.lastIndex) }
                 }
-                if (c.isNotEmpty()) { item(key = "g:Bookmarks") { SpaceHead("Bookmarks", rowMotion().padding(top = 28.dp, bottom = 8.dp)) }; bookmarks(c) }
-                if (q.isNotEmpty() && a.isEmpty() && b.isEmpty() && c.isEmpty()) item(key = "nothing") { SpaceNote("Nothing in My Space matches \u201C$q\u201D.", rowMotion().padding(top = 28.dp)) }
+                if (q.isNotEmpty() && found.all { it.second.isEmpty() }) item(key = "nothing") { SpaceNote("Nothing in My Space matches \u201C$q\u201D.", rowMotion().padding(top = 28.dp)) }
             } else {
-                if (CommunitiesEntry.ENABLED) item(key = "note") { Text(if (chosen == 2) "Other people's. A deleted one stays 24 hours." else "Private until you post them.", fontSize = 12.ds, lineHeight = 16.ds, color = Muted, modifier = rowMotion().padding(top = 28.dp, bottom = 10.dp).onPaper()) }
-                if (chosen == 2) {
-                    if (saved.isEmpty()) item(key = "none") { SpaceNote("Tap the bookmark on any post and it shows here.", rowMotion()) } else bookmarks(saved)
+                if (chosen == 1) {
+                    if (pins.isEmpty()) item(key = "none") { SpaceNote("Tap + and choose Add code, or bookmark a code pin. It stands here as an app.", rowMotion().padding(top = 28.dp)) }
+                    else {
+                        item(key = "order") { AppOrderButton(rowMotion().padding(top = 12.dp)) }
+                        val apps = SpaceApps.sorted(pins.mapNotNull { o ->
+                            o.item?.let { f -> SpaceApp(f.id, f.name, if (CommunitiesEntry.isPosted(f.id)) "Posted" else "Private", f.at, f.changedAt, open = { nav.push(Dest.Extra("space-file", f.id)) }) { on, close -> itemMenu(f, on, close) } }
+                                ?: o.saved?.let { r -> SpaceApp(r.id, r.name, r.leavesAtMillis?.let { hoursLeft(it - System.currentTimeMillis()) } ?: r.community, r.savedAtMillis, 0, r.leavesAtMillis != null, openSaved(r)) { on, close -> savedMenu(r, on, close) } }
+                        })
+                        apps.chunked(across).forEachIndexed { i, some -> item(key = "apps:$i", contentType = "apps") { AppRow(some, across, Modifier.padding(top = 4.dp)) } }
+                    }
+                    return@LazyColumn
+                }
+                if (CommunitiesEntry.ENABLED) item(key = "note") { Text(if (chosen >= 2) "Other people's. A deleted one stays 24 hours." else "Yours are private until you post them.", fontSize = 12.ds, lineHeight = 16.ds, color = Muted, modifier = rowMotion().padding(top = 28.dp, bottom = 10.dp).onPaper()) }
+                if (chosen >= 2) {
+                    val some = if (chosen == 2) saved else articles.mapNotNull { it.saved }
+                    if (some.isEmpty()) item(key = "none") { SpaceNote(if (chosen == 2) "Tap the bookmark on any post and it shows here." else "Bookmark an article and it shows here.", rowMotion()) }
+                    some.forEachIndexed { i, r -> savedRow(r, i == 0, i == some.lastIndex) }
                 } else {
-                    val mine = if (chosen == 1) pins else files
+                    val mine = files
                     val inFolders = vm.shownFolders.flatMap { vm.linkedFiles[it].orEmpty() }.toSet()
                     val rest = mine.filter { it.id !in inFolders }
-                    if (mine.isEmpty()) item(key = "none") { SpaceNote(if (chosen == 1) "Tap + and choose Add code. It opens here as a working page." else "Tap + to add any file. It stays on this phone until you post it.", rowMotion()) }
+                    if (mine.isEmpty()) item(key = "none") { SpaceNote("Tap + to add any file. It stays on this phone until you post it.", rowMotion()) }
                     // From 9 on, the list is split into This week, Last week and months.
                     val split = rest.size >= 9
                     rest.forEachIndexed { i, own ->
@@ -259,13 +283,13 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                         if (split && (i == 0 || group != sayGroup(rest[i - 1].at))) item(key = "g:$group") { SpaceHead(group, rowMotion().padding(top = if (i == 0) 8.dp else 28.dp, bottom = 8.dp)) }
                         row(i, own, i == 0 || group != (if (split) sayGroup(rest[i - 1].at) else ""), i == rest.lastIndex || split && group != sayGroup(rest[i + 1].at))
                     }
-                    // A linked folder keeps its files together under its own name (round 4). One with nothing for either tab says so under Files.
+                    // A linked folder keeps its files together under its own name (round 4). Its code pins stand with the other apps.
                     vm.shownFolders.forEach { tree ->
                         val ids = vm.linkedFiles[tree].orEmpty().toSet()
                         val here = mine.filter { it.id in ids }
-                        val bare = here.isEmpty() && (chosen == 0 && pins.none { it.id in ids })
+                        val bare = here.isEmpty()
                         if (here.isNotEmpty() || bare) item(key = "folder:$tree") { FolderHead(vm.folderLabel(tree), rowMotion().padding(top = 14.dp)) { vm.unwatchFolder(tree) } }
-                        if (bare) item(key = "folder0:$tree") { SpaceNote("Empty. Files show up here as you save them.", rowMotion().padding(vertical = 8.dp)) }
+                        if (bare) item(key = "folder0:$tree") { SpaceNote(if (pins.any { it.id in ids }) "Only code. It stands under Code pins." else "Empty. Files show up here as you save them.", rowMotion().padding(vertical = 8.dp)) }
                         here.forEachIndexed { i, own -> row(i, own, i == 0, i == here.lastIndex) }
                     }
                 }
@@ -320,14 +344,15 @@ internal fun hoursLeft(left: Long): String { val hours = ((left + 3_599_999) / 3
 @Composable
 private fun SpaceNote(text: String, modifier: Modifier = Modifier) = Text(text, color = Muted, fontSize = 14.ds, lineHeight = 20.ds, modifier = modifier.onPaper())
 
-private val SPACE_TABS = listOf("Files", "Code pins", "Bookmarks")
+private val SPACE_TABS = listOf(0 to "Files", 3 to "Articles", 1 to "Code pins", 2 to "Bookmarks")
 
-/** The three tabs, each with how many it holds. They change by a tap only: a swipe there goes to Home. [leaving]: a bookmark goes within a day. */
+/** The tabs, each with how many it holds. They change by a tap only: a swipe there goes to Home. [leaving]: a bookmark goes within a day. */
 @Composable
-private fun SpaceTabs(counts: List<Int>, chosen: Int, leaving: Boolean, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+private fun SpaceTabs(counts: Map<Int, Int>, chosen: Int, leaving: Boolean, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     Column(modifier.fillMaxWidth().background(Bg)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            SPACE_TABS.forEachIndexed { i, name ->
+        // They fit on a phone; with large letters the row can be moved sideways.
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            SPACE_TABS.forEach { (i, name) ->
                 val on = i == chosen
                 Column(
                     Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).pressable(label = name) { onSelect(i) }
@@ -335,7 +360,7 @@ private fun SpaceTabs(counts: List<Int>, chosen: Int, leaving: Boolean, modifier
                 ) {
                     Row(Modifier.height(42.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(name, fontFamily = Serif, fontWeight = FontWeight.Medium, fontSize = 14.ds, color = if (on) TextHi else Muted, maxLines = 1)
-                        Rolling(counts[i], TextStyle(fontFamily = Sans, fontSize = 12.ds, fontWeight = FontWeight.Medium, color = Muted), Modifier.padding(start = 6.dp), key = "space:$i", text = { "$it" })
+                        Rolling(counts.getValue(i), TextStyle(fontFamily = Sans, fontSize = 12.ds, fontWeight = FontWeight.Medium, color = Muted), Modifier.padding(start = 4.dp), key = "space:$i", text = { "$it" })
                         if (i == 2 && leaving) Box(Modifier.padding(start = 5.dp).size(6.dp).clip(CircleShape).background(TextHi))
                     }
                     Box(Modifier.height(2.dp).fillMaxWidth().background(if (on) TextHi else Color.Transparent))

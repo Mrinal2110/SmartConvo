@@ -65,6 +65,7 @@ object CommunitiesEntry {
         Saves.init(app)
         SpaceFiles.init(app)
         AppData.init(app)
+        com.folenzo.app.ui.SpaceApps.init(app)
         Posted.init(app)
         SealedPdf.sweep(app)
         PushTokens.init(app)
@@ -89,7 +90,7 @@ object CommunitiesEntry {
 
     /** The person's own pictures, web pages, code and other files kept just as they are. */
     fun spaceFiles(): List<com.folenzo.app.ui.SpaceItem> = SpaceFiles.rows.filter { it.from == null }
-        .map { com.folenzo.app.ui.SpaceItem(it.id, com.folenzo.app.communities.titleOf(it.name), it.ending.uppercase().ifEmpty { "FILE" }, kindWords(it.ending, it.size), it.at, pin = runsCode(it.ending), words = it.ending in EDITED) }
+        .map { com.folenzo.app.ui.SpaceItem(it.id, com.folenzo.app.communities.titleOf(it.name), it.ending.uppercase().ifEmpty { "FILE" }, kindWords(it.ending, it.size), it.at, pin = runsCode(it.ending), words = it.ending in EDITED, changedAt = it.changedAt) }
     /** The kinds of file whose code can be changed in My Space. */
     internal fun canEdit(f: SpaceFile) = f.ending in EDITED
     private val EDITED = setOf("html", "htm", "py", "js", "css", "json")
@@ -292,6 +293,7 @@ object CommunitiesEntry {
         val fresh = remember(uid) { !signed || !Folenzo.setupDone.value }
         androidx.compose.runtime.LaunchedEffect(uid) {
             vm.useAccount(uid)
+            com.folenzo.app.ui.SpaceApps.use(uid)
             AppData.use(uid) // first: the list below may find an app whose last day is over
             Saves.use(uid)
             SpaceFiles.use(uid)
@@ -355,7 +357,7 @@ object CommunitiesEntry {
         Folenzo.signOut(context)
     }
     /** Deletes the account on the server, then [wipe] clears this account's data on the phone, then signs out. */
-    suspend fun deleteAccount(context: android.content.Context, wipe: () -> Unit = {}) = Folenzo.deleteAccount(context) { Saves.erase(); SpaceFiles.erase(); AppData.erase(); Posted.erase(); Removals.erase(); NewPost.clear(); NewArticle.clear(); Suppliers.erase(context); wipe() }
+    suspend fun deleteAccount(context: android.content.Context, wipe: () -> Unit = {}) = Folenzo.deleteAccount(context) { Saves.erase(); SpaceFiles.erase(); AppData.erase(); com.folenzo.app.ui.SpaceApps.erase(); Posted.erase(); Removals.erase(); NewPost.clear(); NewArticle.clear(); Suppliers.erase(context); wipe() }
 
     /**
      * Settings row for folenzo staff only: opens admin panel in the browser, where the person signs in with

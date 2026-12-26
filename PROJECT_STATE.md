@@ -81,7 +81,7 @@ Unfinished work belongs on a branch of its own, never on `main`. Branches that s
 
 `docs/DECISIONS.md` has the decisions up to 0.9.96. Since then:
 
-- My Space is a private locker: Files, Code pins, Bookmarks. No tags, no rename. Rows say Private or Posted.
+- My Space is a private locker by kind: Files, Articles, Code pins, and Bookmarks. A bookmark is under its own kind too. Code pins stand as apps on a phone do, sorted by recently opened, recently changed or A to Z. No tags, no rename. Files say Private or Posted.
 - Home shows the hashtags a person follows, at least 7 at sign-up. #CodePin and #Article are normal hashtags.
 - Community is one page and replaces Subs. Community names are unique, ignoring capitals and spaces.
 - Blocking sits in Settings, by name or username.

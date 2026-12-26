@@ -57,6 +57,7 @@ internal val SpaceFile.ending get() = endingOf(mime).let { if (it == "bin") name
  */
 @Composable
 internal fun SpaceFilePage(host: CommunitiesHost, arg: String) {
+    LaunchedEffect(arg) { com.folenzo.app.ui.SpaceApps.opened(arg) }
     if ('|' in arg) { BookmarkedPage(host, arg); return }
     val f = SpaceFiles.find(arg)
     // Deleted here, or this account's list isn't there.

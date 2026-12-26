@@ -38,6 +38,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import com.folenzo.app.ui.SpaceApps
+import androidx.compose.ui.test.performSemanticsAction
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -60,24 +62,31 @@ class SpaceTest {
         .put("title", "Split the bill").put("kind", "file").put("mime", "text/html").put("size", 5000).put("sha256", "x").put("status", "ready").put("allow_saving", true)
         .put("published_at", java.time.Instant.now().toString())
 
+    private fun other(id: String, title: String, kind: String, mime: String?) = JSONObject(post.toString()).put("id", id).put("title", title).put("kind", kind).put("mime", mime ?: JSONObject.NULL).put("saved_at", java.time.Instant.now().minusSeconds(60).toString())
     private fun hasLabel(label: String) = SemanticsMatcher(label) { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }
     private fun wait(times: Int = 10) = repeat(times) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(8) }
     private fun shot(name: String) { rule.onAllNodes(isRoot()).let { all -> val n = all.fetchSemanticsNodes().size; (0 until n).forEach { i -> all[i].captureRoboImage("build/screens/space/$name${if (i == 0) "" else "-$i"}.png") } } }
     private fun tap(label: String) { rule.onAllNodes(hasLabel(label)).onLast().performClick(); wait() }
     private fun word(text: String) { rule.onNodeWithText(text).performClick(); wait() }
+    /** An app is held, as on a phone. */
+    private fun hold(name: String) { rule.onNode(hasLabel("Open $name")).performSemanticsAction(SemanticsActions.OnLongClick); wait() }
     private fun options(name: String) { rule.onNodeWithContentDescription("Options for $name").performClick(); wait() }
 
     @Before fun setUp() {
         FakeAndroidKeyStore.install()
         phone = ApplicationProvider.getApplicationContext()
-        HomeCache.clear(phone); SpaceFiles.init(phone); SpaceFiles.use("me"); Posted.init(phone); Posted.use("me"); Saves.init(phone)
+        HomeCache.clear(phone); SpaceFiles.init(phone); SpaceFiles.use("me"); Posted.init(phone); Posted.use("me"); Saves.init(phone); SpaceApps.init(phone); SpaceApps.use("me")
         CommunitiesEntry.init(phone)
-        Api.fake = { _, path, _ ->
+        val taken = java.util.Collections.synchronizedSet(HashSet<String>()) // bookmarks taken out: the cloud leaves them out from then on
+        fun left(a: JSONArray) = JSONArray((0 until a.length()).map { a.getJSONObject(it) }.filter { it.getString("id") !in taken })
+        Api.fake = { method, path, _ ->
+            if (method == "DELETE") taken += path.split("/")[2]
             when {
                 path.startsWith("/app/look") -> JSONObject().put("home", JSONObject()).put("plan", JSONObject().put("premium_gate", true).put("details", true).put("community", true).put("preview_posts", 20))
-                path == "/me/saves" -> JSONObject().put("items", JSONArray().put(JSONObject(post.toString()).put("saved_at", java.time.Instant.now().toString())))
-                    .put("leaving", JSONArray().put(JSONObject().put("id", "gone1").put("file", 0).put("name", "Hostel packing list").put("kind", "file")
-                        .put("mime", "text/plain").put("community_name", "Dev Menon").put("community_handle", "dev.menon").put("personal", true).put("until", java.time.Instant.now().plusSeconds(5 * 3600 - 60).toString())))
+                path == "/me/saves" -> JSONObject().put("items", left(JSONArray().put(JSONObject(post.toString()).put("saved_at", java.time.Instant.now().toString()))
+                    .put(other("d1", "Exam timetable", "file", "application/pdf")).put(other("w1", "Why rivers bend", "text", null))))
+                    .put("leaving", left(JSONArray().put(JSONObject().put("id", "gone1").put("file", 0).put("name", "Hostel packing list").put("kind", "file")
+                        .put("mime", "text/plain").put("community_name", "Dev Menon").put("community_handle", "dev.menon").put("personal", true).put("until", java.time.Instant.now().plusSeconds(5 * 3600 - 60).toString()))))
                 else -> JSONObject().put("items", JSONArray())
             }
         }
@@ -89,7 +98,7 @@ class SpaceTest {
     }
 
     @After fun tearDown() {
-        Saves.erase(); Posted.erase(); SpaceFiles.erase(); HomeCache.clear(phone); Api.fake = null; UndoNote.clear(); SpaceEdit.now = null; com.folenzo.app.ui.SpaceTab.now = 0
+        SpaceApps.erase(); Saves.erase(); Posted.erase(); SpaceFiles.erase(); HomeCache.clear(phone); Api.fake = null; UndoNote.clear(); SpaceEdit.now = null; com.folenzo.app.ui.SpaceTab.now = 0
         vm.documents.forEach { vm.delete(it.docId) }; wait(3)
     }
 
@@ -104,29 +113,50 @@ class SpaceTest {
 
     private fun tab(name: String) { tap(name) }
 
-    @Test fun threeTabs() {
+    @Test fun everyKindHasItsPlace() {
         show(); shot("my-space")
-        rule.onNodeWithText("Private until you post them.").assertExists(); rule.onNodeWithText("River steps").assertExists(); rule.onNodeWithText("Shop opening notes").assertExists()
-        assertEquals(2, rule.onAllNodesWithText("Private").fetchSemanticsNodes().size); rule.onNodeWithText("Birthday invite").assertDoesNotExist()
-        tab("Code pins"); shot("code-pins"); rule.onNodeWithText("River steps").assertDoesNotExist(); rule.onNodeWithText("Posted").assertExists()
-        options("Birthday invite"); shot("menu-posted")
-        rule.onNodeWithText("HTML, web page").assertExists(); rule.onNodeWithText("Posted. Anyone can open it.").assertExists(); rule.onNodeWithText("Post it").assertDoesNotExist()
-        word("Open"); shot("web-page"); rule.onNodeWithContentDescription("Back").performClick(); wait()
-        tab("Bookmarks"); shot("bookmarks"); rule.onNodeWithText("Bookmark, code pin").assertExists(); rule.onNodeWithText("@dev.menon").assertExists()
+        for (t in listOf("Yours are private until you post them.", "River steps", "Shop opening notes", "Exam timetable")) rule.onNodeWithText(t).assertExists()
+        for (t in listOf("Birthday invite", "Split the bill", "Why rivers bend")) rule.onNodeWithText(t).assertDoesNotExist()
+        assertEquals(2, rule.onAllNodesWithText("Private").fetchSemanticsNodes().size)
+        tab("Articles"); shot("articles"); rule.onNodeWithText("Why rivers bend").assertExists(); rule.onNodeWithText("Exam timetable").assertDoesNotExist()
+        tab("Bookmarks"); shot("bookmarks"); for (t in listOf("Split the bill", "Exam timetable", "Why rivers bend", "Bookmark, code pin")) rule.onNodeWithText(t).assertExists()
+        rule.onNodeWithText("River steps").assertDoesNotExist()
         options("Split the bill"); shot("menu-bookmark"); rule.onNodeWithText("Bookmarked from @dev.menon").assertExists(); rule.onNodeWithText("Download").assertDoesNotExist()
-        word("Remove bookmark"); assertTrue(Saves.open.isEmpty())
+        word("Remove bookmark"); assertEquals(2, Saves.open.size)
+        tab("Code pins"); rule.onNodeWithText("Split the bill").assertDoesNotExist(); tab("Bookmarks")
         // Its maker deleted this one: the row says so, opens nothing, and can be taken out early.
         rule.onNodeWithText("5 hours left").assertExists(); rule.onNodeWithText("Deleted by @dev.menon").assertExists(); assertTrue(!Saves.has("other", 0))
         tap("Open Hostel packing list"); assertEquals("Its maker deleted this file.", UndoNote.now?.text)
         options("Hostel packing list"); rule.onNodeWithText("Open").assertDoesNotExist()
-        word("Remove bookmark"); assertTrue(Saves.rows.isEmpty()); shot("bookmarks-empty")
+        word("Remove bookmark"); Saves.rows.forEach { Saves.remove(it.id) }; wait(); shot("bookmarks-empty")
         rule.onNodeWithText("Tap the bookmark on any post and it shows here.").assertExists()
+        tab("Articles"); rule.onNodeWithText("Bookmark an article and it shows here.").assertExists()
     }
 
-    @Test fun searchLooksInAllThree() {
+    private fun inOrder(vararg names: String) = assertEquals(names.toList(), names.sortedWith(compareBy({ rule.onNode(hasLabel("Open $it")).fetchSemanticsNode().positionInRoot.y }, { rule.onNode(hasLabel("Open $it")).fetchSemanticsNode().positionInRoot.x })))
+
+    @Test fun codePinsStandAsApps() {
+        runBlocking { SpaceFiles.add("Water diary.html", "text/html", "<p>1".toByteArray()); SpaceFiles.add("Zebra maze.html", "text/html", "<p>2".toByteArray()); SpaceFiles.add("quiz night.py", "text/x-python", "print(1)".toByteArray()) }
+        show(); tab("Code pins"); shot("apps")
+        rule.onNodeWithText("River steps").assertDoesNotExist(); rule.onNodeWithText("Posted").assertExists(); rule.onNodeWithText("@dev.menon").assertExists()
+        inOrder("quiz night", "Zebra maze", "Water diary", "Birthday invite")
+        hold("Birthday invite"); shot("menu-posted")
+        rule.onNodeWithText("HTML, web page").assertExists(); rule.onNodeWithText("Posted. Anyone can open it.").assertExists(); rule.onNodeWithText("Post it").assertDoesNotExist()
+        word("Open"); shot("web-page"); rule.onNodeWithContentDescription("Back").performClick(); wait()
+        inOrder("Birthday invite", "quiz night", "Zebra maze", "Water diary") // the one just opened stands first
+        tap("Change the order"); shot("apps-order"); word("A to Z"); inOrder("Birthday invite", "quiz night", "Split the bill", "Water diary", "Zebra maze")
+        runBlocking { SpaceFiles.change(SpaceFiles.rows.first { it.name.startsWith("Water") }.id, "Water diary.html", "<p>3".toByteArray()) }
+        tap("Change the order"); word("Recently changed"); inOrder("Water diary", "quiz night", "Zebra maze", "Birthday invite"); shot("apps-changed")
+        SpaceApps.use(null); SpaceApps.use("me"); assertEquals("remembered", com.folenzo.app.ui.AppOrder.CHANGED, SpaceApps.order)
+        SpaceApps.use("somebody else"); assertTrue(SpaceApps.openedAt.isEmpty()); SpaceApps.use("me"); assertEquals(1, SpaceApps.openedAt.size)
+    }
+
+    @Test fun appsAtNight() { show(dark = true); tab("Code pins"); shot("apps-dark") }
+
+    @Test fun searchLooksEverywhere() {
         show(); tap("Search"); rule.onNodeWithContentDescription("Search My Space").performTextReplacement("i"); wait(); shot("search")
-        rule.onNodeWithText("Private until you post them.").assertDoesNotExist()
-        for (t in listOf("Files", "Code pins", "Bookmarks", "River steps", "Birthday invite", "Split the bill")) rule.onNodeWithText(t).assertExists()
+        rule.onNodeWithText("Yours are private until you post them.").assertDoesNotExist(); rule.onNodeWithText("Bookmarks").assertDoesNotExist()
+        for (t in listOf("Files", "Articles", "Code pins", "River steps", "Birthday invite", "Split the bill", "Exam timetable", "Why rivers bend")) rule.onNodeWithText(t).assertExists() // each once
         rule.onNodeWithContentDescription("Search My Space").performTextReplacement("zzz"); wait()
         rule.onNodeWithText("Nothing in My Space matches \u201Czzz\u201D.").assertExists()
     }
@@ -164,7 +194,7 @@ class SpaceTest {
 
     /** Only words and code can be changed, and nothing changes a file's name. */
     @Test fun editing() {
-        show(); tab("Code pins"); options("Birthday invite"); word("Edit code"); shot("edit-code"); rule.onNodeWithContentDescription("Name").assertDoesNotExist()
+        show(); tab("Code pins"); hold("Birthday invite"); word("Edit code"); shot("edit-code"); rule.onNodeWithContentDescription("Name").assertDoesNotExist()
         rule.onNodeWithContentDescription("Code").performTextReplacement("<h1>Tara turns six</h1>"); wait(2)
         rule.onNodeWithText("Save").performScrollTo().performClick(); wait(20)
         val f = SpaceFiles.rows.first { it.mime == "text/html" }

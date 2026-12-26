@@ -23,10 +23,11 @@ internal data class SavedRow(
     val until: Long? = null,
     /** Its maker changed it: the post with the new one. */
     val newId: String? = null,
+    val article: Boolean = false,
 ) {
     val id get() = "$pid|$file"
     fun asSavedFile() = com.folenzo.app.ui.SavedFile(id, name, type, CommunitiesEntry.fromOf(this), at, Links.forFile(pid, file)?.docId,
-        type.lowercase().let { if (runsCode(it) || isPicture(it)) kindWords(it, 0) else "" }, until, pin = runsCode(type.lowercase()), newId = newId)
+        type.lowercase().let { if (runsCode(it) || isPicture(it)) kindWords(it, 0) else "" }, until, pin = runsCode(type.lowercase()), newId = newId, article = article)
 }
 
 /**
@@ -78,7 +79,7 @@ internal object Saves {
             val list = o.getJSONArray("rows")
             rows = (0 until list.length()).map { i ->
                 val r = list.getJSONObject(i)
-                SavedRow(r.getString("p"), r.getInt("f"), r.getString("n"), r.optString("t"), r.optString("c"), r.optLong("a"), r.optLong("u").takeIf { it > 0 }, r.optString("v").ifEmpty { null })
+                SavedRow(r.getString("p"), r.getInt("f"), r.getString("n"), r.optString("t"), r.optString("c"), r.optLong("a"), r.optLong("u").takeIf { it > 0 }, r.optString("v").ifEmpty { null }, r.optBoolean("w"))
             }
             val w = o.getJSONObject("waiting")
             w.keys().forEach { waiting[it] = w.getBoolean(it) }
@@ -123,7 +124,7 @@ internal object Saves {
     fun remove(id: String) { rows.firstOrNull { it.id == id }?.let { set(it, false) } }
 
     private fun rowOf(p: Publication, f: PostFile, at: Long = System.currentTimeMillis()) =
-        SavedRow(p.id, f.index, f.name, extOf(p.kind, f.mime), p.byline, at)
+        SavedRow(p.id, f.index, f.name, extOf(p.kind, f.mime), p.byline, at, article = p.kind == "text")
 
     private fun set(row: SavedRow, on: Boolean, offerUndo: Boolean = true) {
         rows = if (on) (rows.filterNot { it.id == row.id } + row).sortedByDescending { it.at } else rows.filterNot { it.id == row.id }
@@ -153,7 +154,7 @@ internal object Saves {
     private fun keep() {
         val uid = account ?: return
         val list = JSONArray()
-        rows.forEach { list.put(JSONObject().put("p", it.pid).put("f", it.file).put("n", it.name).put("t", it.type).put("c", it.community).put("a", it.at).put("u", it.until ?: 0L).put("v", it.newId.orEmpty())) }
+        rows.forEach { list.put(JSONObject().put("p", it.pid).put("f", it.file).put("n", it.name).put("t", it.type).put("c", it.community).put("a", it.at).put("u", it.until ?: 0L).put("v", it.newId.orEmpty()).put("w", it.article)) }
         val w = JSONObject()
         waiting.forEach { (id, on) -> w.put(id, on) }
         prefs()?.edit()?.putString(uid, JSONObject().put("rows", list).put("waiting", w).toString())?.apply()
@@ -219,7 +220,7 @@ internal object Saves {
                 val cloud = got.flatMap { s ->
                     Seen.keep(s.publication)
                     filesOf(s.publication).filter { s.files == null || it.index in s.files }.map { rowOf(s.publication, it, s.at) }
-                } + leaving.map { SavedRow(it.pid, it.file, it.name, extOf(it.kind, it.mime), it.community, it.at, it.until, it.newId) }
+                } + leaving.map { SavedRow(it.pid, it.file, it.name, extOf(it.kind, it.mime), it.community, it.at, it.until, it.newId, it.kind == "text") }
                 val mine = rows.associateBy { it.id }
                 rows = (cloud.filter { waiting[it.id] != false } + waiting.filterValues { it }.keys.mapNotNull { mine[it] })
                     .distinctBy { it.id }.sortedByDescending { it.at }

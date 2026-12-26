@@ -17,7 +17,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** A file kept in My Space as it is. [from] is the post's file it was downloaded from ("post|file"), null for the person's own. */
-internal data class SpaceFile(val id: String, val name: String, val mime: String, val size: Long, val at: Long, val from: String? = null, val changed: Int = 0)
+internal data class SpaceFile(val id: String, val name: String, val mime: String, val size: Long, val at: Long, val from: String? = null, val changed: Int = 0, val changedAt: Long = 0)
 
 /**
  * The My Space files that aren't documents folenzo reads: pictures, web pages and code, and downloads of any kind it couldn't
@@ -48,7 +48,7 @@ internal object SpaceFiles {
             val list = JSONArray(raw)
             (0 until list.length()).map { i ->
                 val o = list.getJSONObject(i)
-                SpaceFile(o.getString("i"), o.getString("n"), o.getString("m"), o.optLong("s"), o.optLong("a"), o.optString("f").ifEmpty { null })
+                SpaceFile(o.getString("i"), o.getString("n"), o.getString("m"), o.optLong("s"), o.optLong("a"), o.optString("f").ifEmpty { null }, changedAt = o.optLong("c"))
             }
         }.getOrDefault(emptyList())
     }
@@ -78,7 +78,7 @@ internal object SpaceFiles {
     /** A new name, and new contents when [bytes] are given. */
     suspend fun change(id: String, name: String, bytes: ByteArray? = null) {
         if (bytes != null) withContext(Dispatchers.IO) { requireNotNull(store()).save(id, bytes) }
-        rows = rows.map { if (it.id == id) it.copy(name = name, size = bytes?.size?.toLong() ?: it.size, changed = it.changed + if (bytes == null) 0 else 1) else it }
+        rows = rows.map { if (it.id == id) it.copy(name = name, size = bytes?.size?.toLong() ?: it.size, changed = it.changed + if (bytes == null) 0 else 1, changedAt = System.currentTimeMillis()) else it }
         keep()
     }
 
@@ -94,7 +94,7 @@ internal object SpaceFiles {
     private fun keep() {
         val uid = account ?: return
         val list = JSONArray()
-        rows.forEach { list.put(JSONObject().put("i", it.id).put("n", it.name).put("m", it.mime).put("s", it.size).put("a", it.at).put("f", it.from.orEmpty())) }
+        rows.forEach { list.put(JSONObject().put("i", it.id).put("n", it.name).put("m", it.mime).put("s", it.size).put("a", it.at).put("f", it.from.orEmpty()).put("c", it.changedAt)) }
         prefs()?.edit()?.putString(uid, list.toString())?.apply()
     }
 }

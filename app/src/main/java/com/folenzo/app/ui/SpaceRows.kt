@@ -55,9 +55,10 @@ import kotlinx.coroutines.launch
  */
 data class SpaceItem(val id: String, val name: String, val type: String, val what: String, val at: Long,
     /** It runs: it stands under Code pins. */ val pin: Boolean = false,
-    /** Its code can be changed here. */ val words: Boolean = false)
+    /** Its code can be changed here. */ val words: Boolean = false,
+    val changedAt: Long = 0)
 
-/** Which of My Space's tabs is open: 0 Files, 1 Code pins, 2 Bookmarks. What was just added opens its own. */
+/** Which of My Space's tabs is open: 0 Files, 1 Code pins, 2 Bookmarks, 3 Articles. What was just added opens its own. */
 internal object SpaceTab { var now by androidx.compose.runtime.mutableIntStateOf(0) }
 
 /** What My Space says about who can see one of the person's own files. */
