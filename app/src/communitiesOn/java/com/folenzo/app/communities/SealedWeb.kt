@@ -28,8 +28,6 @@ import androidx.webkit.WebViewFeature
 import androidx.webkit.WebViewMediaIntegrityApiStatusConfig
 import java.io.ByteArrayInputStream
 import java.util.UUID
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
 /**
@@ -67,7 +65,7 @@ internal class SealedWeb(
     private val own = split.second
     private val page = withoutLinks(split.first, supplies, own)
     private val main: Handler = Handler(Looper.getMainLooper())
-    /** The start script that hands the page what it saved. It is made anew each time a page starts in this box. */
+    /** The start script that hands the page what it saved. It is made anew before another page starts in this box. */
     private var handed: ScriptHandler? = null
     /** What the page saved last, as it gave it, and that text's own mark, so nothing is fetched twice. */
     private var saved = memory?.start
@@ -77,8 +75,6 @@ internal class SealedWeb(
     private var answered = SystemClock.elapsedRealtime()
     private var over = false
     private var gone = false
-    /** The first page hasn't been asked for yet. */
-    @Volatile private var first = true
     private var asleep = false
 
     /** The first error the page's own code reported, for its maker's preview. */
@@ -141,14 +137,15 @@ internal class SealedWeb(
         memory?.ask = ::readOut
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
-                if (request.isForMainFrame && request.url.toString().substringBefore('#') == home) { beforeNext(); whole(page) }
+                if (request.isForMainFrame && request.url.toString().substringBefore('#') == home) whole(page)
                 else if (request.url.toString().startsWith(home)) ownFile(request)
                 else supplies.takeIf { request.method == "GET" }?.answer(request.url.toString())?.let(::given) ?: refused()
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 look(request.url.toString())
-                // Another page of the same site opens in the same box, behind the same walls.
-                return !(request.isForMainFrame && leadsHome(request.url))
+                // Another page of the same site, or this one again, opens in the same box, behind the same walls.
+                if (request.isForMainFrame && leadsHome(request.url)) main.post { goTo(request.url.toString()) }
+                return true
             }
 
             override fun onPageCommitVisible(view: WebView, url: String) {
@@ -185,14 +182,13 @@ internal class SealedWeb(
         if (own.isEmpty || !url.toString().startsWith(home)) null
         else (own.answer(pathOf(url)) ?: own.answer(pathOf(url).trimEnd('/') + "/index.html"))?.takeIf { it.type == "text/html" }
 
-    /** A link to another page of the same folder, or back to the first one. */
-    private fun leadsHome(url: android.net.Uri) = !own.isEmpty && url.toString().startsWith(home) &&
+    /** The page starting again, a link to another page of the same folder, or back to the first one. */
+    private fun leadsHome(url: android.net.Uri) = url.toString().substringBefore('#').substringBefore('?') == home || !own.isEmpty && url.toString().startsWith(home) &&
         (ownPage(url) != null || pathOf(url).let { it == "/" || it.endsWith(".html", true) || it.endsWith(".htm", true) })
 
     /** One of the page's own files. Another whole page gets everything the first one gets: the policy, and no "link" tags. */
     private fun ownFile(request: WebResourceRequest): WebResourceResponse {
         if (request.method != "GET") return refused()
-        if (request.isForMainFrame) beforeNext()
         if (request.isForMainFrame) return ownPage(request.url)?.let { whole(withoutLinks(it.bytes, supplies, own)) } ?: whole(page)
         return own.answer(pathOf(request.url))?.let(::given) ?: refused()
     }
@@ -252,13 +248,10 @@ internal class SealedWeb(
         handed = WebViewCompat.addDocumentStartJavaScript(web, "{const SAVED=${saved ?: "''"};$BEFORE_THE_PAGE}", setOf("*"))
     }
 
-    /** The page starts again, or another page of the same folder does: it is asked once more for what it saved. Not on the main thread. */
-    private fun beforeNext() {
-        if (first) { first = false; return }
-        if (memory == null) return
-        val done = CountDownLatch(1)
-        main.post { readOut { if (!gone) handBack(); done.countDown() } }
-        done.await(NEXT_BY, TimeUnit.MILLISECONDS)
+    /** Before a page goes, it is asked for what it saved, so the next one in this box starts with all of it. */
+    private fun goTo(url: String) {
+        if (over) return
+        readOut { if (!over) { if (memory != null) handBack(); if (url == web.url) web.reload() else web.loadUrl(url) } }
     }
 
     /** Stops the page's drawing and timers while nobody is looking. */
@@ -349,7 +342,6 @@ internal class SealedWeb(
         private const val CHECK_EVERY = 1_000L
         private const val STUCK_AFTER = 6_000L
         private const val LAST_WORDS = 1_000L
-        private const val NEXT_BY = 1_000L
         /** The page's own limit is 5 million letters, like a browser's; the marks around them make the text longer. */
         private const val MOST_KEPT = 12_000_000
         private val OUTSIDE = Regex("'((?:https?|wss?)://[^'\\s]+)'")
