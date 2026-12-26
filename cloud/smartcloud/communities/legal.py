@@ -92,7 +92,7 @@ Post only what you made or may share. You keep the rights to it. You let us stor
 # Apps and games
 Some posts are apps or games. People can keep them in My Space and use them without internet.
 When you post one, you agree that people who keep it have a copy on their phone. If you delete it, or we take it down, that copy stops working within 7 days, and sooner when their phone is online.
-We can stop an app or game at once, without telling anybody first, when it breaks these terms.
+We can take down an app or game without telling anybody first, when it breaks these terms. On a phone that is offline, a copy can still open until those 7 days are over.
 Apps and games are made by people in {name}, not by us. We don't check each one before it is posted. Report one that does something wrong.
 
 # What is not allowed
