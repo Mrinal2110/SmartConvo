@@ -419,6 +419,8 @@ internal class SealedWeb(
             // Message boxes are off, because a page could trap someone in them. The words show as a note in the page instead.
             "window.alert=t=>{const d=document.createElement('div');d.textContent=t;d.style.cssText='position:fixed;left:16px;right:16px;bottom:16px;padding:14px 16px;border-radius:12px;" +
             "background:#16181b;color:#fff;font:15px/1.4 sans-serif;z-index:2147483647';d.onclick=()=>d.remove();(document.body||document.documentElement).append(d);setTimeout(()=>d.remove(),5000)};" +
+            // "Are you sure?" can't wait for an answer either, so without this every such button would be dead: the same button pressed again means yes.
+            "{const say=window.alert;let asked='',at=0;window.confirm=t=>{t=''+(t??'');const n=Date.now();if(t===asked&&n-at<5000){asked='';return true}asked=t;at=n;say(t+'\\nTap again to confirm.');return false}}" +
             // Reading cookies fails for a stranger page, which would stop its code. It gets a memory of its own instead.
             "{const c=new Map();try{Object.defineProperty(Document.prototype,'cookie',{get:()=>[...c].map(x=>x.join('=')).join('; '),set:t=>{const p=(''+t).split(';')[0],i=p.indexOf('=');if(i>0)c.set(p.slice(0,i).trim(),p.slice(i+1).trim())}})}catch(e){}}" +
             "for(const k of ['localStorage','sessionStorage']){const m=new Map();let size=0,turns=0;const local=k[0]==='l',len=(n,v)=>n.length+v.length," +

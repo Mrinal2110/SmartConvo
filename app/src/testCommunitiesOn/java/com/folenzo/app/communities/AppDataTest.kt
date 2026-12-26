@@ -115,6 +115,16 @@ class AppDataTest {
         assertEquals("kept", open("p|0").start)
     }
 
+    @Test fun theAppItselfIsKeptOnlyWhileItIsBookmarked() {
+        AppData.keepCode("p|0", "<p>app".toByteArray()); settle()
+        assertNull(wait { AppData.code("p|0") })
+        bookmark("p"); open("p|0").keep("rent 900"); AppData.keepCode("p|0", "<p>app".toByteArray()); settle()
+        assertEquals("<p>app", wait { AppData.code("p|0") }!!.decodeToString())
+        assertEquals("the app and what was typed are apart", "rent 900", open("p|0").start)
+        Saves.toggle(post("p"), post("p").files[0]); settle()
+        assertNull(wait { AppData.code("p|0") }); assertEquals("rent 900", open("p|0").start)
+    }
+
     @Test fun aBrokenFileStartsEmptyInsteadOfCrashing() {
         bookmark("p"); open("p|0").keep("rent 900"); settle()
         files()[0].writeBytes(ByteArray(40))

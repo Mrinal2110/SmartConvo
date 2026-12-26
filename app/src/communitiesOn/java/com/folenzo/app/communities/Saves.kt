@@ -127,6 +127,7 @@ internal object Saves {
         rows = if (on) (rows.filterNot { it.id == row.id } + row).sortedByDescending { it.at } else rows.filterNot { it.id == row.id }
         waiting.remove(row.id) // the latest tap goes to the end of the line
         waiting[row.id] = on
+        if (!on) AppData.dropCode(row.id)
         changes++
         keep()
         // Without its bookmark the file leaves My Space, so a copy downloaded to this phone goes with it.

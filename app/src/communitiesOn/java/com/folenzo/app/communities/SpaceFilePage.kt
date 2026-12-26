@@ -84,8 +84,11 @@ private fun BookmarkedPage(host: CommunitiesHost, arg: String) {
         supplies = { page -> FileBytes.supplies(host.vm.getApplication(), pid, at, page) },
         bytes = {
             kept?.let { SpaceFiles.read(it.id) } ?: run {
-                val p = Seen.publications[pid] ?: Seen.keep(Api.publication(pid))
-                FileBytes.of(host, p, filesOf(p).firstOrNull { it.index == at && !it.gone } ?: throw ApiError(404, GONE)).also { runCatching { Api.view(pid, at) } }
+                try {
+                    val p = Seen.publications[pid] ?: Seen.keep(Api.publication(pid))
+                    FileBytes.of(host, p, filesOf(p).firstOrNull { it.index == at && !it.gone } ?: throw ApiError(404, GONE)).also { if (runsCode(ending)) AppData.keepCode(arg, it); runCatching { Api.view(pid, at) } }
+                } catch (e: ApiError) { if (e.code == 404) AppData.dropCode(arg); throw e
+                } catch (e: java.io.IOException) { AppData.code(arg) ?: throw e }
             }
         },
     ) { open, close ->

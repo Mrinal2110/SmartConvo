@@ -37,6 +37,7 @@ internal class AppMemory(val id: String, private val account: String, val start:
  */
 internal object AppData {
     private const val FOLDER = "app_data"
+    private const val CODE = "#code"
     private const val ANSWER_BY = 1_000L
     private var ctx: Context? = null
     var account: String? = null
@@ -61,19 +62,31 @@ internal object AppData {
     suspend fun open(id: String): AppMemory? {
         val uid = account ?: return null
         newest[id]?.ask?.let { ask -> val done = CompletableDeferred<Unit>(); ask { done.complete(Unit) }; withTimeoutOrNull(ANSWER_BY) { done.await() } }
-        val file = file(uid, id) ?: return null
-        val saved = withContext(disk) { runCatching { file.takeIf { it.isFile }?.let { Vault.get(ctx!!).openBytes(it.readBytes()).decodeToString() } }.getOrNull() }
+        val saved = read(uid, id)?.decodeToString()
         return AppMemory(id, uid, saved).also { if (uid == account) newest[id] = it }
     }
 
-    internal fun write(id: String, text: String) {
+    internal fun write(id: String, text: String) = put(id, text.toByteArray())
+
+    /** The app itself, so it opens in My Space without internet too. Only what is bookmarked is kept. */
+    fun keepCode(id: String, code: ByteArray) { if (keeps(id)) put(id + CODE, code) }
+    suspend fun code(id: String): ByteArray? = account?.let { read(it, id + CODE) }
+    /** The bookmark is gone, or the maker took the app away: the copy goes, and what the person typed stays. */
+    fun dropCode(id: String) { val file = account?.let { file(it, id + CODE) } ?: return; scope.launch(disk) { file.delete() } }
+
+    private suspend fun read(uid: String, id: String): ByteArray? {
+        val file = file(uid, id) ?: return null
+        return withContext(disk) { runCatching { file.takeIf { it.isFile }?.let { Vault.get(ctx!!).openBytes(it.readBytes()) } }.getOrNull() }
+    }
+
+    private fun put(id: String, bytes: ByteArray) {
         val file = account?.let { file(it, id) } ?: return
         scope.launch(disk) {
             runCatching {
                 file.parentFile?.mkdirs()
                 // Written beside the old one first, so a phone that stops halfway still has the old one.
                 val fresh = File(file.path + ".tmp")
-                fresh.writeBytes(Vault.get(ctx!!).sealBytes(text.toByteArray()))
+                fresh.writeBytes(Vault.get(ctx!!).sealBytes(bytes))
                 check(fresh.renameTo(file))
             }
         }
