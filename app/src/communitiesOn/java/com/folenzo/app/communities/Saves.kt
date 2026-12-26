@@ -206,6 +206,8 @@ internal object Saves {
                 val mine = rows.associateBy { it.id }
                 rows = (cloud.filter { waiting[it.id] != false } + waiting.filterValues { it }.keys.mapNotNull { mine[it] })
                     .distinctBy { it.id }.sortedByDescending { it.at }
+                val there = open.map { it.id }.toSet()
+                AppData.confirmCode(there, mine.keys - there)
                 keep()
                 return@launch
             }

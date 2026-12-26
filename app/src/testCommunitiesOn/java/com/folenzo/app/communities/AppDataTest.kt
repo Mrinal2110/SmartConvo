@@ -125,6 +125,17 @@ class AppDataTest {
         assertNull(wait { AppData.code("p|0") }); assertEquals("rent 900", open("p|0").start)
     }
 
+    @Test fun aCopyOfAnAppThatWasTakenDownStopsOpening() {
+        bookmark("p"); AppData.keepCode("p|0", "<p>app".toByteArray()); settle()
+        files().forEach { it.setLastModified(System.currentTimeMillis() - 8 * 24 * 3_600_000L) }
+        assertNull("nobody confirmed it for a week", wait { AppData.code("p|0") })
+        AppData.confirmCode(listOf("p|0"), emptyList()); settle()
+        assertEquals("<p>app", wait { AppData.code("p|0") }!!.decodeToString())
+        Api.fake = { _, path, _ -> if (path == "/me/saves") JSONObject().put("items", JSONArray()) else JSONObject() }
+        Saves.refresh(); settle(); Saves.refresh(); settle()
+        assertTrue("the phone was online and the app is gone", files().isEmpty())
+    }
+
     @Test fun aBrokenFileStartsEmptyInsteadOfCrashing() {
         bookmark("p"); open("p|0").keep("rent 900"); settle()
         files()[0].writeBytes(ByteArray(40))

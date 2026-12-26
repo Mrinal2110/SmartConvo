@@ -38,6 +38,7 @@ internal class AppMemory(val id: String, private val account: String, val start:
 internal object AppData {
     private const val FOLDER = "app_data"
     private const val CODE = "#code"
+    private const val CONFIRMED_FOR = 7 * 24 * 3_600_000L
     private const val ANSWER_BY = 1_000L
     private var ctx: Context? = null
     var account: String? = null
@@ -68,9 +69,21 @@ internal object AppData {
 
     internal fun write(id: String, text: String) = put(id, text.toByteArray())
 
-    /** The app itself, so it opens in My Space without internet too. Only what is bookmarked is kept. */
+    /**
+     * The app itself, so it opens in My Space without internet too. Only what is bookmarked is kept, and only when its maker lets
+     * people keep it. A copy the cloud hasn't confirmed for [CONFIRMED_FOR] doesn't open: it may have been taken down since.
+     */
     fun keepCode(id: String, code: ByteArray) { if (keeps(id)) put(id + CODE, code) }
-    suspend fun code(id: String): ByteArray? = account?.let { read(it, id + CODE) }
+    suspend fun code(id: String): ByteArray? = account?.let { uid ->
+        val at = withContext(disk) { file(uid, id + CODE)?.lastModified() ?: 0 }
+        if (System.currentTimeMillis() - at > CONFIRMED_FOR) null else read(uid, id + CODE)
+    }
+    /** The cloud just sent the list of bookmarks: what is on it may stay, and the copy of anything else goes. */
+    fun confirmCode(there: Collection<String>, gone: Collection<String>) {
+        val uid = account ?: return
+        gone.forEach(::dropCode)
+        scope.launch(disk) { there.forEach { id -> file(uid, id + CODE)?.takeIf { it.isFile }?.setLastModified(System.currentTimeMillis()) } }
+    }
     /** The bookmark is gone, or the maker took the app away: the copy goes, and what the person typed stays. */
     fun dropCode(id: String) { val file = account?.let { file(it, id + CODE) } ?: return; scope.launch(disk) { file.delete() } }
 

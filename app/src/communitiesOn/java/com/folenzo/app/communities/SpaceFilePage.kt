@@ -79,6 +79,9 @@ private fun BookmarkedPage(host: CommunitiesHost, arg: String) {
     if (kept == null && !runsCode(ending) && !isPicture(ending)) { ReadPage(host, arg); return }
     val name = row?.name ?: kept?.name.orEmpty()
     val from = row?.let { CommunitiesEntry.fromOf(it) }.orEmpty()
+    val context = LocalContext.current
+    var reporting by remember { mutableStateOf(false) }
+    if (reporting) ReportSheet("publication", pid, from.ifEmpty { null }, { PostActs.keepReported(context, pid) }, onAway = host.back) { reporting = false }
     FilePage(arg, arg, name, ending, listOf("Bookmarked", from).filter { it.isNotBlank() }.joinToString(" · "), host.back,
         onAttempt = { Alarm.ring(pid, at, it) },
         supplies = { page -> FileBytes.supplies(host.vm.getApplication(), pid, at, page) },
@@ -86,7 +89,7 @@ private fun BookmarkedPage(host: CommunitiesHost, arg: String) {
             kept?.let { SpaceFiles.read(it.id) } ?: run {
                 try {
                     val p = Seen.publications[pid] ?: Seen.keep(Api.publication(pid))
-                    FileBytes.of(host, p, filesOf(p).firstOrNull { it.index == at && !it.gone } ?: throw ApiError(404, GONE)).also { if (runsCode(ending)) AppData.keepCode(arg, it); runCatching { Api.view(pid, at) } }
+                    FileBytes.of(host, p, filesOf(p).firstOrNull { it.index == at && !it.gone } ?: throw ApiError(404, GONE)).also { if (runsCode(ending) && p.allowSaving) AppData.keepCode(arg, it); runCatching { Api.view(pid, at) } }
                 } catch (e: ApiError) { if (e.code == 404) AppData.dropCode(arg); throw e
                 } catch (e: java.io.IOException) { AppData.code(arg) ?: throw e }
             }
@@ -94,6 +97,7 @@ private fun BookmarkedPage(host: CommunitiesHost, arg: String) {
     ) { open, close ->
         RowMenu(open, close, name, "${ending.uppercase()}, ${kindWords(ending, kept?.size ?: 0).lowercase()}", if (from.isEmpty()) null else "Bookmarked from $from", listOfNotNull(
             if (CommunitiesEntry.canDownload(arg)) RowAction(R.drawable.nk_download, "Download") { CommunitiesEntry.download(host.vm, arg) } else null,
+            RowAction(R.drawable.nk_flag, "Report") { reporting = true },
             RowAction(R.drawable.nk_save_on, "Remove bookmark") { host.back(); CommunitiesEntry.unsave(arg) },
         ))
     }
