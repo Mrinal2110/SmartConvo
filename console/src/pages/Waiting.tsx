@@ -39,7 +39,7 @@ const KINDS: Record<Kind, [string, LucideIcon]> = { alarm: ["Alarms", TriangleAl
 const ORDER: Kind[] = ["alarm", "flag", "request", "file", "report", "tick"];
 const NAMES: Record<string, string> = { flag: "Looks nude or sexual", alarm: "Break-out alarm", file: `${app()} can’t open it`, tick: "Applied for the tick", copyright: "Copied work", request: "Asked to remove something" };
 const reasonName = (r: string) => NAMES[r] ?? reasonLabel(r);
-const SAID: Record<string, string> = { flagged: "it looks nude or sexual", intimate: "nude or sexual, shown without agreement", minor: "harm to a child", underage: "under 18", copyright: "copied work", impersonation: "someone else’s identity", spam: "spam", abuse: "abuse or hate", privacy: "private information", other: "something else" };
+const SAID: Record<string, string> = { flagged: "it looks nude or sexual", intimate: "nude or sexual", minor: "harm to a child", underage: "under 18", copyright: "copied work", impersonation: "someone else’s identity", spam: "spam", abuse: "abuse or hate", privacy: "private information", other: "something else" };
 const people = (n: number) => plural(n, "person", "people");
 
 function report(r: ReportItem): Item {

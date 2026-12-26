@@ -24,6 +24,7 @@ We ask for your birth date before you sign in. Your phone works out your age fro
 
 # Your files
 Files you add to My Space stay on your phone, and so does their text. We don't have them and nobody else in {name} can see them. We keep only totals: how many files, of which kinds, and how many pages, words, pictures, tables and topics. A file reaches us only when you post it.
+What you type into an app or game in My Space stays on your phone, locked. We don't have it, and other apps, games and people in {name} can't see it. It stays when you remove the bookmark, and goes when you delete your account or remove {name} from your phone.
 
 # Your details
 When you sign in, Google gives us your name and email. We don't use your Google photo. You check your first and last name and choose a username.
@@ -86,13 +87,22 @@ You must be 18 or over. If you are not, you may not have an account, and we clos
 One account for each person. Give your real name. You are responsible for what is done with your account.
 
 # What you post
-Post only what you made or may share. You keep the rights to it. You let us store it, copy it and show it to people in {name} and on its web page, for free, only to run {name}. That ends when you delete it, except for safety copies, which go within 30 days.
+Post only what you made or may share. You keep the rights to it. You let us store it, copy it and show it to people in {name} and on its web page, for free, only to run {name}. That ends when you delete it, except for safety copies, which go within 30 days, and copies of apps on people's phones, as the next part says.
+
+# Apps and games
+Some posts are apps or games. People can keep them in My Space and use them without internet.
+When you post one, you agree that people who keep it have a copy on their phone. If you delete it, or we take it down, that copy stops working within 7 days, and sooner when their phone is online.
+We can stop an app or game at once, without telling anybody first, when it breaks these terms.
+Apps and games are made by people in {name}, not by us. We don't check each one before it is posted. Report one that does something wrong.
 
 # What is not allowed
 Copied books, music, films or other work you have no permission for.
-Nude or sexual pictures or videos of a person who didn't agree to them being shown, also ones made by a computer.
+Nudity or sexual content of any kind: pictures, videos, text, apps and games, also ones made by a computer, and also when everybody shown agreed. Health and school material that needs it is allowed.
 Anything that sexualises or harms a child.
 Private information about somebody else, hate, threats, bullying, or pretending to be someone else.
+Anything that encourages violence, terrorism, suicide or self-harm, or sells drugs or weapons.
+Betting, and any game where people pay for a chance to win or can win money or prizes.
+Copies of somebody else's app or game, and names, characters or logos you may not use.
 Spam, and files or code made to harm a phone or get at somebody's data.
 Anything against the law.
 

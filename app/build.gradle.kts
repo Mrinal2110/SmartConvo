@@ -51,6 +51,9 @@ tasks.matching { it.name in setOf("assembleRelease", "bundleRelease", "packageRe
     }
 }
 
+/** Google Play updates its own copies and refuses an app that does it itself. Only tester builds, installed outside Play, may. */
+val sideloaded = (findProperty("folenzo.appCheck") as String?) == "off"
+
 /** The communities build's manifest: the main one with network access and the push service added. */
 val communitiesManifest: File = layout.buildDirectory.file("generated/communities/AndroidManifest.xml").get().asFile.also { out ->
     if (!communities) return@also
@@ -62,7 +65,7 @@ val communitiesManifest: File = layout.buildDirectory.file("generated/communitie
             "    <queries>",
             "    <uses-permission android:name=\"android.permission.INTERNET\" />\n" +
                 "    <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />\n" +
-                "    <uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\" />\n" +
+                (if (sideloaded) "    <uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\" />\n" else "") +
                 "    <uses-permission android:name=\"com.google.android.gms.permission.AD_ID\" tools:node=\"remove\" />\n" +
                 "    <uses-permission android:name=\"android.permission.ACCESS_ADSERVICES_AD_ID\" tools:node=\"remove\" />\n" +
                 "    <uses-permission android:name=\"android.permission.ACCESS_ADSERVICES_ATTRIBUTION\" tools:node=\"remove\" />\n\n    <queries>",
@@ -151,6 +154,8 @@ android {
         // App Check in release builds: "play" (Play Integrity, for copies installed from Google Play) or "off"
         // (sideloaded tester builds, which Play Integrity can't vouch for; the cloud must stay in monitor mode).
         buildConfigField("String", "APP_CHECK", quoted((findProperty("folenzo.appCheck") as String?) ?: "play"))
+        // Settings > Check for updates.
+        buildConfigField("boolean", "SELF_UPDATE", sideloaded.toString())
         // "plain" in the app behind the QR code, so installs can be counted; empty in a local build. It opens nothing.
         buildConfigField("String", "INSTALL_CODE", quoted((findProperty("folenzo.installCode") as String?)))
         buildConfigField("String", "FOLENZO_API_URL", quoted(findProperty("folenzo.apiUrl") as String?))

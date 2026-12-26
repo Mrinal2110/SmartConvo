@@ -23,7 +23,7 @@ export function useRoom(): Room {
 export const OURS = "folenzo-";
 
 export const REASONS = [
-  ["intimate", "Nude or sexual, without agreement"], ["minor", "Harms a child"], ["underage", "Under 18"],
+  ["intimate", "Nude or sexual"], ["minor", "Harms a child"], ["underage", "Under 18"],
   ["copyright", "Copyright"], ["impersonation", "Pretending to be someone"], ["spam", "Spam"], ["abuse", "Abuse or hate"],
   ["privacy", "Private information"], ["other", "Something else"],
 ] as const;

@@ -360,9 +360,9 @@ object CommunitiesEntry {
      * Google again. Hidden for everyone else. Hiding it is a convenience; the console's server checks the
      * role on every call.
      */
-    /** Settings > About: download and install the newest tester build, keeping everything on the phone. */
+    /** Settings > For testers: download and install the newest tester build, keeping everything on the phone. Not in the Google Play app. */
     @Composable
-    fun UpdateRow() = Updates.Row()
+    fun UpdateRow() { if (com.folenzo.app.BuildConfig.SELF_UPDATE) Updates.Row() }
 
     /** Settings > Account: the people I blocked. The only place to block somebody (Bru, 25 Dec). */
     @Composable

@@ -222,7 +222,7 @@ class UsRulesTest {
         picture("us-10-comments")
         rule.onAllNodesWithText("Report").assertCountEquals(1) // not on my own
         rule.onNode(hasLabel("Report the comment of @jo_reads")).performClick(); settle()
-        rule.onNodeWithText("Nude or sexual, shown without agreement").performScrollTo().performClick(); settle()
+        rule.onNodeWithText("Nude or sexual").performScrollTo().performClick(); settle()
         val sent = calls.single { it.first == "POST /reports" }.second!!
         assertEquals("comment d1 intimate", listOf("target", "id", "reason").joinToString(" ") { sent.getString(it) })
     }

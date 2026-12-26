@@ -21,6 +21,7 @@ def test_the_texts_have_no_blank_once_the_owner_filled_them_in(monkeypatch):
     for text in (legal.PRIVACY, legal.TERMS, takedown.DELETE_TEXT, takedown.CHILD_TEXT):
         got = legal.words(text, "https://example.test")
         assert "{" not in got and "[" not in got
+    assert "sexual content of any kind" in legal.TERMS and "win money or prizes" in legal.TERMS and "copy on their phone" in legal.TERMS
     assert "18 and over" in legal.PRIVACY and "January 5, 2027" in legal.words(legal.PRIVACY)
 
 

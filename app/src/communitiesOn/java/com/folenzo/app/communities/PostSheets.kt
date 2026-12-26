@@ -155,7 +155,7 @@ internal fun PostDots(p: Publication, onReport: () -> Unit) {
 
 /** What can be wrong, and the server's word for it. The two that matter most are looked at within 48 hours. */
 private val REPORT_REASONS = listOf(
-    "Nude or sexual, shown without agreement" to "intimate", "Harms a child" to "minor", "Abuse or hate" to "abuse", "Spam or scam" to "spam",
+    "Nude or sexual" to "intimate", "Harms a child" to "minor", "Abuse or hate" to "abuse", "Spam or scam" to "spam",
     "Private information" to "privacy", "Copied work" to "copyright", "Pretending to be someone else" to "impersonation", "Something else" to "other",
 )
 private val REPORT_WORDS = mapOf("publication" to "this post", "comment" to "this comment", "person" to "this person", "photo" to "this photo", "community" to "this community")

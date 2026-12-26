@@ -16,6 +16,10 @@ on:
         description: "Offer this build in Settings > Check for updates to every signed-in tester (off = GitHub pre-release only)"
         type: boolean
         default: true
+      for_play:
+        description: "Also make the file for Google Play (.aab): no Check for updates, and Play Integrity on"
+        type: boolean
+        default: false
       try_first:
         description: "Open the build on a test phone before it is offered. Leave on; off only when the owner says so"
         type: boolean
@@ -82,6 +86,24 @@ jobs:
           # Which key signed it (public fingerprint), to compare with Firebase's app settings.
           "$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify --print-certs "$apk" | grep -i "SHA-256" || true
           mkdir -p out && cp "$apk" out/folenzo-test.apk
+      # Google Play takes an app bundle and refuses an app that updates itself. Kept in the private bucket; a person uploads it.
+      - name: The file for Google Play
+        if: inputs.for_play
+        env:
+          KEYSTORE_B64: ${{ secrets.DORE_KEYSTORE_B64 }}
+          FOLENZO_KEYSTORE_PASSWORD: ${{ secrets.DORE_KEYSTORE_PASSWORD }}
+          FOLENZO_KEY_ALIAS: ${{ secrets.DORE_KEY_ALIAS }}
+        run: |
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/folenzo.jks"; export FOLENZO_KEYSTORE_FILE="$RUNNER_TEMP/folenzo.jks"
+          mapfile -t props < <(sed 's/^-Pfolenzo.appCheck=off$/-Pfolenzo.appCheck=play/' "$RUNNER_TEMP/props.txt")
+          ./gradlew :app:bundleRelease "${props[@]}"
+          aab=$(ls app/build/outputs/bundle/release/*.aab | head -1)
+          unzip -p "$aab" base/manifest/AndroidManifest.xml > "$RUNNER_TEMP/play-manifest"
+          grep -aq "android.permission.INTERNET" "$RUNNER_TEMP/play-manifest"
+          if grep -aq "REQUEST_INSTALL_PACKAGES" "$RUNNER_TEMP/play-manifest"; then echo "::error::the Google Play app asks to install apps"; exit 1; fi
+          if unzip -p "$aab" 'base/dex/*.dex' | grep -aq "Get the newest tester build"; then echo "::error::the Google Play app can update itself"; exit 1; fi
+          ver=$(python3 -c "import json;print(json.load(open('design/version.json'))['versionName'])")
+          gcloud storage cp "$aab" "gs://${BUCKET}/app/play/folenzo-${ver}-${GITHUB_RUN_NUMBER}.aab"
       - name: Enable KVM (smoke test)
         if: inputs.try_first
         run: |
