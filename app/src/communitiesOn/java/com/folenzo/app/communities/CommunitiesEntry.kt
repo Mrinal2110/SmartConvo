@@ -64,6 +64,7 @@ object CommunitiesEntry {
         Links.init(app)
         Saves.init(app)
         SpaceFiles.init(app)
+        AppData.init(app)
         Posted.init(app)
         SealedPdf.sweep(app)
         PushTokens.init(app)
@@ -293,6 +294,7 @@ object CommunitiesEntry {
             vm.useAccount(uid)
             Saves.use(uid)
             SpaceFiles.use(uid)
+            AppData.use(uid)
             Posted.use(uid)
             NewPost.use(uid)
             NewArticle.use(uid)
@@ -353,7 +355,7 @@ object CommunitiesEntry {
         Folenzo.signOut(context)
     }
     /** Deletes the account on the server, then [wipe] clears this account's data on the phone, then signs out. */
-    suspend fun deleteAccount(context: android.content.Context, wipe: () -> Unit = {}) = Folenzo.deleteAccount(context) { Saves.erase(); SpaceFiles.erase(); Posted.erase(); Removals.erase(); NewPost.clear(); NewArticle.clear(); Suppliers.erase(context); wipe() }
+    suspend fun deleteAccount(context: android.content.Context, wipe: () -> Unit = {}) = Folenzo.deleteAccount(context) { Saves.erase(); SpaceFiles.erase(); AppData.erase(); Posted.erase(); Removals.erase(); NewPost.clear(); NewArticle.clear(); Suppliers.erase(context); wipe() }
 
     /**
      * Settings row for folenzo staff only: opens admin panel in the browser, where the person signs in with

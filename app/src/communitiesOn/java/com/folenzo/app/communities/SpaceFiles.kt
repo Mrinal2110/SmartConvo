@@ -87,7 +87,7 @@ internal object SpaceFiles {
         val row = find(id) ?: return {}
         val owner = account
         rows = rows - row
-        val job = scope.launch { delay(UNDO_MS + 1_500); keep(); store()?.let { s -> withContext(Dispatchers.IO) { s.delete(id) } } }
+        val job = scope.launch { delay(UNDO_MS + 1_500); keep(); store()?.let { s -> withContext(Dispatchers.IO) { s.delete(id) } }; if (account == owner) AppData.delete(id) }
         return { if (job.isActive && account == owner) { job.cancel(); rows = (rows + row).sortedByDescending { it.at } } }
     }
 

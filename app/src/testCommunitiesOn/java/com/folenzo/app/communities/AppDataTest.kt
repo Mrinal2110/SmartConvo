@@ -1,0 +1,133 @@
+package com.folenzo.app.communities
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import com.folenzo.app.ui.FakeAndroidKeyStore
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+/** What people type into apps they keep: it is there again next time, and nobody else, and no other app, gets to it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class AppDataTest {
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val folder = File(app.filesDir, "app_data")
+
+    private fun post(id: String): Publication = Api.postsOf(JSONObject().put("items", JSONArray().put(
+        JSONObject().put("id", id).put("community_id", "c").put("community_name", "Club").put("title", id).put("kind", "file")
+            .put("files", JSONArray().put(JSONObject().put("index", 0).put("name", id).put("mime", "text/html").put("size", 1000))))).toString()).items.first().first
+
+    private fun settle() = repeat(8) { Thread.sleep(10); ShadowLooper.idleMainLooper(1, TimeUnit.MILLISECONDS) }
+    private fun <T> wait(f: suspend () -> T): T {
+        val a = CoroutineScope(Dispatchers.Main.immediate).async { f() }
+        repeat(400) { if (a.isCompleted) return@repeat; Thread.sleep(5); ShadowLooper.idleMainLooper(5, TimeUnit.MILLISECONDS) }
+        @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class) return a.getCompleted()
+    }
+    private fun open(id: String) = wait { AppData.open(id) }!!
+    private fun signIn(uid: String?) { Saves.use(uid); SpaceFiles.use(uid); AppData.use(uid); settle() }
+    private fun bookmark(id: String) { val p = post(id); if (!Saves.has(id, 0)) Saves.toggle(p, p.files[0]); settle() }
+    private fun files() = folder.walkTopDown().filter { it.isFile }.toList()
+
+    @Before fun setUp() {
+        FakeAndroidKeyStore.install()
+        Api.fake = { _, _, _ -> throw java.io.IOException("no signal") }
+        Saves.init(app); SpaceFiles.init(app); AppData.init(app)
+        signIn("a")
+    }
+
+    @After fun tearDown() {
+        for (who in listOf("a", "b")) { signIn(who); AppData.erase(); Saves.erase(); SpaceFiles.erase() }
+        settle(); folder.deleteRecursively(); Api.fake = null
+    }
+
+    @Test fun whatWasTypedIsThereAfterARestart() {
+        bookmark("p")
+        open("p|0").keep("rent 900"); settle()
+        signIn(null); signIn("a")
+        assertEquals("rent 900", open("p|0").start)
+    }
+
+    @Test fun anotherAppFindsNothing() {
+        bookmark("p"); bookmark("q")
+        open("p|0").keep("rent 900"); settle()
+        assertNull(open("q|0").start)
+        assertNull("another file of the same post", open("p|1").start)
+        assertNull("a name made to climb out of the folder", open("../a/p|0").start)
+    }
+
+    @Test fun anotherPersonOnThisPhoneFindsNothing() {
+        bookmark("p")
+        val hers = open("p|0"); hers.keep("rent 900"); settle()
+        signIn("b"); bookmark("p")
+        assertNull(open("p|0").start)
+        hers.keep("written by a page that still ran"); settle()
+        assertTrue(hers.outdated); assertNull(open("p|0").start)
+        signIn(null)
+        assertNull("nobody is signed in", wait { AppData.open("p|0") })
+        signIn("a")
+        assertEquals("rent 900", open("p|0").start)
+    }
+
+    @Test fun theFileOnThePhoneCantBeRead() {
+        bookmark("p")
+        open("p|0").keep("rent 900"); settle()
+        assertEquals(1, files().size)
+        assertFalse("rent" in files()[0].readBytes().toString(Charsets.ISO_8859_1))
+        assertFalse("p|0" in files()[0].path || "/a/" in files()[0].path.substringAfter("app_data"))
+    }
+
+    @Test fun onlyWhatIsInMySpaceRemembers() {
+        val m = open("p|0"); m.keep("just looking"); settle()
+        assertTrue(files().isEmpty())
+        bookmark("p"); m.keep("now it counts"); settle()
+        assertEquals("now it counts", open("p|0").start)
+    }
+
+    @Test fun theOlderOfTwoOpenPagesNeverWritesOverTheNewer() {
+        bookmark("p")
+        val old = open("p|0")
+        old.ask = { then -> old.keep("typed a moment ago"); then() }
+        val new = open("p|0")
+        assertEquals("it handed over its last words", "typed a moment ago", new.start)
+        new.keep("newer"); old.keep("older"); settle()
+        assertTrue(old.outdated && !new.outdated)
+        assertEquals("newer", open("p|0").start)
+    }
+
+    @Test fun aPageThatDoesntAnswerIsNotWaitedForLong() {
+        bookmark("p"); open("p|0").also { it.keep("kept") }.ask = {}
+        assertEquals("kept", open("p|0").start)
+    }
+
+    @Test fun aBrokenFileStartsEmptyInsteadOfCrashing() {
+        bookmark("p"); open("p|0").keep("rent 900"); settle()
+        files()[0].writeBytes(ByteArray(40))
+        assertNull(open("p|0").start)
+    }
+
+    @Test fun deletingTheAccountOrTheFileTakesItsDataToo() {
+        val f = wait { SpaceFiles.add("Mine", "text/html", "<p>".toByteArray()) }
+        open(f.id).keep("mine"); bookmark("p"); open("p|0").keep("rent 900"); settle()
+        assertEquals(2, files().size)
+        SpaceFiles.hide(f.id); ShadowLooper.idleMainLooper(60, TimeUnit.SECONDS); settle()
+        assertEquals(1, files().size)
+        AppData.erase(); settle()
+        assertTrue(files().isEmpty())
+    }
+}

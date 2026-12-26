@@ -205,7 +205,7 @@ internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open
     ) { if (big) grow(false) else close() }
 
     val file = remember(p.id, f.index) {
-        OpenedFile("${p.id}|${f.index}", if (p.kind == "text") "txt" else endingOf(f.mime)) { kind -> Alarm.ring(p.id, f.index, kind) }
+        OpenedFile("${p.id}|${f.index}", if (p.kind == "text") "txt" else endingOf(f.mime), "${p.id}|${f.index}") { kind -> Alarm.ring(p.id, f.index, kind) }
     }
     LaunchedEffect(file) {
         if (f.gone) return@LaunchedEffect

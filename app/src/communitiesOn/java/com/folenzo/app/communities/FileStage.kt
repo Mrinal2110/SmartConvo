@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,14 +75,17 @@ import com.folenzo.app.ui.Line
 import com.folenzo.app.ui.Muted
 import java.nio.ByteBuffer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** What a file is once it is open. Its code is never shown, only what it makes. */
 internal sealed interface Shown {
     /** A web page, or Python and JavaScript wrapped in one. It runs in the sealed box. */
-    class Live(val page: ByteArray, val supplies: Supplies) : Shown
+    class Live(val page: ByteArray, val supplies: Supplies, val memory: AppMemory? = null) : Shown
     class Pictures(val pages: PagePictures) : Shown
     class Picture(val image: Drawable) : Shown
     class Written(val pages: List<WrittenPage>) : Shown
@@ -92,7 +96,12 @@ internal fun runsCode(ending: String) = ending in setOf("html", "htm", "js", "py
 internal fun isPicture(ending: String) = ending in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic")
 
 /** One open file. It keeps what was read, and its page, while it moves between small and full screen. */
-internal class OpenedFile(val key: String, private val ending: String, private val onAttempt: (kind: String) -> Unit = {}) {
+internal class OpenedFile(
+    val key: String, private val ending: String,
+    /** The name its saved data is kept under ([AppData]), or null for a preview, which saves nothing. */
+    private val memory: String? = null,
+    private val onAttempt: (kind: String) -> Unit = {},
+) {
     var shown by mutableStateOf<Shown?>(null)
         private set
     /** The phone's density its pages were laid out for. */
@@ -122,7 +131,7 @@ internal class OpenedFile(val key: String, private val ending: String, private v
             when {
                 live -> {
                     val page = withContext(Dispatchers.Default) { livePage(context, ending, data) }
-                    shown = Shown.Live(page, if (ending == "py") Supplies.NONE else supplies(page))
+                    run(page, if (ending == "py") Supplies.NONE else supplies(page))
                 }
                 ending == "pdf" -> { val pdf = SealedPdf.open(context, data); shown = Shown.Pictures(pdf) }
                 isPicture(ending) -> shown = Shown.Picture(withContext(Dispatchers.Default) { pictureOf(context, data) })
@@ -149,6 +158,14 @@ internal class OpenedFile(val key: String, private val ending: String, private v
         } catch (_: Exception) { problem = CANT }
     }
 
+    /** Starts the page with what it saved before. When the same file was used somewhere else since, it starts once more, with that. */
+    private suspend fun run(page: ByteArray, supplies: Supplies) {
+        val m = memory?.let { AppData.open(it) }
+        val live = Shown.Live(page, supplies, m)
+        m?.onOutdated = { again.launch { if (shown === live) run(page, supplies) } }
+        shown = live
+    }
+
     fun stopped(why: String, attempt: String?) {
         shown = null
         problem = why
@@ -158,6 +175,7 @@ internal class OpenedFile(val key: String, private val ending: String, private v
     fun close() { (shown as? Shown.Pictures)?.pages?.close(); shown = null }
 
     companion object {
+        private val again = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         const val CANT = "This file couldn't be opened."
         /** Plain writing, whatever its ending. */
         private val PLAIN = setOf("txt", "md", "css", "json")
@@ -204,7 +222,7 @@ internal fun FileStage(f: OpenedFile, grown: Float, fullWide: Dp, fullHigh: Dp, 
                     if (why == null) Spinner() else Text(why, fontSize = 14.ds, lineHeight = 20.ds, color = Muted, textAlign = TextAlign.Center)
                 }
             }
-            is Shown.Live -> Live(f, s, grown, fullWide, fullHigh, name)
+            is Shown.Live -> key(s) { Live(f, s, grown, fullWide, fullHigh, name) }
             is Shown.Picture -> Zoomed(grown, onTap = f.onTap) { Page(grown, fullWide, fullHigh, Modifier.align(Alignment.Center)) { PictureView(s.image, name) } }
             is Shown.Pictures -> Pages(f, grown, fullWide, fullHigh, s.pages.count, Frame.of(s.pages, fullWide)) { i, wide -> DrawnPicture(s.pages, i, wide, name) }
             is Shown.Written -> Pages(f, grown, fullWide, fullHigh, s.pages.size) { i, wide -> s.pages.getOrNull(i)?.let { WrittenView(it, wide) } }
@@ -226,7 +244,7 @@ private fun Live(f: OpenedFile, s: Shown.Live, grown: Float, fullWide: Dp, fullH
     val big = grown > 0f
     val from = web?.smallScale ?: 1f
     AndroidView(
-        factory = { c -> SealedWeb(c, s.page, s.supplies, opened = {}, stopped = f::stopped).also { web = it; it.onError = f.onCodeError; it.onRefused = f.onRefused } },
+        factory = { c -> SealedWeb(c, s.page, s.supplies, s.memory, opened = {}, stopped = f::stopped).also { web = it; it.onError = f.onCodeError; it.onRefused = f.onRefused } },
         update = { it.big = big },
         onRelease = { it.close() },
         modifier = (if (big) Modifier.requiredSizeFromTop(fullWide, fullHigh) else Modifier.fillMaxSize())

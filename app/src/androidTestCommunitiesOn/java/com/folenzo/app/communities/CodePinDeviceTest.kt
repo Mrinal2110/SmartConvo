@@ -55,10 +55,10 @@ class CodePinDeviceTest {
     private fun tool(name: String, back: String) = """<!doctype html><meta name=viewport content='width=device-width'><style>body{margin:0;padding:18px;background:$back;font:20px sans-serif}input{font-size:20px;width:170px;height:44px}button{height:48px;width:90px;font-size:18px}</style>
         <h2>$name</h2><input id=a type=text placeholder='Bill'> <button id=b onclick='n.textContent=+n.textContent+1'>Add</button> <b id=n>0</b>
         <input id=low type=text placeholder='At the bottom' style='position:fixed;left:18px;bottom:18px'>
-        <script>window.me=Math.random();window.rs=0;window.mv=0;window.cx=0;addEventListener('resize',()=>rs++);if(${back == "#dcebdf"})addEventListener('touchmove',()=>mv++);addEventListener('touchcancel',()=>cx++)</script>"""
+        <script>window.me=Math.random();window.rs=0;window.mv=0;window.cx=0;addEventListener('resize',()=>rs++);if(${name == "Game"})addEventListener('touchmove',()=>mv++);addEventListener('touchcancel',()=>cx++)</script>"""
     private val codes = mapOf(
         "split" to tool("Bill", "#dcebdf"), "tip" to tool("Tips", "#fff3d6"),
-        "slow" to tool("Clock", "#dfe6f7"), "stuck" to "<body style='background:#eee'><h2>Stuck</h2><script>setTimeout(()=>{for(;;){}},1500)</script>",
+        "game" to tool("Game", "#e8dff7"), "slow" to tool("Clock", "#dfe6f7"), "stuck" to "<body style='background:#eee'><h2>Stuck</h2><script>setTimeout(()=>{for(;;){}},1500)</script>",
     )
     private val note = "A quiet note about the evening.".toByteArray()
     private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
@@ -72,10 +72,11 @@ class CodePinDeviceTest {
         .put("community_name", by).put("personal", true).put("title", files[0].getString("name")).put("description", "Something to try this evening.").put("kind", "file").put("mime", files[0].getString("mime")).put("size", 4000)
         .put("sha256", sha(bytes(id))).put("status", "ready").put("published_at", java.time.Instant.now().minusSeconds(900L + 600 * n).toString()).put("allow_saving", true).put("useful", 31).put("reposts", 8)
         .put("hashtags", JSONArray().put("technology").put("code")).put("matched", JSONArray()).put("files", JSONArray(files.toList()))
-    private val posts = listOf("n1", "n2", "n3", "split", "tip", "n4", "slow", "stuck", "n5", "n6", "n7", "n8").mapIndexed { i, id ->
+    private val posts = listOf("n1", "n2", "n3", "split", "tip", "n4", "slow", "stuck", "n5", "n6", "n7", "n8", "game", "n9", "n10").mapIndexed { i, id ->
         when (id) {
             "split" -> post(i, id, "Kabir Sethi", file(0, "Split the bill", "text/html"), file(1, "How it works", "text/plain")).put("has_cover", true)
             "tip" -> post(i, id, "Zoya Khan", file(0, "Tip counter", "text/html"))
+            "game" -> post(i, id, "Meera Iyer", file(0, "Flying bird", "text/html"))
             "slow" -> post(i, id, "Dominic Hale", file(0, "Slow clock", "text/html"))
             "stuck" -> post(i, id, "Farhan Ali", file(0, "Stuck page", "text/html"))
             else -> post(i, id, "Ananya Rao", file(0, "Evening note ${id.drop(1)}", "text/plain"))
@@ -212,7 +213,7 @@ class CodePinDeviceTest {
 
         val here = y("Split the bill")
         val mid = here!! + 200 * act.resources.displayMetrics.density
-        swipe(wide / 2, mid, mid - 300); assertEquals("a swipe on the code stays in it", here, y("Split the bill")); say("game touches", js("mv+' moves, '+cx+' cut off'"))
+        swipe(wide / 2, mid, mid - 300); assertTrue("a swipe on the code moves Home", (y("Split the bill") ?: 0) < here - 60); assertEquals(typed, state())
         repeat(4) { swipe(wide / 2, y("Split the bill")?.takeIf { it > high * 0.3f }?.toFloat() ?: (high * 0.85f), high * 0.12f) }; shot("7-scrolled-past")
         assertNull(text("Split the bill")); assertEquals("still kept", typed, state())
         repeat(16) { Thread.sleep(250); if ((y("Split the bill") ?: 0) < high * 0.2f) swipe(wide / 2, high * 0.62f, high * 0.85f) }
@@ -225,18 +226,27 @@ class CodePinDeviceTest {
 
     @Test fun aSecondPinClosesTheFirst() {
         find("Split the bill"); open("Split the bill"); val first = js("me")
-        // The open code keeps swipes, so a thumb starts on the row above it.
         for (i in 1..6) { if ((y("Tip counter") ?: 9999) < high * 0.8f) break; swipe(wide * 0.4f, (y("Split the bill") ?: (high * 0.85f).toInt()).toFloat(), high * 0.12f); Thread.sleep(300) }
         until("the second in sight") { y("Tip counter") != null }; shot("20-second-below"); tap(edge, y("Tip counter")!!.toFloat())
         until("the second") { button("Close Tip counter") != null }; Thread.sleep(2500); shot("21-second-open")
         assertNull(button("Close Split the bill")); assertEquals("only one runs", 1, running()); assertNotEquals(first, js("me"))
-        // This one has no use for a swipe, so Home scrolls also when the finger starts on it. The first one listens, and keeps its swipes.
+        // This one has no use for a swipe, so Home scrolls also when the finger starts on it.
         val before = y("Tip counter")!!; val mid = before + 200 * act.resources.displayMetrics.density; swipe(wide / 2, mid, mid - 200)
         say("a swipe on a plain page moved Home", "$before -> ${y("Tip counter")}"); assertTrue(y("Tip counter")!! < before - 60)
         press("Full screen"); shot("22-second-full"); tapNow("Close Tip counter"); film("23-closing-from-full")
         tap(edge, y("Tip counter")!!.toFloat()); film("25-opening"); until("open again") { button("Close Tip counter") != null }; tapNow("Close Tip counter"); film("26-closing"); shot("27-closed")
         assertNull(button("Full screen")); assertTrue(!DockFilter.covered)
         repeat(3) { tap(edge, y("Tip counter")!!.toFloat()); Thread.sleep(120) }; Thread.sleep(1500); say("after three quick taps", "${button("Close Tip counter") != null}"); shot("24-quick-taps")
+    }
+
+    @Test fun codeThatUsesSwipesOpensFullAndNeverHoldsHome() {
+        find("Flying bird"); tap(edge, y("Flying bird")!!.toFloat())
+        until("the full screen") { button("Back to Home") != null }; Thread.sleep(900); shot("60-game-full")
+        swipe(wide / 2, high * 0.7f, high * 0.4f); say("game touches", js("mv+' moves, '+cx+' cut off'"))
+        assertTrue("the swipe is the game's", js("mv").toInt() > 5); assertEquals("0", js("cx"))
+        phone.pressBack(); Thread.sleep(900); assertTrue(button("Full screen") != null); shot("61-game-small")
+        val here = y("Flying bird")!!; val mid = here + 200 * act.resources.displayMetrics.density
+        swipe(wide / 2, mid, mid - 300); assertTrue("on Home the swipe moves the feed", (y("Flying bird") ?: 0) < here - 60)
     }
 
     @Test fun turningThePhoneKeepsIt() {

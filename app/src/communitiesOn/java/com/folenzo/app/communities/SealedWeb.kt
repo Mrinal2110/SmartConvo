@@ -21,12 +21,16 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
+import androidx.webkit.ScriptHandler
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import androidx.webkit.WebViewMediaIntegrityApiStatusConfig
 import java.io.ByteArrayInputStream
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import org.json.JSONObject
 
 /**
  * Runs somebody else's page without letting it reach the internet, this app or the phone's files. The walls, any one of
@@ -51,6 +55,8 @@ internal class SealedWeb(
     made: ByteArray,
     /** What the page names from the internet, fetched by its maker's phone when it was posted. */
     private val supplies: Supplies = Supplies.NONE,
+    /** What the page saved before, and where it goes when it saves more. Without one the page forgets when it is closed. */
+    private val memory: AppMemory? = null,
     private val opened: () -> Unit,
     /** The page was closed. [attempt] is what it tried on the phone, as the server names it, or null when it only hung. */
     private val stopped: (why: String, attempt: String?) -> Unit,
@@ -61,9 +67,18 @@ internal class SealedWeb(
     private val own = split.second
     private val page = withoutLinks(split.first, supplies, own)
     private val main: Handler = Handler(Looper.getMainLooper())
+    /** The start script that hands the page what it saved. It is made anew each time a page starts in this box. */
+    private var handed: ScriptHandler? = null
+    /** What the page saved last, as it gave it, and that text's own mark, so nothing is fetched twice. */
+    private var saved = memory?.start
+    private var mark = ""
+    private var readFrom = 0L
 
     private var answered = SystemClock.elapsedRealtime()
     private var over = false
+    private var gone = false
+    /** The first page hasn't been asked for yet. */
+    @Volatile private var first = true
     private var asleep = false
 
     /** The first error the page's own code reported, for its maker's preview. */
@@ -76,10 +91,12 @@ internal class SealedWeb(
     val finished: Boolean get() = !over && web.title == "Python done"
 
     /**
-     * The page stands in a list: a touch on it is the page's from the first moment, so the list never takes a swipe away from a
-     * game. A page that has no use for swipes ([quiet]) lets the list scroll.
+     * A touch on the page is the page's from the first moment, so nothing around it takes a swipe away from a game. A page that
+     * has no use for swipes ([quiet]) lets them go. On Home this is on only on the full screen: there the feed always scrolls.
      */
     var holds = false
+    /** Told once when the page turns out to use swipes. */
+    var onSwipes: (() -> Unit)? = null
     private var quiet = false
     var big = false
         set(value) { if (field != value) { field = value; requestLayout() } }
@@ -120,10 +137,11 @@ internal class SealedWeb(
             })
         }
         // The page policy doesn't cover call-style connections, so those are taken away before any page code runs.
-        WebViewCompat.addDocumentStartJavaScript(web, BEFORE_THE_PAGE, setOf("*"))
+        handBack()
+        memory?.ask = ::readOut
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
-                if (request.isForMainFrame && request.url.toString().substringBefore('#') == home) whole(page)
+                if (request.isForMainFrame && request.url.toString().substringBefore('#') == home) { beforeNext(); whole(page) }
                 else if (request.url.toString().startsWith(home)) ownFile(request)
                 else supplies.takeIf { request.method == "GET" }?.answer(request.url.toString())?.let(::given) ?: refused()
 
@@ -134,7 +152,7 @@ internal class SealedWeb(
             }
 
             override fun onPageCommitVisible(view: WebView, url: String) {
-                opened()
+                if (onSwipes == null) opened() else askQuiet { opened() }
                 measurePage()
             }
 
@@ -174,6 +192,7 @@ internal class SealedWeb(
     /** One of the page's own files. Another whole page gets everything the first one gets: the policy, and no "link" tags. */
     private fun ownFile(request: WebResourceRequest): WebResourceResponse {
         if (request.method != "GET") return refused()
+        if (request.isForMainFrame) beforeNext()
         if (request.isForMainFrame) return ownPage(request.url)?.let { whole(withoutLinks(it.bytes, supplies, own)) } ?: whole(page)
         return own.answer(pathOf(request.url))?.let(::given) ?: refused()
     }
@@ -195,26 +214,65 @@ internal class SealedWeb(
     /** Asks the page for a sign of life. A page stuck in its own code can't answer, and is closed. */
     private fun check() {
         if (over) return
+        if (!asleep && memory?.outdated == true) memory.onOutdated?.let { memory.onOutdated = null; it() }
         if (asleep) { answered = SystemClock.elapsedRealtime(); main.postDelayed(::check, CHECK_EVERY); return }
-        web.evaluateJavascript(if (holds) QUIET else "1") { answered = SystemClock.elapsedRealtime(); quiet = it == "true" }
+        if (holds || onSwipes != null) askQuiet {} else web.evaluateJavascript("1") { answered = SystemClock.elapsedRealtime() }
         if (SystemClock.elapsedRealtime() - answered > STUCK_AFTER) {
             if (Build.VERSION.SDK_INT < 29 || web.webViewRenderProcess?.terminate() != true) end(STUCK)
             return
         }
+        if (SystemClock.elapsedRealtime() >= readFrom && memory?.on == true) readOut()
         main.postDelayed(::check, CHECK_EVERY)
+    }
+
+    private fun askQuiet(then: () -> Unit) = web.evaluateJavascript(QUIET) {
+        answered = SystemClock.elapsedRealtime(); quiet = it == "true"
+        if (!quiet) onSwipes?.let { tell -> onSwipes = null; tell() }
+        then()
+    }
+
+    /** Fetches what the page saved, if it saved anything since the last time. The page is asked; it can't call the app. */
+    private fun readOut(then: () -> Unit = {}) {
+        if (memory == null || gone) return then()
+        // The mark comes from an answer of the page itself, so it is put in as a quoted text.
+        web.evaluateJavascript("(()=>{const t=window.__kept&&__kept(${JSONObject.quote(mark)});return typeof t==='string'&&t.length<=$MOST_KEPT?t:null})()") {
+            if (it != null && it.length > 2 && it.startsWith('"') && '|' in it) {
+                // A lot of text is asked for less often: writing it takes the phone longer.
+                readFrom = SystemClock.elapsedRealtime() + it.length / 100
+                saved = it
+                if (memory.on) { mark = it.substring(1, it.indexOf('|')); memory.keep(it) }
+            }
+            then()
+        }
+    }
+
+    /** The next page that starts in this box finds what was saved. The text is one quoted word, as the web viewer wrote it. */
+    private fun handBack() {
+        handed?.remove()
+        handed = WebViewCompat.addDocumentStartJavaScript(web, "{const SAVED=${saved ?: "''"};$BEFORE_THE_PAGE}", setOf("*"))
+    }
+
+    /** The page starts again, or another page of the same folder does: it is asked once more for what it saved. Not on the main thread. */
+    private fun beforeNext() {
+        if (first) { first = false; return }
+        if (memory == null) return
+        val done = CountDownLatch(1)
+        main.post { readOut { if (!gone) handBack(); done.countDown() } }
+        done.await(NEXT_BY, TimeUnit.MILLISECONDS)
     }
 
     /** Stops the page's drawing and timers while nobody is looking. */
     fun sleep(on: Boolean) {
         if (over || asleep == on) return
         asleep = on
+        if (on) readOut()
         if (on) web.onPause() else web.onResume()
         answered = SystemClock.elapsedRealtime()
     }
 
     private fun end(why: String, attempt: String? = null) {
         if (over) return
-        close()
+        close(hung = true)
         stopped(why, attempt)
     }
 
@@ -258,11 +316,23 @@ internal class SealedWeb(
         web.evaluateJavascript("(()=>{const e=document.activeElement,v=visualViewport;if(!e||e===document.body||!v)return null;return (e.getBoundingClientRect().bottom-v.offsetTop)/v.height})()") { tell(it.toFloatOrNull()) }
     }
 
-    fun close() {
+    /** A page that still answers is asked for its last words first. Nobody sees or hears it meanwhile. */
+    fun close(hung: Boolean = false) {
         if (over) return
         over = true
         main.removeCallbacksAndMessages(null)
         removeView(web)
+        if (memory == null || hung) return destroy()
+        web.onPause()
+        main.postDelayed(::destroy, LAST_WORDS)
+        readOut(::destroy)
+    }
+
+    private fun destroy() {
+        if (gone) return
+        gone = true
+        memory?.ask = null
+        main.removeCallbacksAndMessages(null)
         web.destroy()
     }
 
@@ -278,6 +348,10 @@ internal class SealedWeb(
         private val PHONE_FILES = Regex("^file:/+(?:data|sdcard|storage|mnt|proc|system|etc|android_asset|android_res)(?:/|$)", RegexOption.IGNORE_CASE)
         private const val CHECK_EVERY = 1_000L
         private const val STUCK_AFTER = 6_000L
+        private const val LAST_WORDS = 1_000L
+        private const val NEXT_BY = 1_000L
+        /** The page's own limit is 5 million letters, like a browser's; the marks around them make the text longer. */
+        private const val MOST_KEPT = 12_000_000
         private val OUTSIDE = Regex("'((?:https?|wss?)://[^'\\s]+)'")
         /**
          * The page may name its supplies, whole addresses only. Calls of its own (connect-src) stay shut also for those; they
@@ -317,7 +391,8 @@ internal class SealedWeb(
             "for(const e of [D.body,...all]){if(used(e))return false;const s=getComputedStyle(e);if(s.touchAction!=='auto'&&s.touchAction!=='manipulation')return false;" +
             "if(e!==D.body&&(/auto|scroll/.test(s.overflowY)&&e.scrollHeight>e.clientHeight+1||/auto|scroll/.test(s.overflowX)&&e.scrollWidth>e.clientWidth+1))return false}return true}catch(e){return false}})()"
 
-        /** Also gives the page a memory for its settings, which a stranger page otherwise lacks. It lasts while the file is open. */
+        /** Also gives the page a memory (localStorage), which a stranger page otherwise lacks. It starts with SAVED, and __kept
+         * tells what is in it when that changed; [AppMemory] keeps it. sessionStorage lasts while the file is open. */
         private const val BEFORE_THE_PAGE =
             // Remembers whether the page listens for swipes, for QUIET.
             "(()=>{window.__swipes=0;const P=EventTarget.prototype,a=P.addEventListener;P.addEventListener=function(t){if(/^(touchstart|touchmove|pointerdown|pointermove|mousedown|mousemove|drag)/.test(t))window.__swipes=1;return a.apply(this,arguments)}})();" +
@@ -346,10 +421,16 @@ internal class SealedWeb(
             "background:#16181b;color:#fff;font:15px/1.4 sans-serif;z-index:2147483647';d.onclick=()=>d.remove();(document.body||document.documentElement).append(d);setTimeout(()=>d.remove(),5000)};" +
             // Reading cookies fails for a stranger page, which would stop its code. It gets a memory of its own instead.
             "{const c=new Map();try{Object.defineProperty(Document.prototype,'cookie',{get:()=>[...c].map(x=>x.join('=')).join('; '),set:t=>{const p=(''+t).split(';')[0],i=p.indexOf('=');if(i>0)c.set(p.slice(0,i).trim(),p.slice(i+1).trim())}})}catch(e){}}" +
-            "for(const k of ['localStorage','sessionStorage']){const m=new Map(),f={getItem:n=>m.has(''+n)?m.get(''+n):null,setItem:(n,v)=>{m.set(''+n,''+v)}," +
-            "removeItem:n=>{m.delete(''+n)},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null};" +
-            "const s=new Proxy({},{get:(t,n)=>n in f?f[n]:n==='length'?m.size:m.has(n)?m.get(n):undefined,set:(t,n,v)=>(m.set(n,''+v),true)," +
-            "deleteProperty:(t,n)=>(m.delete(n),true),ownKeys:()=>[...m.keys()],has:(t,n)=>m.has(n)," +
+            "for(const k of ['localStorage','sessionStorage']){const m=new Map();let size=0,turns=0;const local=k[0]==='l',len=(n,v)=>n.length+v.length," +
+            "del=n=>{if(m.has(n)){size-=len(n,m.get(n));m.delete(n);turns++}}," +
+            "put=(n,v)=>{const old=m.has(n)?m.get(n):null,now=size-(old===null?0:len(n,old))+len(n,v);if(old===v)return;if(now>5e6)throw new DOMException('The quota has been exceeded.','QuotaExceededError');size=now;m.set(n,v);turns++}," +
+            "f={getItem:n=>m.has(''+n)?m.get(''+n):null,setItem:(n,v)=>put(''+n,''+v)," +
+            "removeItem:n=>del(''+n),clear:()=>{if(m.size){m.clear();size=0;turns++}},key:i=>[...m.keys()][i]??null};" +
+            "if(local){try{if(SAVED)for(const [n,v] of JSON.parse(SAVED.slice(SAVED.indexOf('|')+1)))put(''+n,''+v)}catch(e){}turns=0;" +
+            // The mark is this page's own, so what another page saved is never taken for this one's.
+            "const me=Math.random().toString(36).slice(2),text=JSON.stringify;Object.defineProperty(window,'__kept',{value:was=>{const now=me+':'+turns;return turns===0||was===now?null:now+'|'+text([...m])}})}" +
+            "const s=new Proxy({},{get:(t,n)=>n in f?f[n]:n==='length'?m.size:m.has(n)?m.get(n):undefined,set:(t,n,v)=>(typeof n==='string'&&put(n,''+v),true)," +
+            "deleteProperty:(t,n)=>(del(n),true),ownKeys:()=>[...m.keys()],has:(t,n)=>m.has(n)," +
             "getOwnPropertyDescriptor:(t,n)=>m.has(n)?{value:m.get(n),writable:true,enumerable:true,configurable:true}:undefined});" +
             "try{Object.defineProperty(window,k,{value:s})}catch(e){}}"
 

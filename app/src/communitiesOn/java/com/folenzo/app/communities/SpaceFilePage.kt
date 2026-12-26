@@ -60,7 +60,7 @@ internal fun SpaceFilePage(host: CommunitiesHost, arg: String) {
     // Deleted here, or this account's list isn't there.
     if (f == null) { LaunchedEffect(arg) { host.back() }; return }
     val posted = f.id in Posted.of
-    FilePage("${f.id}${f.changed}", titleOf(f.name), f.ending, if (posted) "Posted" else "Private", host.back, supplies = { Suppliers.gather(host.vm.getApplication(), it) }, bytes = { SpaceFiles.read(f.id) ?: throw ApiError(0, OpenedFile.CANT) }) { open, close ->
+    FilePage("${f.id}${f.changed}", f.id, titleOf(f.name), f.ending, if (posted) "Posted" else "Private", host.back, supplies = { Suppliers.gather(host.vm.getApplication(), it) }, bytes = { SpaceFiles.read(f.id) ?: throw ApiError(0, OpenedFile.CANT) }) { open, close ->
         RowMenu(open, close, titleOf(f.name), "${f.ending.uppercase()}, ${kindWords(f.ending, f.size).lowercase()}", standing(posted), listOfNotNull(
             if (CommunitiesEntry.canEdit(f)) RowAction(R.drawable.nk_rename, "Edit code") { SpaceEdit.start(host.vm, f.id) } else null,
             if (!posted && CommunitiesEntry.canPost) RowAction(R.drawable.nk_up, "Post") { host.open("publish", "|space=${f.id}") } else null,
@@ -79,7 +79,7 @@ private fun BookmarkedPage(host: CommunitiesHost, arg: String) {
     if (kept == null && !runsCode(ending) && !isPicture(ending)) { ReadPage(host, arg); return }
     val name = row?.name ?: kept?.name.orEmpty()
     val from = row?.let { CommunitiesEntry.fromOf(it) }.orEmpty()
-    FilePage(arg, name, ending, listOf("Bookmarked", from).filter { it.isNotBlank() }.joinToString(" · "), host.back,
+    FilePage(arg, arg, name, ending, listOf("Bookmarked", from).filter { it.isNotBlank() }.joinToString(" · "), host.back,
         onAttempt = { Alarm.ring(pid, at, it) },
         supplies = { page -> FileBytes.supplies(host.vm.getApplication(), pid, at, page) },
         bytes = {
@@ -98,13 +98,13 @@ private fun BookmarkedPage(host: CommunitiesHost, arg: String) {
 
 @Composable
 private fun FilePage(
-    key: String, name: String, ending: String, line: String, back: () -> Unit, onAttempt: (String) -> Unit = {}, supplies: suspend (ByteArray) -> Supplies, bytes: suspend () -> ByteArray,
+    key: String, memory: String, name: String, ending: String, line: String, back: () -> Unit, onAttempt: (String) -> Unit = {}, supplies: suspend (ByteArray) -> Supplies, bytes: suspend () -> ByteArray,
     menu: @Composable (open: Boolean, onClose: () -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer(0)
-    val file = remember(key) { OpenedFile(key, ending, onAttempt) }
+    val file = remember(key) { OpenedFile(key, ending, memory, onAttempt) }
     var options by remember { mutableStateOf(false) }
     LaunchedEffect(file) { file.open(context, measurer, density, supplies, bytes) }
     DisposableEffect(file) { onDispose { file.close() } }

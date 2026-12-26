@@ -2,6 +2,7 @@ package com.folenzo.app.communities
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -126,7 +127,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * A code pin on Home (Mrinal, 23 Dec). In the feed it is a file's row that wears the top of its own page. A tap opens it like a theatre curtain: the
  * code already stands behind it at its full-screen size, and only the opening gets bigger or smaller. The code never changes
  * size, moves inside or fades, so it never starts again. The arrows open the curtain all the way, the cross closes it, the third button shows the code itself,
- * and the last one waits as it was left.
+ * and the last one waits as it was left. Code that uses swipes opens on the full screen at once, so on Home a swipe always moves the feed.
  */
 
 /** The row, how far the curtain opens on Home, and the strip under the code on the full screen. */
@@ -134,6 +135,8 @@ private val ROW = 66.dp
 private val SHOW = 360.dp
 private val FOOT = 96.dp
 private const val CORNER = 14f
+/** How long after it opened a page may still go to the full screen by itself. */
+private const val SETTLED = 3_000L
 
 /** Soft, without a bounce, about half a second. A new target bends the movement and never restarts it. */
 private fun <T> curtain(near: T, still: Boolean): AnimationSpec<T> = if (still) snap() else spring(1f, 225f, near)
@@ -149,6 +152,9 @@ internal class CodeRun(val p: Publication, start: PostFile, rowPx: Float) {
     var waiting by mutableStateOf(true)
     /** The page has drawn itself. */
     var there by mutableStateOf(false)
+    /** The page uses swipes, like a game or a long list, so it opens on the full screen. */
+    var swipes = false
+    var raised = 0L
     /** Its code shows in the place where it runs. The page waits behind it as it was left. */
     var code by mutableStateOf(false)
     var text by mutableStateOf<String?>(null); private set
@@ -166,8 +172,8 @@ internal class CodeRun(val p: Publication, start: PostFile, rowPx: Float) {
     var turn = 0
     var loading: Job? = null
 
-    private fun opened(f: PostFile) = OpenedFile("${p.id}|${f.index}", endingOf(f.mime)) { kind -> Alarm.ring(p.id, f.index, kind) }
-    fun change(to: PostFile) { file.close(); f = to; there = false; code = false; text = null; unread = null; bytes = null; file = opened(to) }
+    private fun opened(f: PostFile) = OpenedFile("${p.id}|${f.index}", endingOf(f.mime), "${p.id}|${f.index}") { kind -> Alarm.ring(p.id, f.index, kind) }
+    fun change(to: PostFile) { file.close(); f = to; there = false; swipes = false; code = false; text = null; unread = null; bytes = null; file = opened(to) }
     fun rowY(): Float? = at?.takeIf { it.isAttached }?.positionInRoot()?.y
     fun close() { loading?.cancel(); file.close() }
 
@@ -267,9 +273,11 @@ internal class CodeStage(private val scope: CoroutineScope, private val list: La
 
     private fun raise(r: CodeRun) {
         r.on = true
+        r.raised = SystemClock.elapsedRealtime()
         val to = rowPx + showPx(r)
         // The row stays under the finger, and is lifted only when the open card and the buttons under it wouldn't fit above the bar.
         val y = r.rowY()
+        if (r.swipes && y != null) { keeper?.cancel(); r.lift = y - top; r.full = true; move(r, to, 1f) {}; return }
         if (y != null) {
             val over = y + to - (tall - foot - with(density) { (52 + 76).dp.toPx() })
             keep(r, y, if (over > 0) maxOf(minOf(headLow + with(density) { 10.dp.toPx() }, y), y - over) else y)
@@ -292,6 +300,9 @@ internal class CodeStage(private val scope: CoroutineScope, private val list: La
         r.full = true
         move(r, r.high.targetValue, 1f) {}
     }
+
+    /** The page turned out to use swipes. Some only show it a moment after they are open; later than that, nothing jumps under somebody's hands. */
+    fun swipes(r: CodeRun) { r.swipes = true; if (now === r && SystemClock.elapsedRealtime() - r.raised < SETTLED) fill() }
 
     fun back() {
         val r = now?.takeIf { it.full } ?: return
@@ -372,7 +383,7 @@ internal fun CodeCard(stage: CodeStage, p: Publication, f: PostFile, awake: Bool
         if (r != null) {
             // Taken once: nothing but turning the phone may change the code's size, not even the keyboard.
             val high = remember(r, stage.wide) { stage.codeHigh }
-            Behind(rowPx, high) { Code(r, awake && (r.on || r.high.isRunning) && !r.code) { stage.clearKeyboard(r, it) } }
+            Behind(rowPx, high) { Code(r, awake && (r.on || r.high.isRunning) && !r.code, { stage.swipes(r) }) { stage.clearKeyboard(r, it) } }
             if (r.full || r.grown.value > 0f) Behind(rowPx + high, stage.tall - stage.top - rowPx - high) { foot(r) }
         }
         PageRow(p, r?.f ?: f, r?.on == true, r?.waiting == true, onTap) { ink ->
@@ -387,7 +398,7 @@ internal fun CodeCard(stage: CodeStage, p: Publication, f: PostFile, awake: Bool
 
 /** The running code at its one size, or the reason it can't run. */
 @Composable
-private fun Code(r: CodeRun, awake: Boolean, clearKeyboard: suspend (Float) -> Unit) {
+private fun Code(r: CodeRun, awake: Boolean, onSwipes: () -> Unit, whole: Boolean = r.full, clearKeyboard: suspend (Float) -> Unit) {
     val file = r.file
     val shown = file.shown as? Shown.Live
     Box(Modifier.fillMaxSize().background(Card2), contentAlignment = Alignment.TopCenter) {
@@ -421,9 +432,10 @@ private fun Code(r: CodeRun, awake: Boolean, clearKeyboard: suspend (Float) -> U
                 onDispose { owner.lifecycle.removeObserver(look) }
             }
             AndroidView(
-                factory = { c -> SealedWeb(c, shown.page, shown.supplies, opened = { r.there = true }, stopped = file::stopped).also { it.big = true; it.holds = true; box = it } },
+                factory = { c -> SealedWeb(c, shown.page, shown.supplies, shown.memory, opened = { r.there = true }, stopped = file::stopped).also { it.big = true; it.onSwipes = onSwipes; box = it } },
                 // Code nobody can see is paused, and can't be reached by a screen reader or the keyboard.
                 update = {
+                    it.holds = whole
                     it.sleep(r.there && (stopped || !awake))
                     it.importantForAccessibility = if (awake) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                     if (!awake && it.hasFocus()) it.clearFocus()
@@ -591,7 +603,7 @@ internal fun CodeCover(host: CommunitiesHost, p: Publication, start: Int, onFile
         val pan by animateFloatAsState(r.pan, tween(180), label = "pan")
         Column(Modifier.fillMaxSize().padding(top = top).graphicsLayer { translationY = -pan }) {
             PageRow(p, r.f, true, r.waiting, {}) { ink -> PinButtons(ink) { CodeButton(r, ink); RowIcon(R.drawable.nk_close, "Close ${r.f.name}", ink) { close() } } }
-            Box(Modifier.fillMaxWidth().height(high)) { Code(r, !r.code) { r.pan += it } }
+            Box(Modifier.fillMaxWidth().height(high)) { Code(r, !r.code, {}, whole = true) { r.pan += it } }
             CodeFoot(p, r.f, true, { route, arg -> close { host.open(route, arg) } }, { x -> if (runsCode(endingOf(x.mime))) r.change(x) else onFile(x) }, { PostDots(p, onReport) }) {
                 Row(Modifier.offset(x = (-9).dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     AwayActions(p, { talking = true }) { sharing = true }
